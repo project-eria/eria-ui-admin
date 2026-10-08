@@ -2,7 +2,7 @@
 
 A **pack** is a family of widgets sharing one style: its own custom elements,
 styles and fonts, rendering the ERIA capabilities (lights, shutters, sensors…).
-Packs are added to a running ui-user **without recompiling**: drop a folder in
+Packs are added to a running eria-ui-server **without recompiling** the app: drop a folder in
 the server's packs directory. People choose a pack in *Preferences*, and a
 custom screen can impose its own (screen > profile > **Standard**, the
 built-in pack). Design: [PLAN.md §5.2](PLAN.md).
@@ -14,7 +14,7 @@ dark), through the CSS variables below. Test your pack in all four.
 ## Install
 
 - Folder: `packs/<id>/` next to the binary (`packs:` in `config.yml`), or
-  `{data}/packs/<id>/` when deployed by the ERIA orchestrator (`UI_USER_PACKS`).
+  `{data}/packs/<id>/` when deployed by the ERIA orchestrator (`ERIA_UI_SERVER_PACKS`).
 - Read at every request: no restart. A pack that fails validation is listed in
   *Preferences* (admins) with the reason, and can't be chosen.
 - **A pack is code run inside the app, with the rights of the signed-in
@@ -58,7 +58,7 @@ Capabilities: `LightBasic`, `LightDimmer`, `ShutterBasic`, `ShutterPosition`,
 `HygrometerSensor`, `BarometerSensor`, `WindgaugeSensor`, `WaterMeter`,
 `UVSensor`, `PHSensor`, `ORPSensor`, `Contexts` (modes).
 
-## SDK — `/sdk/eria-widgets.js`
+## SDK — `/sdk/eria-widgets.js` (served by the app)
 
 Import everything from this stable URL (never bundle your own Lit):
 

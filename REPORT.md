@@ -1,4 +1,4 @@
-# A11y Verification Report — ui-user
+# A11y Verification Report — eria-ui-app (formerly ui-user)
 
 This report compiles the compliance evidence for a given *Feature*, ensuring its development reached the "Certification Ready" definition.
 
@@ -19,7 +19,7 @@ This report compiles the compliance evidence for a given *Feature*, ensuring its
 - **Standard version:** 2.2.0
 - **Compliance Status:** ⚠️ CONDITIONAL — automated, keyboard and layout checks pass; the human assistive-technology checkpoints below are open.
 - **Verification Independence:** fresh-context — *who verified: Claude Code general-purpose subagent (Opus 5.5), new context over the repository, 2026-10-06: static gate, contrast-check.py, source review, pnpm check/test, go test, axe-core 4.11.0 on the 9 screens (light + dark, edit mode, dialogs), keyboard-driven dialog focus/Esc checks (initial run + re-verification after fixes); no assistive technology, no sign-in. Reflow 320 px, 200 % text, text spacing and sign-in states were checked by the generating session only; the current-page underline color (CSS only) was changed after the re-verification.*
-- **Static gate (`verify-a11y.py`):** PASS — *run on: 2026-10-06 (Python 3.13 via nix; the system Python 3.9 is too old for the script).*
+- **Static gate (`verify-a11y.py`):** PASS — *run on: 2026-10-08 (Python 3.13 via nix; the system Python 3.9 is too old for the script).*
 
 **Profile:** Standard (AA), with 44 × 44 px targets (wall tablet, touch) — PLAN.md §4.
 **Guides loaded:** guide-form-controls, guide-forms, guide-cognitive, guide-modals, guide-navigation, guide-toasts-notifications, guide-drag-drop, guide-responsive-mobile, guide-visual-perception.
@@ -135,4 +135,5 @@ N/A — no time-based media. The only motion is the 0.2 s glow of a lit tile, di
 - **Note 4 — no EXCEPTIONS.md:** no deviation was accepted.
 - **Note 6 — themes (lot 11):** axe 0 violations on 6 screens for each of the 4 theme × scheme combinations (24 runs, 2026-10-06, generating session only). A custom screen's theme applies to the whole page while it is shown; the last theme is remembered locally and applied before the first paint (no flash of another theme).
 - **Note 7 — after lot 11 (2026-10-06):** long screen titles now wrap in the side rail (no sideways scrolling); the profile's pack is loaded before the first widget render (no visible Standard → pack swap). Example pack Pastille added with its own REPORT.md (axe 0 on 20 runs).
+- **Note 8 — rename (2026-10-08):** ui-user split into eria-ui-app (this interface, unchanged) and eria-ui-server (no longer serves it). No interface change: the checks above still apply; the next interface change is the Tauri app (lot 15).
 - **Note 5 — widget packs (lot 10):** a pack is third-party code with its own accessibility; the app guarantees the fallback (Standard always selectable, broken pack → Standard + status message, tested) and labels packs without report as unverified. The lot-10 additions (Preferences page, pack selector) were checked by the generating session only.

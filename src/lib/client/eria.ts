@@ -1,5 +1,5 @@
 import type { PackInfo } from '../../widgets/catalog';
-// Client of the ui-user backend: REST for services and commands, one shared
+// Client of eria-ui-server: REST for services and commands, one shared
 // WebSocket for every observed property.
 
 export interface Property {

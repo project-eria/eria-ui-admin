@@ -1,4 +1,4 @@
-// Public SDK of ui-user for widget packs, served at the stable URL
+// Public SDK of the ERIA app for widget packs, served by the app at
 // /sdk/eria-widgets.js (see PACKS.md). Packs import everything from here, so
 // they share the app's behavior (following properties, commands, confirmation,
 // errors) and only write their own rendering.

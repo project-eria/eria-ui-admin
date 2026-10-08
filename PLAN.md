@@ -1,7 +1,9 @@
-# ui-user — plan de conception
+# eria-ui-app (ex-ui-user) — plan de conception
 
 > Interface utilisateur pour piloter les Things ERIA (W3C WoT).
-> Statut : **lots 1-11 faits** (2026-10-06) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
+> Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (pages LCARS) en pause** (étude 2026-10-07, suspendue le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
+> **2026-10-08 : changement d'architecture** — ui-user devient l'app Tauri **eria-ui-app**, son
+> backend devient **eria-ui-server** (relais). Voir §2.1 et les lots 13-17 ; **lot 13 fait** (2026-10-08).
 
 ## 1. Philosophie
 
@@ -11,7 +13,7 @@
   codé pour un appareil précis, seulement pour une *capacité* (LightDimmer, ShutterPosition…),
   avec repli générique piloté par le schéma de données.
 - **Widgets autonomes.** Chaque widget est un web component (Lit) réutilisable hors de
-  ui-user (hass, ui-admin, page statique). La coquille SvelteKit ne fait que naviguer.
+  ui-user (hass, ui-admin, page statique). Le layout commun SvelteKit ne fait que naviguer.
 - **Un seul point d'entrée réseau.** Le navigateur ne parle qu'au backend ui-user, jamais
   directement aux Things (mDNS impossible en navigateur, protection des ESP32).
 - **Accessible par construction.** WCAG 2.2 AA selon A11Y.md ; mêmes widgets au doigt, au
@@ -39,6 +41,42 @@ backend Go « ui-user » (app eria-core, déployable via le catalogue)
  ├─ SQLite (comptes ; plus tard pièces/organisation)
  └─ sert le build statique SvelteKit
 ```
+
+### 2.1 Nouvelle architecture : eria-ui-app + eria-ui-server (décidé le 2026-10-08)
+
+Remplace le schéma ci-dessus, en cohérence avec `src/AUTH-DESIGN.md` (application ERIA unique,
+relais §3.6).
+
+```
+eria-ui-app (Tauri 2 : macOS, Windows, Linux, iOS, Android)
+ ├─ frontend actuel (SvelteKit SPA statique + widgets Lit), embarqué dans le binaire signé
+ ├─ Rust : découverte du serveur (mDNS, saisie manuelle en secours), jeton de session,
+ │         identité du terminal, vérification de signature des packs
+ └─ client TS ── HTTPS + 1 WebSocket ──┐
+                                       ▼
+eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le maître)
+ ├─ relais : actions, lectures, données et événements (proxy + multiplexeur WS existants)
+ ├─ ressources : packs signés, sets.json, plans de la maison…
+ ├─ configuration des terminaux (§5.5 : type, set, sons)
+ └─ comptes provisoires (profils, PIN, sessions) jusqu'au service `auth`
+```
+
+- **Nom** : ui-user → **eria-ui-app** (front) + **eria-ui-server** (back), deux dossiers
+  `src/eria-ui-app`, `src/eria-ui-server`.
+- **Application unique** : eria-ui-app reprend le pilotage (ce plan) puis, plus tard,
+  l'administration d'ui-admin, qui disparaîtra (AUTH-DESIGN §0).
+- **Tauri seulement** : plus d'interface servie par navigateur ; le serveur ne sert que des
+  API et des ressources. Le frontend reste une SPA statique (`ssr = false`), embarquée telle quelle.
+- **Session** : jeton porteur gardé côté Rust (coffre du système), plus de cookie. La garde
+  CSRF « écritures en JSON seulement » n'est plus nécessaire.
+- **Identité du terminal** (§5.5) : identifiant secret généré et gardé par l'app, à la place
+  du cookie `terminal` ; remplacé plus tard par la clé de terminal et l'enrôlement d'AUTH-DESIGN.
+- **Comptes** : restent provisoirement dans eria-ui-server (SQLite), puis passent dans `auth`.
+- **Packs servis par le serveur, signés** : contredit AUTH-DESIGN §0 (« aucun serveur ne lui
+  sert de JavaScript »). Garde-fou : chaque pack est signé (Ed25519) par une clé admin ; la
+  partie Rust vérifie la signature avant de le charger, pack non signé = refusé. Le SDK
+  (`eria-widgets.js`) est embarqué dans l'app, plus servi par le serveur. **AUTH-DESIGN.md
+  est à amender** (hors de ce répertoire).
 
 ## 3. Constat technique (ce que le code impose)
 
@@ -69,7 +107,7 @@ src/ui-user/
   PLAN.md
   backend/            module Go autonome (eria-core / go-wot **publiés**, hors go.work), embarquera frontend/build via go:embed
   frontend/           un seul package pnpm
-    src/routes/       SvelteKit (coquille)
+    src/routes/       SvelteKit (layout commun)
     src/lib/client/   client TS (REST + WS, ThingHandle)
     src/widgets/      web components Lit — aussi buildés en bundle autonome eria-widgets.js
     messages/         Paraglide fr/en
@@ -92,7 +130,7 @@ WebSocket `/api/ws` (enveloppe JSON) :
 - Entrée : propriété JS `.thing` (ThingHandle : `read`, `write`, `invoke`, `observe` → désabonnement)
   et, pour les widgets génériques, `.property` / `.action`. Aucun accès réseau direct.
 - Sortie : rendu de l'état + commandes ; erreurs signalées par un évènement DOM
-  `eria-error` que la coquille affiche.
+  `eria-error` que le layout commun affiche.
 - Attributs d'affichage : `variant` (`tile` | `full` | `value`), `label` (libellé
   personnalisé), `props` (propriétés affichées), `confirm` (booléen). Détail en §5.1.
 - Choix du widget : fonction pure `widgetFor(service)` → `{tag, variants permises}`.
@@ -248,6 +286,203 @@ pas leur structure : c'est le rôle du pack (§5.2). Les deux se combinent.
   défaut, l'actuel). Écrans prédéfinis : thème du profil.
 - **Noms** : « Ardoise » = thème par défaut ; « Standard » = pack par défaut.
 
+### 5.4 Pages autonomes — LCARS (lot 12, en étude depuis le 2026-10-07)
+
+Une **page autonome** a sa propre composition et son propre style, **en dehors des thèmes et des
+packs** : ni variables `--eria-*`, ni widgets Lit, ni layout commun. Elle est faite
+d'**éléments prédéfinis** (web components Lit propres à son style). Premier style : **LCARS
+moderne**.
+
+Décidé le 2026-10-07 :
+- **Fixées dans le code**, comme les écrans prédéfinis : pas de mode édition, pas de stockage.
+- **Connexion en style LCARS** (pavé numérique pour le PIN), mêmes règles que §6 et que la
+  décision A11Y « Profile + PIN sign-in ».
+- **Ensembles de pages (« sets »)** : un set regroupe des pages autour d'un style (ex. LCARS)
+  ou d'un terminal (ex. tablette de l'entrée). **Chaque terminal utilise le set qui lui est
+  attribué, sinon le set par défaut.** **Chaque set commence par sa propre page de
+  connexion.** La connexion LCARS est donc celle du set LCARS ; le choix se fait par
+  terminal, pas par profil (inconnu avant connexion).
+- **Pages du set LCARS** : Connexion, puis « Pont » (vue d'ensemble), « Ingénierie »
+  (énergie, climat, piscine), « Statut d'alerte » (modes).
+- ~~Navigation commune~~ (remplacé le 2026-10-07 par les sets, voir §10).
+- **Réutilisé** : client REST/WS, état `app`, capacités, formatage des valeurs. Seul le rendu change.
+- **Routage** : groupes SvelteKit sans changement d'URL — `routes/+layout.svelte` garde
+  connexion, `start()` et erreurs ; `routes/(common)/` le layout commun et les routes actuelles ;
+  `routes/(lcars)/` les pages LCARS (layout vide : pas de cadre commun).
+- **Pas de cadre commun** : chaque page a sa propre composition ; les éléments (coudes,
+  rails, bandeaux compris) se réutilisent d'une page à l'autre. Chaque page place donc
+  elle-même sa navigation.
+- **Versions par type de terminal** : une page peut avoir plusieurs versions (ex. tablette,
+  téléphone), chacune avec sa propre composition ; mêmes données, mêmes éléments.
+  **Tous les types de terminaux** sont visés. Le type d'un terminal (et son set) est
+  **configuré dans ui-admin**. Version absente pour ce type → **version la plus proche**.
+  Ordre des types : montre < téléphone < tablette < tablette murale < ordinateur <
+  téléviseur ; à égale distance, la version plus grande. Terminal non configuré : type
+  déduit de la taille d'écran, set par défaut.
+- **Palette figée** (une seule, sombre), mesurée dans REPORT.md comme un thème.
+- **Pas de maquette ni de code sans l'accord de Cédric.**
+
+Design LCARS, décidé le 2026-10-07 :
+- **Style** : LCARS moderne sobre — noir profond, accents bleu acier et orange, segments
+  fins, forte densité de données.
+- **Police** : Antonio (OFL), auto-hébergée via `@fontsource`.
+- **Majuscules** : titres et boutons (par `text-transform`) ; valeurs et textes longs en
+  casse normale.
+- **Décor** (cascades de chiffres, codes) : en petite dose, `aria-hidden`, figé ; animé
+  seulement sous `prefers-reduced-motion: no-preference`.
+- **États d'alerte** liés aux modes ERIA (ex. Absent/Vacances → jaune, alarme → rouge) :
+  couleur du fond et des bandeaux, état toujours écrit, aucun clignotement > 3 Hz.
+  Correspondance mode → niveau à définir à l'étape 2.
+- **Sons** : bips au toucher optionnels, **coupés par défaut**, réglés par terminal dans
+  ui-admin (§5.5) ; sons créés pour ERIA, aucun son repris d'ailleurs.
+- **Objectif : l'expérience visuelle.** Canvas (et effets graphiques) autorisés.
+- **Accessibilité non prioritaire sur ces pages** : la version accessible est le set par
+  défaut (WCAG « version alternative conforme »). Restent obligatoires, sur chaque page du
+  set LCARS, connexion comprise :
+  - un **lien visible et atteignable au clavier vers la version accessible** (sinon une
+    tablette murale en LCARS n'a aucune alternative) ;
+  - les exigences de non-interférence de WCAG, qui s'appliquent même à une page non
+    conforme : aucun clignotement > 3 Hz (2.3.1), aucun piège clavier (2.1.2), son coupé
+    par défaut et réglable (1.4.2), animations longues arrêtables ou limitées par
+    `prefers-reduced-motion` (2.2.2).
+- **Bibliothèque maison `lcars-*`** en **Lit** (déjà dépendance), dans `frontend/src/lcars/` :
+  pas de librairie LCARS tierce (style ancien, licences, références à l'œuvre). Formes en
+  CSS, plan et effets en **Canvas 2D natif** dans les éléments ; PixiJS seulement si le
+  prototype manque de fluidité. Les pages SvelteKit du set ne font qu'assembler ces éléments.
+- **Storybook 10** (`@storybook/web-components-vite`) pour développer et tester chaque élément
+  isolément (états, tailles, alertes) ; tests d'interaction via l'addon Vitest.
+- **Plan de la maison** (à la place du plan de vaisseau), **2D** :
+  - 4 niveaux : **cave, rez-de-chaussée, étage, extérieur** — un SVG par niveau ;
+  - source : plans **ArchiCAD** de Cédric, exportés (PDF vectoriel ou DXF), puis simplifiés
+    **par Cédric** dans Inkscape : murs et pièces seulement, chaque pièce = `<path>`/`<polygon>` avec un `id`
+    (ex. `salon`) ; le style vient de notre code (canvas), le SVG ne donne que la géométrie ;
+  - à côté, un JSON pièce → services (`{"salon": ["urn:…#LightOnOff"]}`) : la notion de
+    pièce ne vit que là (pas de table, cf. §9) ;
+  - déposés par Cédric dans **`{data}/plans/`** (à côté de `packs/`), servis par le backend,
+    **jamais dans le dépôt** (donnée sensible pour la sécurité de la maison) ;
+  - affichage : contours, pièces allumées, température, volets, couleur d'alerte ; un
+    appui sur une pièce ouvre ses commandes ; choix du niveau.
+- **Aucune référence à une œuvre** : ni logo, ni nom, ni son, ni texte issus d'une série ;
+  le set s'appelle seulement « LCARS ». Il reste dans le dépôt `project-eria/ui-user`.
+
+Étude (dans l'ordre) :
+1. **Référentiel** : captures d'écran pour l'étude seulement (jamais versionnées ni reprises), palette, proportions (rail, coudes, bandeaux),
+   police condensée sous licence OFL auto-hébergée (`@fontsource`, ex. Antonio).
+2. **Catalogue des éléments** : coude, rail, bandeau, navigation (liens vers les autres pages du set),
+   bouton pilule (bascule, action), barre segmentée (variateur, position de volet), bloc de
+   relevé (capteurs), panneau d'état d'alerte (modes), pavé numérique (PIN), cascade de
+   chiffres (décor seul). Pour chacun : capacité ERIA, commande, rendu (DOM/CSS ou canvas).
+3. **Sessions de design, une par page** (Connexion, Pont, Ingénierie, Statut d'alerte, et
+   la place du plan de la maison) : avec Cédric, décider quoi afficher et comment, par
+   version de terminal ; résultat consigné ici, fil de fer seulement si Cédric le demande.
+4. **Versions par type de terminal** : pour chaque page, quelles versions (tablette murale
+   d'abord).
+5. **Garde-fous** : lien vers la version accessible et exigences de non-interférence
+   (ci-dessus) ; entrée A11Y-DECISIONS « set non conforme → lien vers le set par défaut ».
+6. **Prototype** (sur accord) : une page + 3 éléments, 3 largeurs, fluidité sur la tablette murale.
+
+### 5.5 Terminaux (lot 12, décidé le 2026-10-07 avec la session ui-admin)
+
+Un **terminal** = un navigateur (téléphone, tablette murale…). Son type et son set (§5.4)
+sont configurés dans ui-admin ; ui-user les applique.
+
+- **Identité** : à la première visite, le backend pose un cookie `terminal` HttpOnly,
+  distinct de la session, contenant un **identifiant secret** aléatoire de 128 bits ;
+  rafraîchi à chaque visite (Chrome plafonne un cookie à 400 jours). Effacer les cookies
+  = nouveau terminal, set par défaut. Copier le cookie suffit à se faire passer pour un
+  terminal : cohérent avec §7 (contrôle d'usage).
+- **Identifiant public séparé** : chaque terminal a aussi un identifiant public aléatoire,
+  sans lien avec le secret. **Le secret ne sort jamais du cookie** (le backend n'en garde
+  que le hash) ; la liste, les actions et le code court n'utilisent que l'identifiant public.
+- **Code court** (4-6 caractères, dérivé de l'identifiant public) affiché par le terminal
+  (page de connexion ou lien discret) : il sert à retrouver la bonne ligne dans ui-admin,
+  ce n'est pas un secret, pas d'échange d'appairage.
+- **Canal** : un Thing dédié exposé par le backend ui-user, `ui-user:terminals`, filtré de
+  `/api/services` comme les App Controllers (pas l'EriaAppController, commun à eria-core) :
+  - propriétés (lecture, sans jeton) : `terminals` = [{id public, code, name, type,
+    detectedType, set, lastSeen}], `sets` = [{id, title}] ;
+  - actions (avec `token` dans l'entrée, comme les actions du maître) :
+    `configureTerminal {id, name?, type|null, set|null, sound?}`, `forgetTerminal {id}`
+    (`sound` : bips des pages autonomes, faux par défaut, §5.4).
+  - Jeton statique : secret de la config de l'app ui-user, saisi une fois dans les réglages
+    de ui-admin ; signature Ed25519 plus tard avec le service d'autorisation (§7).
+- **Données** : SQLite de ui-user, table `terminals` (id public, hash du secret, name,
+  type — null = auto —, detected_type, set — null = défaut —, sound, first_seen, last_seen).
+  Pas dans la config orchestrateur (déclarative : chaque changement redéploierait ui-user).
+  La sauvegarde de `ui-user.db` devient importante.
+- **Types** : énumération fixe `watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`,
+  en `enum` dans le schéma de `configureTerminal` ; ui-admin lit le TD et traduit les libellés.
+- **Écran ui-admin** : panneau dans la page de détail du Thing (`devices/[id]`) quand c'est
+  le Thing des terminaux ; tableau nom, code, type (ou « auto : tablette »), set (ou « par
+  défaut »), dernière connexion ; actions **Configurer** et **Oublier** (supprime la ligne :
+  le terminal revient au set par défaut à sa prochaine visite). Dernier profil connecté non
+  affiché.
+
+### 5.6 Set « Hex » — page principale en nid d'abeille (en étude depuis le 2026-10-08)
+
+Référence visuelle donnée par Cédric : grille d'hexagones sombres à liseré cyan lumineux,
+icône + libellé, case « Ajouter » en pointillés, fond photo flouté (capture d'étude seulement,
+jamais versionnée).
+Seconde référence (2026-10-08) : **structure hiérarchique** — un hexagone central (logo),
+un anneau de 6 grands hexagones (catégories, icône + titre), et autour de chacun une
+**grappe de 3 petits hexagones satellites** (sous-éléments, texte seul) posés sur le côté
+extérieur ; alternance plein / contour ; fond anthracite uni, une seule teinte (bleu canard).
+
+Décidé le 2026-10-08 :
+- **Set autonome** (comme LCARS, §5.4) : ses propres pages et éléments `hex-*` (Lit), choisi
+  par terminal (§5.5) ; mêmes garde-fous (lien vers le set accessible sur chaque page,
+  aucun clignotement > 3 Hz, pas de piège clavier, `prefers-reduced-motion`).
+- **Page principale dynamique et animée** : hexagones au centre, indicateurs autour.
+- **Trois modes** sur la même page : **non connecté**, **connecté**, **admin**.
+- **Contenu d'un hexagone : mixte, configurable** — section, pièce ou service, au choix.
+- **Non connecté** : indicateurs visibles, hexagones grisés (lecture seule), un hexagone
+  « Se connecter » ouvre le pavé PIN.
+- **Indicateurs** : heure / date / météo (owm, astral), mode actif (manager-contexts),
+  santé du système (Things hors ligne, alertes).
+
+Proposition d'étude (à valider, rien de dessiné) :
+- **Disposition hiérarchique** (seconde référence) : un hexagone central, un anneau de
+  6 grands hexagones, des grappes de petits satellites (1 à 3) à l'extérieur de chacun.
+  Le centre porte l'identité : « Se connecter » (non connecté), profil + mode actif (connecté).
+  Grand hexagone = section ou pièce ; satellites = ses services ou raccourcis (ex. Climat →
+  Salon 21 °C, Chambre, Extérieur). Plus de 6 entrées : page suivante, pas de défilement.
+- **Plein / contour porteur de sens** (pas décoratif) : plein = actif / allumé, contour =
+  inactif ; toujours doublé par un texte ou un état accessible (WCAG 1.4.1).
+- **Mode admin** = mode connecté + hexagones d'administration d'une couleur distincte
+  (ex. magenta, comme le chauffage de la référence) : Appareils, Profils, Terminaux,
+  Catalogue ; l'indicateur Santé devient détaillé.
+- **Indicateurs** aux quatre coins (tablette, ordinateur) ou en bandeau haut/bas (téléphone).
+- **Animations** (toutes sous `prefers-reduced-motion: no-preference`, sinon état final direct) :
+  - entrée : hexagones qui apparaissent du centre vers l'extérieur, en spirale, décalés ;
+  - changement de mode : les hexagones grisés « s'allument » de proche en proche depuis le
+    centre à la connexion, les hexagones admin glissent depuis le bord ;
+  - état vivant : liseré qui s'intensifie quand le service est actif (lumière allumée),
+    respiration lente (> 2 s, loin des 3 Hz) pour une alerte ;
+  - ouverture : l'hexagone s'agrandit en page de détail (View Transitions API, natif) ;
+  - indicateurs : valeurs qui défilent jusqu'à la nouvelle valeur.
+- **Technique** : formes en CSS (`clip-path: polygon`), animations CSS + View Transitions ;
+  pas de canvas ni de bibliothèque d'animation tant que la fluidité suffit sur la tablette
+  murale. Chaque hexagone est un `button` ou un lien ; ordre du DOM = ordre des anneaux.
+
+Points à trancher :
+1. **Configurable vs « fixé dans le code »** : §5.4 dit qu'une page autonome n'a ni mode
+   édition ni stockage. Des hexagones configurables demandent un stockage (réutiliser
+   `screens` du lot 7 ?) et un mode édition (case « Ajouter » de la référence). Par profil,
+   par terminal, ou les deux ?
+2. **Admin avant le lot 17** : les fonctions d'administration n'existent pas encore dans
+   l'app. Hexagones admin vers des pages vides, vers ui-admin, ou mode admin reporté ?
+3. **Mode admin = rôle ou bascule ?** Un admin connecté voit-il toujours les hexagones
+   admin, ou bascule-t-il explicitement (évite les erreurs au quotidien) ?
+4. **Fond** : photo de la maison floutée comme la référence (image dans `{data}/`), dégradé,
+   ou fond animé ?
+5. **Palette** : cyan + magenta sur gris anthracite comme la référence ?
+6. **Lien avec LCARS** : le set Hex devient-il le set par défaut, et LCARS reste en pause ?
+7. **Satellites toujours visibles ou déployés au choix** ? Toujours visibles = tout d'un
+   coup d'œil, mais dense sur téléphone ; déployés = un appui sur un grand hexagone fait
+   jaillir ses satellites (animation naturelle), les autres se replient.
+8. **Satellites cliquables** : pilotage direct (appui = basculer la lumière) ou simple
+   navigation vers le détail ?
+
 ## 6. Comptes et rôles (v1)
 
 - **Profil + PIN** : on choisit son profil, on tape un PIN. PIN haché argon2id.
@@ -283,6 +518,12 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 9 | A11y : REPORT.md, décisions, vérifications humaines | Statut PASS ou CONDITIONAL documenté |
 | 10 | **Packs de widgets** : SDK publié par l'app (contrat de variables `--eria-*` élargi), packs ajoutables sans recompiler, choix par profil et par écran (§5.2) | Un pack d'exemple installé sur le serveur, choisi pour un écran ; capacité manquante → repli sur Standard ; Standard intact (axe 0 violation) |
 | 11 | **Thèmes** prédéfinis (§5.3) : Ardoise + au moins un autre, clair/sombre chacun, réglage Auto/Clair/Sombre, choix par profil et par écran | Un écran en thème B sombre forcé ; contrastes de chaque thème dans REPORT.md ; axe 0 violation par thème |
+| 12 | **En pause (2026-10-08).** **Pages autonomes LCARS** (§5.4) : étude, puis (sur accord) prototype, séparation `(common)`/`(lcars)`, connexion LCARS, 2-3 pages fixes ; terminaux (§5.5) : Thing `ui-user:terminals` + panneau ui-admin | Une page LCARS du set d'un terminal pilote une lumière au doigt ; lien vers le set accessible sur chaque page ; aucun clignotement > 3 Hz |
+| 13 | **Renommage** (§2.1) : `src/ui-user` → `src/eria-ui-app` (frontend) + `src/eria-ui-server` (backend), dépôts GitHub, `eria-app.yml`, GoReleaser, CI | Les deux projets compilent et passent leurs tests sous leur nouveau nom |
+| 14 | **eria-ui-server** : ~~plus de service web~~ (fait au lot 13), jeton porteur au lieu du cookie, CORS limité à l'app, `GET /api/terminal` et identité de terminal fournie par l'app | L'API répond à un jeton, refuse sans ; plus aucun fichier d'interface servi |
+| 15 | **eria-ui-app** : Tauri 2, découverte du serveur (mDNS + saisie), jeton côté Rust, client branché sur l'adresse du serveur | L'app de bureau puis Android pilote une lumière du banc via le serveur |
+| 16 | **Packs signés** : signature Ed25519 (outil admin), vérification côté Rust, SDK embarqué dans l'app | Pastille signé se charge ; modifié ou non signé, refusé avec la raison |
+| 17 | **Administration** : reprise des fonctions d'ui-admin dans eria-ui-app (à planifier) | — |
 
 ### Lot 1 — fait (2026-10-05)
 
@@ -320,7 +561,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
   observations partagées et mises en cache côté navigateur, renvoyées après reconnexion.
 - Widgets Lit génériques : `eria-switch` (APG switch), `eria-number` (curseur si borné, envoi
   au relâchement), `eria-value`, `eria-button` ; erreurs → évènement `eria-error` → alerte.
-- Coquille : lien d'évitement, barre du bas (téléphone) / rail (≥ 48rem), alertes et
+- Layout commun : lien d'évitement, barre du bas (téléphone) / rail (≥ 48rem), alertes et
   « reconnexion » en régions live, Paraglide FR/EN.
 - Identité : ardoise jour/nuit, ambre réservé à « allumé », Atkinson Hyperlegible Next
   embarquée. Contrastes calculés : texte ≥ 5,6:1, bordures ≥ 3,5:1.
@@ -509,6 +750,25 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 - Limite : pas d'aperçu du thème pendant la modification d'un écran (appliqué à
   l'enregistrement).
 
+### Lot 13 — fait (2026-10-08), dépôts GitHub à créer par Cédric
+
+- Deux dépôts git locaux, clonés de `src/ui-user` (historique conservé dans les deux) :
+  - `src/eria-ui-server` : module Go à la racine (`github.com/project-eria/eria-ui-server`),
+    binaire et `eria-app.yml` `eria-ui-server`, base `eria-ui-server.db`, variables
+    `ERIA_UI_SERVER_DATABASE` / `_PACKS` / `_ADMIN_PIN`. **N'embarque plus l'interface** (avancé
+    du lot 14 : le frontend n'est plus dans ce dépôt) ; sert l'API, le WebSocket et les packs.
+    Release par le workflow partagé `project-eria/workflows` (plus de `.goreleaser.yaml` propre).
+  - `src/eria-ui-app` : le frontend à la racine (`eria-ui-app`), build dans `build/` ; le SDK
+    des packs est construit dans `static/sdk/` et servi par l'app (`pnpm dev` et `pnpm build`) ;
+    `pnpm dev` relaie `/api` et `/packs` vers le serveur (`ERIA_UI_SERVER`, banc par défaut).
+    PLAN, PACKS, REPORT, A11Y-DECISIONS et les packs d'exemple sont ici. Pas de CI avant Tauri (lot 15).
+- Vérifié : `go vet` + `go test` (serveur) ; `pnpm check`, `pnpm test`, `pnpm build` (app) ;
+  `pnpm dev` contre le banc (page, SDK, pack Pastille, `/api/health`) ; gate a11y PASS.
+- Le banc tourne toujours l'ancien binaire `ui-user` (compatible avec `pnpm dev`).
+- `src/ui-user` est conservé tel quel, à supprimer par Cédric une fois les dépôts poussés.
+- Reste (Cédric) : créer `project-eria/eria-ui-server` et `project-eria/eria-ui-app` sur
+  GitHub et y pousser `main`.
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).
@@ -519,7 +779,20 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 
 ## 10. Questions ouvertes
 
-Aucune pour l'instant.
+Architecture eria-ui-app / eria-ui-server (§2.1) :
+- Qui signe les packs, avec quelle clé (clé admin dédiée, ou clé du poste admin d'AUTH-DESIGN) ?
+- Amender AUTH-DESIGN §0 (packs signés servis par le serveur).
+- TLS entre app et serveur avant l'autorité interne du maître : HTTP dans le VLAN en attendant ?
+
+Lot 12 (LCARS, §5.4) :
+- Sets, à préciser :
+  - **Set par défaut** = le layout commun actuel (écrans prédéfinis + personnalisés) ?
+  - **Navigation** : chaque set a-t-il sa propre navigation (remplace la « navigation
+    commune »), et peut-on passer d'un set à l'autre depuis un terminal ?
+  - **Contenu d'un set** : pages fixées dans le code seulement, ou aussi des écrans
+    personnalisés ? Le set est-il lui-même défini dans le code ou en configuration ?
+  - **Thèmes et packs** dans un set non autonome (ex. set « tablette entrée » en style
+    standard) : imposés par le set ?
 
 Décidé le 2026-10-05 : profil A11y Standard (AA) ; déploiement sur la machine de test (Pi du
 banc, port **8090**) ; on affiche les services, jamais les apps ; écrans prédéfinis (Accueil,

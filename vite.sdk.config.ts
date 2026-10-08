@@ -1,5 +1,5 @@
 // Builds the widget-pack SDK as one ES module at a stable URL
-// (backend/web/sdk/eria-widgets.js). Runs after the app build, which empties backend/web.
+// (static/sdk/eria-widgets.js, served by the app). Runs before `dev` and `build`.
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import { defineConfig } from 'vite';
 
@@ -13,7 +13,7 @@ export default defineConfig({
 	],
 	build: {
 		lib: { entry: 'src/sdk/index.ts', formats: ['es'], fileName: () => 'eria-widgets.js' },
-		outDir: '../backend/web/sdk',
+		outDir: 'static/sdk',
 		emptyOutDir: true
 	}
 });
