@@ -1,7 +1,7 @@
 # eria-ui-app (ex-ui-user) — plan de conception
 
 > Interface utilisateur pour piloter les Things ERIA (W3C WoT).
-> Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (pages LCARS) en pause** (étude 2026-10-07, suspendue le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
+> Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (sets de pages, terminaux) en étude** (LCARS retiré le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
 > **2026-10-08 : changement d'architecture** — ui-user devient l'app Tauri **eria-ui-app**, son
 > backend devient **eria-ui-server** (relais). Voir §2.1 et les lots 13-17 ; **lot 13 fait** (2026-10-08).
 
@@ -286,89 +286,45 @@ pas leur structure : c'est le rôle du pack (§5.2). Les deux se combinent.
   défaut, l'actuel). Écrans prédéfinis : thème du profil.
 - **Noms** : « Ardoise » = thème par défaut ; « Standard » = pack par défaut.
 
-### 5.4 Pages autonomes — LCARS (lot 12, en étude depuis le 2026-10-07)
+### 5.4 Sets de pages et pages autonomes (lot 12, en étude depuis le 2026-10-07)
+
+> LCARS retiré du plan le 2026-10-08 (sera revu à part). Ne restent ici que les règles
+> communes à tout set autonome (ex. Hex, §5.6).
 
 Une **page autonome** a sa propre composition et son propre style, **en dehors des thèmes et des
-packs** : ni variables `--eria-*`, ni widgets Lit, ni layout commun. Elle est faite
-d'**éléments prédéfinis** (web components Lit propres à son style). Premier style : **LCARS
-moderne**.
+packs** : ni variables `--eria-*`, ni widgets des packs, ni layout commun. Elle est faite
+d'**éléments prédéfinis** (web components Lit propres à son style).
 
 Décidé le 2026-10-07 :
-- **Fixées dans le code**, comme les écrans prédéfinis : pas de mode édition, pas de stockage.
-- **Connexion en style LCARS** (pavé numérique pour le PIN), mêmes règles que §6 et que la
-  décision A11Y « Profile + PIN sign-in ».
-- **Ensembles de pages (« sets »)** : un set regroupe des pages autour d'un style (ex. LCARS)
-  ou d'un terminal (ex. tablette de l'entrée). **Chaque terminal utilise le set qui lui est
+- **Fixées dans le code**, comme les écrans prédéfinis : pas de mode édition, pas de stockage
+  (exception : la disposition du set Hex, par terminal, §5.6).
+- **Ensembles de pages (« sets »)** : un set regroupe des pages autour d'un style ou d'un
+  terminal (ex. tablette de l'entrée). **Chaque terminal utilise le set qui lui est
   attribué, sinon le set par défaut.** **Chaque set commence par sa propre page de
-  connexion.** La connexion LCARS est donc celle du set LCARS ; le choix se fait par
-  terminal, pas par profil (inconnu avant connexion).
-- **Pages du set LCARS** : Connexion, puis « Pont » (vue d'ensemble), « Ingénierie »
-  (énergie, climat, piscine), « Statut d'alerte » (contextes).
-- ~~Navigation commune~~ (remplacé le 2026-10-07 par les sets, voir §10).
-- **Réutilisé** : client REST/WS, état `app`, capacités, formatage des valeurs. Seul le rendu change.
-- **Routage** : groupes SvelteKit sans changement d'URL — `routes/+layout.svelte` garde
-  connexion, `start()` et erreurs ; `routes/(common)/` le layout commun et les routes actuelles ;
-  `routes/(lcars)/` les pages LCARS (layout vide : pas de cadre commun).
-- **Pas de cadre commun** : chaque page a sa propre composition ; les éléments (coudes,
-  rails, bandeaux compris) se réutilisent d'une page à l'autre. Chaque page place donc
-  elle-même sa navigation.
+  connexion** (mêmes règles que §6 et que la décision A11Y « Profile + PIN sign-in ») ; le
+  choix se fait par terminal, pas par profil (inconnu avant connexion).
+- **Réutilisé** : client, état `app`, capacités, formatage des valeurs. Seul le rendu change.
+- **Routage** : `routes/+layout.svelte` garde connexion, `start()` et erreurs ;
+  `routes/(common)/` le layout commun et les routes actuelles ; un groupe par set autonome,
+  avec son propre préfixe d'URL (deux groupes ne peuvent pas tous deux servir « / »).
+- **Pas de cadre commun** dans un set autonome : chaque page a sa propre composition et place
+  elle-même sa navigation ; les éléments se réutilisent d'une page à l'autre.
 - **Versions par type de terminal** : une page peut avoir plusieurs versions (ex. tablette,
   téléphone), chacune avec sa propre composition ; mêmes données, mêmes éléments.
   **Tous les types de terminaux** sont visés. Le type d'un terminal (et son set) est
-  **configuré dans ui-admin**. Version absente pour ce type → **version la plus proche**.
-  Ordre des types : montre < téléphone < tablette < tablette murale < ordinateur <
+  **configuré dans l'administration** (§5.5). Version absente pour ce type → **version la plus
+  proche**. Ordre des types : montre < téléphone < tablette < tablette murale < ordinateur <
   téléviseur ; à égale distance, la version plus grande. Terminal non configuré : type
   déduit de la taille d'écran, set par défaut.
-- **Palette figée** (une seule, sombre), mesurée dans REPORT.md comme un thème.
-- **Pas de maquette ni de code sans l'accord de Cédric.**
-
-Design LCARS, décidé le 2026-10-07 :
-- **Style** : LCARS moderne sobre — noir profond, accents bleu acier et orange, segments
-  fins, forte densité de données.
-- **Police** : Antonio (OFL), auto-hébergée via `@fontsource`.
-- **Majuscules** : titres et boutons (par `text-transform`) ; valeurs et textes longs en
-  casse normale.
-- **Décor** (cascades de chiffres, codes) : en petite dose, `aria-hidden`, figé ; animé
-  seulement sous `prefers-reduced-motion: no-preference`.
-- **États d'alerte** liés aux contextes ERIA (ex. Absent/Vacances → jaune, alarme → rouge) :
-  couleur du fond et des bandeaux, état toujours écrit, aucun clignotement > 3 Hz.
-  Correspondance contexte → niveau à définir à l'étape 2.
-- **Sons** : bips au toucher optionnels, **coupés par défaut**, réglés par terminal dans
-  ui-admin (§5.5) ; sons créés pour ERIA, aucun son repris d'ailleurs.
-- **Objectif : l'expérience visuelle.** Canvas (et effets graphiques) autorisés.
-- **Accessibilité non prioritaire sur ces pages** : la version accessible est le set par
-  défaut (WCAG « version alternative conforme »). Restent obligatoires, sur chaque page du
-  set LCARS, connexion comprise :
-  - un **lien visible et atteignable au clavier vers la version accessible** (sinon une
-    tablette murale en LCARS n'a aucune alternative) ;
+- **Accessibilité** : la version accessible est le **set par défaut** (WCAG « version
+  alternative conforme »). Restent obligatoires sur chaque page d'un set autonome, connexion
+  comprise :
+  - un **lien visible et atteignable au clavier vers la version accessible** ;
   - les exigences de non-interférence de WCAG, qui s'appliquent même à une page non
     conforme : aucun clignotement > 3 Hz (2.3.1), aucun piège clavier (2.1.2), son coupé
     par défaut et réglable (1.4.2), animations longues arrêtables ou limitées par
     `prefers-reduced-motion` (2.2.2).
-- **Bibliothèque maison `lcars-*`** en **Lit** (déjà dépendance), dans `frontend/src/lcars/` :
-  pas de librairie LCARS tierce (style ancien, licences, références à l'œuvre). Formes en
-  CSS, effets en **Canvas 2D natif** dans les éléments ; PixiJS seulement si le
-  prototype manque de fluidité. Les pages SvelteKit du set ne font qu'assembler ces éléments.
-- **Storybook 10** (`@storybook/web-components-vite`) pour développer et tester chaque élément
-  isolément (états, tailles, alertes) ; tests d'interaction via l'addon Vitest.
-- ~~Plan de la maison~~ : retiré le 2026-10-08 (aucun plan servi par le serveur).
-- **Aucune référence à une œuvre** : ni logo, ni nom, ni son, ni texte issus d'une série ;
-  le set s'appelle seulement « LCARS ». Il reste dans le dépôt `project-eria/ui-user`.
-
-Étude (dans l'ordre) :
-1. **Référentiel** : captures d'écran pour l'étude seulement (jamais versionnées ni reprises), palette, proportions (rail, coudes, bandeaux),
-   police condensée sous licence OFL auto-hébergée (`@fontsource`, ex. Antonio).
-2. **Catalogue des éléments** : coude, rail, bandeau, navigation (liens vers les autres pages du set),
-   bouton pilule (bascule, action), barre segmentée (variateur, position de volet), bloc de
-   relevé (capteurs), panneau d'état d'alerte (contextes), pavé numérique (PIN), cascade de
-   chiffres (décor seul). Pour chacun : capacité ERIA, commande, rendu (DOM/CSS ou canvas).
-3. **Sessions de design, une par page** (Connexion, Pont, Ingénierie, Statut d'alerte) : avec Cédric, décider quoi afficher et comment, par
-   version de terminal ; résultat consigné ici, fil de fer seulement si Cédric le demande.
-4. **Versions par type de terminal** : pour chaque page, quelles versions (tablette murale
-   d'abord).
-5. **Garde-fous** : lien vers la version accessible et exigences de non-interférence
-   (ci-dessus) ; entrée A11Y-DECISIONS « set non conforme → lien vers le set par défaut ».
-6. **Prototype** (sur accord) : une page + 3 éléments, 3 largeurs, fluidité sur la tablette murale.
+- **Pas de maquette ni de code sans l'accord de Cédric.**
 
 ### 5.5 Terminaux (lot 12, décidé le 2026-10-07 avec la session ui-admin)
 
@@ -418,7 +374,7 @@ un anneau de 6 grands hexagones (catégories, icône + titre), et autour de chac
 extérieur ; alternance plein / contour ; fond anthracite uni, une seule teinte (bleu canard).
 
 Décidé le 2026-10-08 :
-- **Set autonome** (comme LCARS, §5.4) : ses propres pages et éléments `hex-*` (Lit), choisi
+- **Set autonome** (§5.4) : ses propres pages et éléments `hex-*` (Lit), choisi
   par terminal (§5.5) ; mêmes garde-fous (lien vers le set accessible sur chaque page,
   aucun clignotement > 3 Hz, pas de piège clavier, `prefers-reduced-motion`).
 - **Page principale dynamique et animée** : hexagones au centre, indicateurs autour.
@@ -467,13 +423,12 @@ Points à trancher :
 3. ~~Mode admin = rôle ou bascule~~ : reporté avec le mode admin (lot 17).
 4. ~~Fond~~ **Tranché le 2026-10-08 : fond noir uni pour commencer** (photo ou fond animé
    éventuellement plus tard).
-5. ~~Palette~~ **Tranché le 2026-10-08 : couleurs configurables** (contrairement à la palette
-   figée de LCARS, §5.4). Rôles de couleur : principale (actif plein / inactif contour),
+5. ~~Palette~~ **Tranché le 2026-10-08 : couleurs configurables**. Rôles de couleur : principale (actif plein / inactif contour),
    alerte, non connecté. Valeurs par défaut proposées : bleu canard, magenta, gris.
    Reste à préciser : par terminal (comme la disposition) ou par profil ; sélecteur libre
    (`<input type="color">`) ou nuancier ; garde de contraste sur le noir (3:1 pour les
    formes, 4,5:1 pour le texte, WCAG 1.4.11 / 1.4.3) — refus ou simple avertissement.
-6. **Lien avec LCARS** : le set Hex devient-il le set par défaut, et LCARS reste en pause ?
+6. ~~Lien avec LCARS~~ : LCARS retiré du plan le 2026-10-08 (revu à part).
 7. **Satellites toujours visibles ou déployés au choix** ? Toujours visibles = tout d'un
    coup d'œil, mais dense sur téléphone ; déployés = un appui sur un grand hexagone fait
    jaillir ses satellites (animation naturelle), les autres se replient.
@@ -515,7 +470,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 9 | A11y : REPORT.md, décisions, vérifications humaines | Statut PASS ou CONDITIONAL documenté |
 | 10 | **Packs de widgets** : SDK publié par l'app (contrat de variables `--eria-*` élargi), packs ajoutables sans recompiler, choix par profil et par écran (§5.2) | Un pack d'exemple installé sur le serveur, choisi pour un écran ; capacité manquante → repli sur Standard ; Standard intact (axe 0 violation) |
 | 11 | **Thèmes** prédéfinis (§5.3) : Ardoise + au moins un autre, clair/sombre chacun, réglage Auto/Clair/Sombre, choix par profil et par écran | Un écran en thème B sombre forcé ; contrastes de chaque thème dans REPORT.md ; axe 0 violation par thème |
-| 12 | **En pause (2026-10-08).** **Pages autonomes LCARS** (§5.4) : étude, puis (sur accord) prototype, séparation `(common)`/`(lcars)`, connexion LCARS, 2-3 pages fixes ; terminaux (§5.5) : Thing `ui-user:terminals` + panneau ui-admin | Une page LCARS du set d'un terminal pilote une lumière au doigt ; lien vers le set accessible sur chaque page ; aucun clignotement > 3 Hz |
+| 12 | **Sets de pages** (§5.4) : séparation `(common)` / un groupe par set autonome, connexion par set, versions par type de terminal ; **terminaux** (§5.5) ; premier set autonome : Hex (§5.6), en étude | Une page d'un set autonome attribué à un terminal pilote une lumière au doigt ; lien vers le set accessible sur chaque page ; aucun clignotement > 3 Hz |
 | 13 | **Renommage** (§2.1) : `src/ui-user` → `src/eria-ui-app` (frontend) + `src/eria-ui-server` (backend), dépôts GitHub, `eria-app.yml`, GoReleaser, CI | Les deux projets compilent et passent leurs tests sous leur nouveau nom |
 | 14 | **eria-ui-server** : ~~plus de service web~~ (fait au lot 13), jeton porteur au lieu du cookie, CORS limité à l'app, `GET /api/terminal` et identité de terminal fournie par l'app | L'API répond à un jeton, refuse sans ; plus aucun fichier d'interface servi |
 | 15 | **eria-ui-app** : Tauri 2, découverte du serveur (mDNS + saisie), jeton côté Rust, client branché sur l'adresse du serveur | L'app de bureau puis Android pilote une lumière du banc via le serveur |
@@ -785,7 +740,7 @@ Architecture eria-ui-app / eria-ui-server (§2.1) :
 - Amender AUTH-DESIGN §0 (packs signés servis par le serveur).
 - TLS entre app et serveur avant l'autorité interne du maître : HTTP dans le VLAN en attendant ?
 
-Lot 12 (LCARS, §5.4) :
+Lot 12 (sets, §5.4) :
 - Sets, à préciser :
   - **Set par défaut** = le layout commun actuel (écrans prédéfinis + personnalisés) ?
   - **Navigation** : chaque set a-t-il sa propre navigation (remplace la « navigation
