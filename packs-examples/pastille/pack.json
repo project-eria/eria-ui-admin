@@ -21,6 +21,6 @@
 		"VoltageSensor": { "tag": "pastille-sensor", "sizes": { "value": [[2, 1], [1, 1]], "full": [[4, 1]] } },
 		"PHSensor": { "tag": "pastille-sensor", "sizes": { "value": [[2, 1], [1, 1]], "full": [[4, 1]] } },
 		"ORPSensor": { "tag": "pastille-sensor", "sizes": { "value": [[2, 1], [1, 1]], "full": [[4, 1]] } },
-		"Contexts": { "tag": "pastille-modes", "sizes": { "full": [[4, 1]] } }
+		"Contexts": { "tag": "pastille-contexts", "sizes": { "full": [[4, 1]] } }
 	}
 }

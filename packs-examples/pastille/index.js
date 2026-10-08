@@ -424,11 +424,11 @@ class PastilleSensor extends Pastille {
 	}
 }
 
-// Modes as chips: one switch each; the visible check mark doubles the color.
+// Contexts as chips: one switch each; the visible check mark doubles the color.
 const daily = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'weekday', 'weekend']);
 
-class PastilleModes extends Pastille {
-	static properties = { ...EriaWidget.properties, modes: { attribute: false } };
+class PastilleContexts extends Pastille {
+	static properties = { ...EriaWidget.properties, contexts: { attribute: false } };
 
 	watched() {
 		return ['actives'];
@@ -436,23 +436,23 @@ class PastilleModes extends Pastille {
 
 	render() {
 		const actives = Array.isArray(this.values.actives) ? this.values.actives : [];
-		const modes = this.modes ?? [];
-		const known = new Set(modes.map((x) => x.id));
-		const shown = [...modes, ...actives.filter((id) => !known.has(id) && !daily.has(id)).map((id) => ({ id, label: id }))];
-		return html`<div class="p-card" role="group" aria-labelledby="modes-title">
-			<span class="vh" id="modes-title">${this.label}</span>
+		const contexts = this.contexts ?? [];
+		const known = new Set(contexts.map((x) => x.id));
+		const shown = [...contexts, ...actives.filter((id) => !known.has(id) && !daily.has(id)).map((id) => ({ id, label: id }))];
+		return html`<div class="p-card" role="group" aria-labelledby="contexts-title">
+			<span class="vh" id="contexts-title">${this.label}</span>
 			<ul class="chips">
-				${shown.map((mode) => {
-					const on = actives.includes(mode.id);
+				${shown.map((context) => {
+					const on = actives.includes(context.id);
 					return html`<li>
 						<button
 							class="chip"
 							role="switch"
 							aria-checked=${on ? 'true' : 'false'}
 							?disabled=${this.locked || this.values.actives === undefined}
-							@click=${() => this.act(on ? 'unsetContext' : 'setContext', mode.id)}
+							@click=${() => this.act(on ? 'unsetContext' : 'setContext', context.id)}
 						>
-							${on ? icon('check') : nothing}${mode.label}
+							${on ? icon('check') : nothing}${context.label}
 						</button>
 					</li>`;
 				})}
@@ -467,7 +467,7 @@ const elements = {
 	'pastille-garage': PastilleGarage,
 	'pastille-trigger': PastilleTrigger,
 	'pastille-sensor': PastilleSensor,
-	'pastille-modes': PastilleModes
+	'pastille-contexts': PastilleContexts
 };
 for (const [tag, element] of Object.entries(elements)) {
 	if (!customElements.get(tag)) customElements.define(tag, element);

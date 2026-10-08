@@ -26,7 +26,7 @@ Examples:
   capability falls back to Standard. Minimal starting point.
 - [`packs-examples/pastille/`](packs-examples/pastille/) — every capability, in the
   spirit of the Mushroom cards for Home Assistant (written from scratch): round
-  tinted icons, level bars, icon buttons, modes as chips; with its `REPORT.md`.
+  tinted icons, level bars, icon buttons, contexts as chips; with its `REPORT.md`.
 
 ## `pack.json`
 
@@ -56,7 +56,7 @@ Examples:
 Capabilities: `LightBasic`, `LightDimmer`, `ShutterBasic`, `ShutterPosition`,
 `GarageDoor`, `Trigger`, `TemperatureSensor`, `VoltageSensor`,
 `HygrometerSensor`, `BarometerSensor`, `WindgaugeSensor`, `WaterMeter`,
-`UVSensor`, `PHSensor`, `ORPSensor`, `Contexts` (modes).
+`UVSensor`, `PHSensor`, `ORPSensor`, `Contexts` (contexts: states of the house such as away or guests).
 
 ## SDK — `/sdk/eria-widgets.js` (served by the app)
 
@@ -70,7 +70,7 @@ import { EriaWidget, css, html, formatValue, messages as m } from '/sdk/eria-wid
 |---|---|
 | everything from `lit` | `html`, `css`, `nothing`, `LitElement`… |
 | `EriaWidget` | base class: follows the Thing's properties, sends commands, confirms, reports errors |
-| `EriaLight`, `EriaShutter`, `EriaGarage`, `EriaTrigger`, `EriaSensor`, `EriaModes` | Standard widgets, to extend when changing only part of one |
+| `EriaLight`, `EriaShutter`, `EriaGarage`, `EriaTrigger`, `EriaSensor`, `EriaContexts` | Standard widgets, to extend when changing only part of one |
 | `widgetStyles` | Standard's shared styles |
 | `formatValue`, `formatParts`, `propertyName`, `compass` | values, units, reading names, wind direction — localized |
 | `messages`, `getLocale` | the app's localized texts (`light_on`, `light_off`, `light_on_at`, `no_value`, `open_action`…) |
@@ -90,7 +90,7 @@ Properties set by the app on your element (all lowercase — Svelte lowercases t
 | `viewonly` | guest profile: no command; keep states fully legible |
 | `online` | the Thing answers |
 | `props` | readings to show (multi-value sensors) |
-| `modes` | modes list (`Contexts`) |
+| `contexts` | contexts offered to people (`Contexts`) |
 
 From `EriaWidget`: override `watched()` to list the properties to follow
 (values arrive in `this.values`); send commands with `this.act(action, input)`

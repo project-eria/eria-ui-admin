@@ -180,9 +180,9 @@ export class EriaClient {
 		await this.#fetch('DELETE', `/api/screens/${id}`);
 	}
 
-	/** Contexts offered as modes (backend config). */
-	async modes(): Promise<{ id: string; label: string }[]> {
-		return this.#fetch('GET', '/api/modes');
+	/** Contexts offered to people (server config). */
+	async contexts(): Promise<{ id: string; label: string }[]> {
+		return this.#fetch('GET', '/api/contexts');
 	}
 
 	/** Same handle for the same Thing, so widgets don't resubscribe on re-render. */

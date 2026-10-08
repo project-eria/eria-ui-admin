@@ -13,7 +13,7 @@ This report compiles the compliance evidence for a given *Feature*, ensuring its
 ---
 
 ## 📌 Validation Context
-- **Feature/Epic:** Pastille 0.1.0 — ui-user widget pack in the spirit of the Mushroom cards (written from scratch): light (switch row + level bar), cover (icon buttons + opening bar), garage door (icon buttons + confirmation), trigger, sensors, modes as chips.
+- **Feature/Epic:** Pastille 0.1.0 — ui-user widget pack in the spirit of the Mushroom cards (written from scratch): light (switch row + level bar), cover (icon buttons + opening bar), garage door (icon buttons + confirmation), trigger, sensors, contexts as chips.
 - **Test Date:** 2026-10-06
 - **Covers interface as of:** `packs-examples/pastille/index.js` 0.1.0, on ui-user SDK 1 (working tree 2026-10-06).
 - **Standard version:** 2.2.0
@@ -34,7 +34,7 @@ This report compiles the compliance evidence for a given *Feature*, ensuring its
 - [x] **Captured Focus (Modals/Overlays):** the garage confirmation is the SDK's native modal dialog (`renderConfirm`), verified in ui-user REPORT.md §2.
 
 ## 3. Behavior and Task Return
-- [ ] **Screen Reader Test:** not run — needs a person. **To run by Cédric** with VoiceOver + Safari (macOS, iOS): light switch row, level bar, cover icon buttons, garage confirmation, mode chips.
+- [ ] **Screen Reader Test:** not run — needs a person. **To run by Cédric** with VoiceOver + Safari (macOS, iOS): light switch row, level bar, cover icon buttons, garage confirmation, context chips.
   - Pair(s) used: —
   - Who ran it and when: —
   - Scenarios run: *Expected behavior* of guide-form-controls (switch, slider) and guide-modals.
@@ -46,7 +46,7 @@ This report compiles the compliance evidence for a given *Feature*, ensuring its
   | Light switch row | off, on, unknown (disabled), offline (dimmed), guest (disabled, not dimmed) | rendered on the real house, code-read for offline/guest |
   | Level bar | value, dragging (fill follows), committed on release | code-read; real `fade`/`setPosition` not sent |
   | Cover / garage buttons | enabled, disabled; garage asks to confirm | code-read (confirmation is the SDK's) |
-  | Mode chip | off, on (amber + check mark), unknown (disabled) | rendered; not toggled (real modes) |
+  | Context chip | off, on (amber + check mark), unknown (disabled) | rendered; not toggled (real contexts) |
   | Sensor | value, unknown, several readings | rendered on the real weather service |
 - [x] **Status Change (`aria-live`):** the pack announces nothing itself (values pushed by the house are not announced, as in Standard); command errors go through the SDK's `eria-error` → the app's alert.
 - [x] **Form Filling:** each bar is wrapped in its `<label>` ("Luminosité", "Ouverture") with `aria-valuetext`.

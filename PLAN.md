@@ -8,7 +8,7 @@
 ## 1. Philosophie
 
 - **Contrôler, pas administrer.** ui-admin découvre/configure/déploie ; ui-user sert à allumer,
-  ouvrir, lire une température, changer de mode. Rien de technique visible par défaut.
+  ouvrir, lire une température, changer de contexte. Rien de technique visible par défaut.
 - **Le TD est la vérité.** L'UI se construit à partir des Thing Descriptions : aucun widget
   codé pour un appareil précis, seulement pour une *capacité* (LightDimmer, ShutterPosition…),
   avec repli générique piloté par le schéma de données.
@@ -19,7 +19,7 @@
 - **Accessible par construction.** WCAG 2.2 AA selon A11Y.md ; mêmes widgets au doigt, au
   clavier et au lecteur d'écran.
 - **Téléphone, tablette murale, ordinateur** : une seule UI responsive, pas de versions séparées.
-- **Des services, pas des apps.** L'utilisateur voit des lampes, des volets, des modes —
+- **Des services, pas des apps.** L'utilisateur voit des lampes, des volets, des contextes —
   jamais les apps qui les exposent (gateway-knx, App Controller, orchestrateur).
 - **Écrans prédéfinis + écrans personnalisés**, mélangés dans une même navigation (§5).
 
@@ -56,7 +56,7 @@ eria-ui-app (Tauri 2 : macOS, Windows, Linux, iOS, Android)
                                        ▼
 eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le maître)
  ├─ relais : actions, lectures, données et événements (proxy + multiplexeur WS existants)
- ├─ ressources : packs signés, sets.json, plans de la maison…
+ ├─ ressources : packs signés, sets.json…
  ├─ configuration des terminaux (§5.5 : type, set, sons)
  └─ comptes provisoires (profils, PIN, sessions) jusqu'au service `auth`
 ```
@@ -154,7 +154,7 @@ Deux sortes d'écrans, rangés dans **une seule navigation** ordonnée (barre du
 rail latéral sur tablette/ordinateur).
 
 **Brique commune : la section.** Une section est un bloc prêt à l'emploi, codé en Svelte :
-« Modes », « Lumières », « Ouvrants » (volets + garage), « Climat » (capteurs)… Elle se remplit
+« Contextes », « Lumières », « Ouvrants » (volets + garage), « Climat » (capteurs)… Elle se remplit
 seule avec les services de la bonne capacité.
 
 | | Écran prédéfini | Écran personnalisé |
@@ -162,7 +162,7 @@ seule avec les services de la bonne capacité.
 | Défini par | le code (route SvelteKit) | l'utilisateur, en mode édition |
 | Contenu | liste fixe de sections, disposition fixe | grille de **cartes** |
 | Stockage | aucun | SQLite (`screens` : owner nul = partagé, sinon profil ; `editRole` ; `version` ; layout JSON) |
-| Exemples v1 | Accueil (Modes + Climat), Lumières, Ouvrants, Climat, Modes | « Salon » (partagé), « Ma chambre » (personnel)… |
+| Exemples v1 | Accueil (Contextes + Climat), Lumières, Ouvrants, Climat, Contextes | « Salon » (partagé), « Ma chambre » (personnel)… |
 
 **Cartes** (écrans personnalisés) :
 - `service` — un service précis, rendu par son widget ;
@@ -256,7 +256,7 @@ l'apparence change.
   propriétés, commandes, confirmation, `eria-error` ; Lit ; formatage valeurs/unités). Un pack
   n'écrit que le rendu et partage le Lit de l'app. Version `sdk` vérifiée ; contrat documenté
   (propriétés `thing`, `schemas`, `label`, `variant`, `confirm`, `viewonly`, `online`,
-  `props`, `modes` ; évènements ; variantes et tailles ; **apparence uniquement par les
+  `props`, `contexts` ; évènements ; variantes et tailles ; **apparence uniquement par les
   variables `--eria-*` du §5.3**, pour que les thèmes s'appliquent à tout pack).
 - **Choix** : pack de l'écran personnalisé > pack du profil > **Standard** (pack par défaut,
   les widgets actuels). Écrans prédéfinis : pack du profil. Capacité absente du pack → widget
@@ -303,7 +303,7 @@ Décidé le 2026-10-07 :
   connexion.** La connexion LCARS est donc celle du set LCARS ; le choix se fait par
   terminal, pas par profil (inconnu avant connexion).
 - **Pages du set LCARS** : Connexion, puis « Pont » (vue d'ensemble), « Ingénierie »
-  (énergie, climat, piscine), « Statut d'alerte » (modes).
+  (énergie, climat, piscine), « Statut d'alerte » (contextes).
 - ~~Navigation commune~~ (remplacé le 2026-10-07 par les sets, voir §10).
 - **Réutilisé** : client REST/WS, état `app`, capacités, formatage des valeurs. Seul le rendu change.
 - **Routage** : groupes SvelteKit sans changement d'URL — `routes/+layout.svelte` garde
@@ -330,9 +330,9 @@ Design LCARS, décidé le 2026-10-07 :
   casse normale.
 - **Décor** (cascades de chiffres, codes) : en petite dose, `aria-hidden`, figé ; animé
   seulement sous `prefers-reduced-motion: no-preference`.
-- **États d'alerte** liés aux modes ERIA (ex. Absent/Vacances → jaune, alarme → rouge) :
+- **États d'alerte** liés aux contextes ERIA (ex. Absent/Vacances → jaune, alarme → rouge) :
   couleur du fond et des bandeaux, état toujours écrit, aucun clignotement > 3 Hz.
-  Correspondance mode → niveau à définir à l'étape 2.
+  Correspondance contexte → niveau à définir à l'étape 2.
 - **Sons** : bips au toucher optionnels, **coupés par défaut**, réglés par terminal dans
   ui-admin (§5.5) ; sons créés pour ERIA, aucun son repris d'ailleurs.
 - **Objectif : l'expérience visuelle.** Canvas (et effets graphiques) autorisés.
@@ -347,21 +347,11 @@ Design LCARS, décidé le 2026-10-07 :
     `prefers-reduced-motion` (2.2.2).
 - **Bibliothèque maison `lcars-*`** en **Lit** (déjà dépendance), dans `frontend/src/lcars/` :
   pas de librairie LCARS tierce (style ancien, licences, références à l'œuvre). Formes en
-  CSS, plan et effets en **Canvas 2D natif** dans les éléments ; PixiJS seulement si le
+  CSS, effets en **Canvas 2D natif** dans les éléments ; PixiJS seulement si le
   prototype manque de fluidité. Les pages SvelteKit du set ne font qu'assembler ces éléments.
 - **Storybook 10** (`@storybook/web-components-vite`) pour développer et tester chaque élément
   isolément (états, tailles, alertes) ; tests d'interaction via l'addon Vitest.
-- **Plan de la maison** (à la place du plan de vaisseau), **2D** :
-  - 4 niveaux : **cave, rez-de-chaussée, étage, extérieur** — un SVG par niveau ;
-  - source : plans **ArchiCAD** de Cédric, exportés (PDF vectoriel ou DXF), puis simplifiés
-    **par Cédric** dans Inkscape : murs et pièces seulement, chaque pièce = `<path>`/`<polygon>` avec un `id`
-    (ex. `salon`) ; le style vient de notre code (canvas), le SVG ne donne que la géométrie ;
-  - à côté, un JSON pièce → services (`{"salon": ["urn:…#LightOnOff"]}`) : la notion de
-    pièce ne vit que là (pas de table, cf. §9) ;
-  - déposés par Cédric dans **`{data}/plans/`** (à côté de `packs/`), servis par le backend,
-    **jamais dans le dépôt** (donnée sensible pour la sécurité de la maison) ;
-  - affichage : contours, pièces allumées, température, volets, couleur d'alerte ; un
-    appui sur une pièce ouvre ses commandes ; choix du niveau.
+- ~~Plan de la maison~~ : retiré le 2026-10-08 (aucun plan servi par le serveur).
 - **Aucune référence à une œuvre** : ni logo, ni nom, ni son, ni texte issus d'une série ;
   le set s'appelle seulement « LCARS ». Il reste dans le dépôt `project-eria/ui-user`.
 
@@ -370,10 +360,9 @@ Design LCARS, décidé le 2026-10-07 :
    police condensée sous licence OFL auto-hébergée (`@fontsource`, ex. Antonio).
 2. **Catalogue des éléments** : coude, rail, bandeau, navigation (liens vers les autres pages du set),
    bouton pilule (bascule, action), barre segmentée (variateur, position de volet), bloc de
-   relevé (capteurs), panneau d'état d'alerte (modes), pavé numérique (PIN), cascade de
+   relevé (capteurs), panneau d'état d'alerte (contextes), pavé numérique (PIN), cascade de
    chiffres (décor seul). Pour chacun : capacité ERIA, commande, rendu (DOM/CSS ou canvas).
-3. **Sessions de design, une par page** (Connexion, Pont, Ingénierie, Statut d'alerte, et
-   la place du plan de la maison) : avec Cédric, décider quoi afficher et comment, par
+3. **Sessions de design, une par page** (Connexion, Pont, Ingénierie, Statut d'alerte) : avec Cédric, décider quoi afficher et comment, par
    version de terminal ; résultat consigné ici, fil de fer seulement si Cédric le demande.
 4. **Versions par type de terminal** : pour chaque page, quelles versions (tablette murale
    d'abord).
@@ -434,16 +423,17 @@ Décidé le 2026-10-08 :
   aucun clignotement > 3 Hz, pas de piège clavier, `prefers-reduced-motion`).
 - **Page principale dynamique et animée** : hexagones au centre, indicateurs autour.
 - **Trois modes** sur la même page : **non connecté**, **connecté**, **admin**.
-- **Contenu d'un hexagone : mixte, configurable** — section, pièce ou service, au choix.
+- **Contenu d'un hexagone : mixte, configurable** — section, pièce ou service, au choix ;
+  **disposition par terminal** (point 1).
 - **Non connecté** : indicateurs visibles, hexagones grisés (lecture seule), un hexagone
   « Se connecter » ouvre le pavé PIN.
-- **Indicateurs** : heure / date / météo (owm, astral), mode actif (manager-contexts),
+- **Indicateurs** : heure / date / météo (owm, astral), contexte actif (manager-contexts),
   santé du système (Things hors ligne, alertes).
 
 Proposition d'étude (à valider, rien de dessiné) :
 - **Disposition hiérarchique** (seconde référence) : un hexagone central, un anneau de
   6 grands hexagones, des grappes de petits satellites (1 à 3) à l'extérieur de chacun.
-  Le centre porte l'identité : « Se connecter » (non connecté), profil + mode actif (connecté).
+  Le centre porte l'identité : « Se connecter » (non connecté), profil + contexte actif (connecté).
   Grand hexagone = section ou pièce ; satellites = ses services ou raccourcis (ex. Climat →
   Salon 21 °C, Chambre, Extérieur). Plus de 6 entrées : page suivante, pas de défilement.
 - **Plein / contour porteur de sens** (pas décoratif) : plein = actif / allumé, contour =
@@ -465,17 +455,24 @@ Proposition d'étude (à valider, rien de dessiné) :
   murale. Chaque hexagone est un `button` ou un lien ; ordre du DOM = ordre des anneaux.
 
 Points à trancher :
-1. **Configurable vs « fixé dans le code »** : §5.4 dit qu'une page autonome n'a ni mode
-   édition ni stockage. Des hexagones configurables demandent un stockage (réutiliser
-   `screens` du lot 7 ?) et un mode édition (case « Ajouter » de la référence). Par profil,
-   par terminal, ou les deux ?
-2. **Admin avant le lot 17** : les fonctions d'administration n'existent pas encore dans
-   l'app. Hexagones admin vers des pages vides, vers ui-admin, ou mode admin reporté ?
-3. **Mode admin = rôle ou bascule ?** Un admin connecté voit-il toujours les hexagones
-   admin, ou bascule-t-il explicitement (évite les erreurs au quotidien) ?
-4. **Fond** : photo de la maison floutée comme la référence (image dans `{data}/`), dégradé,
-   ou fond animé ?
-5. **Palette** : cyan + magenta sur gris anthracite comme la référence ?
+1. ~~Configurable vs « fixé dans le code »~~ **Tranché le 2026-10-08 : par terminal.**
+   Exception assumée au §5.4 (pages autonomes fixées dans le code). La disposition est la
+   même pour tous les profils d'un terminal, donc connue **avant la connexion** : le mode
+   non connecté montre la vraie grille grisée. Reste à préciser : stockage côté serveur lié
+   à l'identifiant public du terminal (§5.5), disposition par défaut d'un terminal neuf,
+   et qui modifie (admin seulement, sur le terminal lui-même et/ou depuis l'administration).
+2. ~~Admin avant le lot 17~~ **Tranché le 2026-10-08 : mode admin reporté au lot 17.**
+   D'ici là, deux modes seulement : non connecté et connecté. Le rôle `admin` sert seulement
+   à modifier la disposition du terminal (proposé : sur le terminal, en mode édition ; non validé).
+3. ~~Mode admin = rôle ou bascule~~ : reporté avec le mode admin (lot 17).
+4. ~~Fond~~ **Tranché le 2026-10-08 : fond noir uni pour commencer** (photo ou fond animé
+   éventuellement plus tard).
+5. ~~Palette~~ **Tranché le 2026-10-08 : couleurs configurables** (contrairement à la palette
+   figée de LCARS, §5.4). Rôles de couleur : principale (actif plein / inactif contour),
+   alerte, non connecté. Valeurs par défaut proposées : bleu canard, magenta, gris.
+   Reste à préciser : par terminal (comme la disposition) ou par profil ; sélecteur libre
+   (`<input type="color">`) ou nuancier ; garde de contraste sur le noir (3:1 pour les
+   formes, 4,5:1 pour le texte, WCAG 1.4.11 / 1.4.3) — refus ou simple avertissement.
 6. **Lien avec LCARS** : le set Hex devient-il le set par défaut, et LCARS reste en pause ?
 7. **Satellites toujours visibles ou déployés au choix** ? Toujours visibles = tout d'un
    coup d'œil, mais dense sur téléphone ; déployés = un appui sur un grand hexagone fait
@@ -596,6 +593,10 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
   `setPosition` non essayé en réel.
 
 ### Lot 5 — fait (2026-10-05)
+
+> Renommé le 2026-10-08 : « Modes » → **« Contextes »** (ce sont les états possibles de la maison,
+> pas des modes) : `contexts` dans la config, `GET /api/contexts`, `eria-contexts`, `/contexts`,
+> propriété `contexts` des widgets. Le texte ci-dessous garde les anciens noms.
 
 - Modes : manager-contexts ne publie pas de liste ; `modes` (id + libellé) dans `config.yml`
   du backend, `GET /api/modes` ; widget `eria-modes` (interrupteurs APG, `setContext` /
@@ -796,5 +797,5 @@ Lot 12 (LCARS, §5.4) :
 
 Décidé le 2026-10-05 : profil A11y Standard (AA) ; déploiement sur la machine de test (Pi du
 banc, port **8090**) ; on affiche les services, jamais les apps ; écrans prédéfinis (Accueil,
-Lumières, Ouvrants, Climat, Modes) et personnalisés (partagés + personnels) dans une même
+Lumières, Ouvrants, Climat, Contextes) et personnalisés (partagés + personnels) dans une même
 navigation.

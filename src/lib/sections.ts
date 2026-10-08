@@ -12,7 +12,7 @@ export interface Section {
 }
 
 export const sections = {
-	modes: { id: 'modes', title: m.section_modes, capabilities: ['Contexts'], variant: 'full' },
+	contexts: { id: 'contexts', title: m.section_contexts, capabilities: ['Contexts'], variant: 'full' },
 	lights: { id: 'lights', title: m.section_lights, capabilities: ['LightBasic', 'LightDimmer'], variant: 'tile' },
 	openings: {
 		id: 'openings',

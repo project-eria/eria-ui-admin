@@ -51,7 +51,7 @@ export const catalog: Record<string, CapabilityWidget> = {
 	UVSensor: sensor,
 	PHSensor: sensor,
 	ORPSensor: sensor,
-	Contexts: { tag: 'eria-modes', sizes: { full: [[4, 2]] } }
+	Contexts: { tag: 'eria-contexts', sizes: { full: [[4, 2]] } }
 };
 
 /**

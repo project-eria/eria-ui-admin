@@ -7,7 +7,7 @@ export { EriaWidget, widgetStyles, type Variant, type WidgetErrorDetail } from '
 export { formatValue, formatParts } from '../widgets/format';
 // Standard widgets, to extend when a pack changes only part of one.
 export { EriaLight, EriaShutter, EriaGarage, EriaTrigger, EriaSensor, propertyName, compass } from '../widgets/capabilities';
-export { EriaModes } from '../widgets/modes';
+export { EriaContexts } from '../widgets/contexts';
 // The app's localized texts (FR/EN), so packs say "Allumée" like the rest of the UI.
 export { m as messages } from '../lib/paraglide/messages';
 export { getLocale } from '../lib/paraglide/runtime';

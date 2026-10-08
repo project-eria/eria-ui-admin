@@ -16,7 +16,7 @@
 
 <!-- Append entries below. Format: - **Pattern** → choice — why. (date) -->
 
-- **On/off control (light, mode, generic boolean)** → `button role="switch"` + `aria-checked`, visible state text `aria-hidden` — the name never changes, the state is read once (APG switch). (2026-10-05)
+- **On/off control (light, context, generic boolean)** → `button role="switch"` + `aria-checked`, visible state text `aria-hidden` — the name never changes, the state is read once (APG switch). (2026-10-05)
 - **Same command repeated per item (Open, Details, Move up…)** → visible verb first + visually hidden item name in the accessible name — unique names, label-in-name kept for voice control (SC 2.5.3). (2026-10-05)
 - **Command acting on a physical device that can hurt (garage door)** → native `<dialog>` with `showModal()`, `role` dialog, initial focus on Cancel, Esc cancels; per-card `confirm` setting, on by default for `GarageDoor`. (2026-10-05)
 - **Details / settings overlay** → native modal `<dialog>` named by its heading (`aria-labelledby`); focus return left to the browser; unsaved settings → confirmation before Esc/Cancel discards them. (2026-10-06)

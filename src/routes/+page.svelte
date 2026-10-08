@@ -6,7 +6,7 @@
 </script>
 
 <h1>{m.nav_home()}</h1>
-<Section section={sections.modes} />
+<Section section={sections.contexts} />
 <Section section={sections.climate} />
 
 <style>

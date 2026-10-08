@@ -3,4 +3,4 @@
 	import { sections } from '#lib/sections.ts';
 </script>
 
-<Section section={sections.modes} heading="h1" />
+<Section section={sections.contexts} heading="h1" />

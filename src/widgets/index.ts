@@ -4,7 +4,7 @@ import type { Variant } from './base';
 import { resolve, type PackInfo } from './catalog';
 import { EriaGarage, EriaLight, EriaSensor, EriaShutter, EriaTrigger } from './capabilities';
 import { EriaButton, EriaNumber, EriaSwitch, EriaValue } from './generic';
-import { EriaModes, type Mode } from './modes';
+import { EriaContexts, type Context } from './contexts';
 import { m } from '../lib/paraglide/messages';
 
 const elements = {
@@ -13,7 +13,7 @@ const elements = {
 	'eria-garage': EriaGarage,
 	'eria-trigger': EriaTrigger,
 	'eria-sensor': EriaSensor,
-	'eria-modes': EriaModes,
+	'eria-contexts': EriaContexts,
 	'eria-switch': EriaSwitch,
 	'eria-number': EriaNumber,
 	'eria-value': EriaValue,
@@ -31,8 +31,8 @@ export interface WidgetSpec {
 	props: Record<string, unknown>;
 }
 
-/** Page-wide options: modes from the backend config; read-only for guests. */
-let options: { modes: Mode[]; readonly: boolean } = { modes: [], readonly: false };
+/** Page-wide options: contexts from the backend config; read-only for guests. */
+let options: { contexts: Context[]; readonly: boolean } = { contexts: [], readonly: false };
 export const setWidgetOptions = (o: typeof options) => (options = o);
 
 /** The capability widget of a service (from `pack`, else Standard), or undefined for generic services. */
@@ -51,7 +51,7 @@ export function widgetFor(service: Service, variant?: Variant, pack?: PackInfo):
 			confirm: widget.confirm ?? false,
 			viewonly: options.readonly,
 			variant: variant && allowed.includes(variant) ? variant : allowed.includes('full') ? 'full' : allowed[0],
-			...(service.capability === 'Contexts' ? { modes: options.modes, label: m.cap_Contexts() } : {})
+			...(service.capability === 'Contexts' ? { contexts: options.contexts, label: m.cap_Contexts() } : {})
 		}
 	};
 }

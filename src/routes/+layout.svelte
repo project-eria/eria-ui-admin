@@ -18,7 +18,7 @@
 		{ href: '/lights', label: m.nav_lights },
 		{ href: '/openings', label: m.nav_openings },
 		{ href: '/climate', label: m.nav_climate },
-		{ href: '/modes', label: m.nav_modes },
+		{ href: '/contexts', label: m.nav_contexts },
 		{ href: '/services', label: m.nav_services },
 		// Custom screens: shared first, then one's own (already in that order).
 		...app.screens.map((s) => ({ href: `/screens/${s.id}`, label: () => s.title })),

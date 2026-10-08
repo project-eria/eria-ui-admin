@@ -135,7 +135,7 @@ h2 {
 .card-grid > li {
 	min-inline-size: 0;
 }
-.card-grid > li > :is(eria-light, eria-shutter, eria-garage, eria-trigger, eria-sensor, eria-modes) {
+.card-grid > li > :is(eria-light, eria-shutter, eria-garage, eria-trigger, eria-sensor, eria-contexts) {
 	block-size: 100%;
 }
 /* Full-width cards: titles and embedded sections. */

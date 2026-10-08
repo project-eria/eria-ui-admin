@@ -19,8 +19,8 @@ export const app = $state({
 
 export async function loadServices() {
 	try {
-		const [services, modes] = await Promise.all([client.services(), client.modes()]);
-		setWidgetOptions({ modes, readonly: app.me?.role === 'guest' }); // before the services render
+		const [services, contexts] = await Promise.all([client.services(), client.contexts()]);
+		setWidgetOptions({ contexts, readonly: app.me?.role === 'guest' }); // before the services render
 		app.services = services;
 		app.error = '';
 	} catch (e) {

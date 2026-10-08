@@ -47,7 +47,7 @@ Critical functional paths and Screen Reader validation.
 - [x] **Interactive states inventoried:**
   | Component | States | How verified |
   | :--- | :--- | :--- |
-  | Light switch / mode switch | off, on, unknown, offline (disabled, dimmed), guest (disabled, not dimmed) | navigated (keyboard, real lamp and real mode) |
+  | Light switch / context switch | off, on, unknown, offline (disabled, dimmed), guest (disabled, not dimmed) | navigated (keyboard, real lamp and real context) |
   | Slider (dimmer, shutter opening) | value, unknown, offline | code-read; real `fade`/`setPosition` not tried |
   | Shutter / garage tile and card | open, closed, open at n %, moving, ajar | navigated (garage confirmation opened and cancelled, door untouched) |
   | Details dialog | closed, open, closed by Esc | navigated (keyboard) |
@@ -135,5 +135,5 @@ N/A — no time-based media. The only motion is the 0.2 s glow of a lit tile, di
 - **Note 4 — no EXCEPTIONS.md:** no deviation was accepted.
 - **Note 6 — themes (lot 11):** axe 0 violations on 6 screens for each of the 4 theme × scheme combinations (24 runs, 2026-10-06, generating session only). A custom screen's theme applies to the whole page while it is shown; the last theme is remembered locally and applied before the first paint (no flash of another theme).
 - **Note 7 — after lot 11 (2026-10-06):** long screen titles now wrap in the side rail (no sideways scrolling); the profile's pack is loaded before the first widget render (no visible Standard → pack swap). Example pack Pastille added with its own REPORT.md (axe 0 on 20 runs).
-- **Note 8 — rename (2026-10-08):** ui-user split into eria-ui-app (this interface, unchanged) and eria-ui-server (no longer serves it). No interface change: the checks above still apply; the next interface change is the Tauri app (lot 15).
+- **Note 8 — renames (2026-10-08):** ui-user split into eria-ui-app (this interface, unchanged) and eria-ui-server (no longer serves it); "Modes" renamed "Contexts" (label, heading, route `/contexts`), same widget and semantics. No interface change: the checks above still apply; the next interface change is the Tauri app (lot 15).
 - **Note 5 — widget packs (lot 10):** a pack is third-party code with its own accessibility; the app guarantees the fallback (Standard always selectable, broken pack → Standard + status message, tested) and labels packs without report as unverified. The lot-10 additions (Preferences page, pack selector) were checked by the generating session only.
