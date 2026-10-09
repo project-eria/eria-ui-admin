@@ -226,12 +226,32 @@ Deux types de pages :
 - **Notion de « set » supprimée** (2026-10-08) : un terminal n'a plus de set, seulement des
   pages attribuées. Les modèles statiques qui partagent leurs contrôles (ex. Hex) forment une
   **famille de modèles**.
-- ~~Qui crée et modifie une page~~ **Tranché le 2026-10-08 : chaque terminal a un
-  utilisateur responsable**, qui a les droits sur la configuration des pages de ce terminal.
-  Reste à préciser : qui désigne le responsable (admin, à l'enrôlement) ; est-ce le
-  **propriétaire** d'AUTH-DESIGN §2.5 (qui, lui, donne aussi la connexion sans PIN et plus de
-  droits sur les Things) ou une notion distincte ; qui configure les pages attribuées à un
-  profil (la personne elle-même ?) ; l'admin garde-t-il la main sur tous les terminaux.
+- ~~Qui crée et modifie une page~~ **Tranché le 2026-10-08/09 : chaque terminal a un
+  responsable, qui est son propriétaire** (même notion qu'AUTH-DESIGN §2.5) : il a les droits
+  sur la configuration des pages de ce terminal. Précisé le 2026-10-09 : **l'admin est
+  toujours le responsable principal de tous les terminaux** et garde la main ; il peut
+  **déléguer** la responsabilité d'un terminal à un utilisateur, qui en devient le propriétaire.
+  Garde-fous pour que cela n'élargisse pas les droits :
+  - la connexion sans PIN du propriétaire exige la **clé biométrique du terminal**, créée
+    seulement pour un téléphone personnel ou un poste admin (AUTH-DESIGN §1.1, enrôlement) :
+    une tablette murale avec propriétaire ne s'ouvre donc pas toute seule ;
+  - l'admin, responsable principal, **n'ouvre jamais de session implicite** (le niveau 0 reste
+    réservé au mode admin d'un poste admin, AUTH-DESIGN §3.5) : il ne gagne que la
+    configuration des pages.
+  À reporter dans AUTH-DESIGN §2.5 (hors de ce répertoire). Reste à préciser : qui configure
+  les pages attribuées à un profil (la personne elle-même ?).
+- **Préférences : terminal et profil utilisateur** (introduit le 2026-10-09). Deux jeux de
+  préférences de même forme :
+  - **préférences du terminal**, réglées par son responsable (admin ou délégué) : pages
+    attribuées, thème, pack, type de terminal, sons… ;
+  - **profil utilisateur**, réglé par la personne elle-même : ses pages, son thème, son pack,
+    clair/sombre… (étend les préférences actuelles pack / thème / schéma, §5.2-5.3) ; il la
+    suit sur tous les terminaux.
+  Une fois la personne connectée, **son profil peut se superposer à celles du terminal sous
+  conditions, à définir**. Pistes : le responsable verrouille certains réglages du terminal
+  (ex. thème d'une tablette murale) ; les pages du profil s'ajoutent, jamais ne remplacent
+  (déjà décidé : elles s'additionnent dans la navigation) ; superposition limitée selon le
+  type de terminal ou le niveau ; retour aux préférences du terminal à la déconnexion.
 - **Modèle statique** : le modèle (code) déclare ses emplacements et les contrôles acceptés
   par chacun ; la personne qui crée la page y place les services et choisit les contrôles.
   ~~Contrôle choisi par niveau d'utilisateur, par tranches~~ (proposé puis écarté le 2026-10-08).
