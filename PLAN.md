@@ -1,7 +1,7 @@
 # eria-ui-app (ex-ui-user) — plan de conception
 
 > Interface utilisateur pour piloter les Things ERIA (W3C WoT).
-> Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (sets de pages, terminaux) en étude** (LCARS retiré le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
+> Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (types de pages, terminaux) en étude** (LCARS retiré le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
 > **2026-10-08 : changement d'architecture** — ui-user devient l'app Tauri **eria-ui-app**, son
 > backend devient **eria-ui-server** (relais). Voir §2.1 et les lots 13-17 ; **lot 13 fait** (2026-10-08).
 
@@ -56,8 +56,8 @@ eria-ui-app (Tauri 2 : macOS, Windows, Linux, iOS, Android)
                                        ▼
 eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le maître)
  ├─ relais : actions, lectures, données et événements (proxy + multiplexeur WS existants)
- ├─ ressources : packs signés, sets.json…
- ├─ configuration des terminaux (§5.5 : type, set, sons)
+ ├─ ressources : packs signés, pages et leurs attributions…
+ ├─ configuration des terminaux (§5.5 : type, pages, responsable, sons)
  └─ comptes provisoires (profils, PIN, sessions) jusqu'au service `auth`
 ```
 
@@ -77,6 +77,51 @@ eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le maître)
   partie Rust vérifie la signature avant de le charger, pack non signé = refusé. Le SDK
   (`eria-widgets.js`) est embarqué dans l'app, plus servi par le serveur. **AUTH-DESIGN.md
   est à amender** (hors de ce répertoire).
+
+### 2.2 Communication widgets ↔ serveur (décidé le 2026-10-09)
+
+Le widget ne touche jamais le réseau : il reçoit une poignée (`ThingHandle`) et des options.
+
+1. **Client réseau côté Rust** : HTTP et WebSocket vers eria-ui-server passent par la partie
+   Rust d'eria-ui-app, qui seule détient le jeton (AUTH-DESIGN §3.4). La poignée n'est qu'une
+   interface vers les commandes et événements Tauri ; un pack ne peut agir qu'à travers elle
+   (`fetch` direct sans jeton = refusé). Lot 15.
+2. **Erreurs typées** : `offline`, `refused`, `confirm-required`, `confirm-declined`,
+   `timeout`, `invalid` (+ message), à la place du texte libre de `eria-error` ; chaque widget
+   réagit selon le type, l'app traduit.
+3. **Confirmation décidée par le Thing** (`confirm_when`, AUTH-DESIGN) : sur
+   `confirm-required`, l'app demande la confirmation native (biométrie) et renvoie la commande
+   avec la preuve (`X-Eria-Confirm`) ; le widget n'en sait rien. Le réglage `confirm` des
+   cartes et la boîte de dialogue `renderConfirm` disparaissent.
+4. **État « commande en cours »** (`busy`) : du départ de la commande à l'arrivée de la
+   nouvelle valeur observée, ou jusqu'au délai (`timeout`) ; contrôle désactivé, indicateur
+   discret, annoncé aux technologies d'assistance.
+5. **Événements WoT** : `thing.subscribe(event, listener)` dans la poignée (sonnette,
+   mouvement, alarme), relayés par le WebSocket comme les propriétés.
+6. **Contrat par capacité** : une fiche par capacité (propriétés lues, actions et leurs
+   entrées, événements), publiée et versionnée avec le SDK, pour les auteurs de packs.
+
+7. **Liaison widget ↔ fonction** : chaque placement est une liaison explicite
+   `cible + widget + options`.
+   - **Cibles** : **service** (Thing + capacité : lampe, volet…), **propriété** seule (une
+     valeur), **action** seule avec entrée fixe éventuelle (scène, ouverture), **événement**
+     (sonnette, mouvement, alarme), **groupe** de services de même capacité (toutes les lampes
+     du rez-de-chaussée) ; plus les données de l'app (widget navigation, §5.0).
+   - **Chaque widget déclare ce qu'il accepte** (`accepts` dans `pack.json`, ou dans le modèle
+     d'une page statique ; ex. `[{ service: "LightDimmer" }, { property: "boolean" }]`) ; un
+     emplacement de modèle statique déclare de même ce qu'il accepte. L'interface ne propose
+     que les widgets compatibles avec la cible ; plusieurs peuvent convenir. Remplace la table
+     « capacité → widget » actuelle des packs.
+   - **Pas de correspondance manuelle des rôles** : un Thing dont la capacité n'est pas
+     reconnue ne se pilote que par des widgets génériques (propriété, action, événement).
+   - **Identité d'une cible** (2026-10-09) : **id du Thing + nom** (capacité, propriété, action
+     ou événement), jamais l'adresse.
+   - **Cible disparue** (2026-10-09) : l'emplacement garde sa place et affiche « introuvable »
+     (distinct de « hors ligne ») ; le responsable peut le relier à une autre cible.
+   - **Composition d'un groupe** (liste choisie, règle, ou les deux) : à voir plus tard.
+
+S'y ajoutent les droits (§5.0) : `can: { read, invoke, write }` par service, calculé par
+eria-ui-server, à la place de `viewonly`. Tout cela change le contrat des packs : **SDK 2**.
 
 ## 3. Constat technique (ce que le code impose)
 
@@ -149,6 +194,66 @@ WebSocket `/api/ws` (enveloppe JSON) :
 - Livrables : `REPORT.md` + `A11Y-DECISIONS.md` comme ui-admin ; vérifs humaines (VoiceOver, zoom 200 %).
 
 ## 5. Écrans
+
+### 5.0 Types de pages (décidé le 2026-10-08, remplace la suite de cette section)
+
+Deux types de pages :
+
+| | **Page statique** | **Page configurable** |
+|---|---|---|
+| Design | fixé dans le code (un **modèle** de page) | une **disposition** au choix : grille, colonnes… |
+| Emplacements | prévus par le modèle ; certains acceptent plusieurs contrôles, au choix | créés selon la disposition |
+| Contrôles | **propres au modèle ou à sa famille de modèles** (ex. Hex ; pas les packs) | **widgets des packs** (§5.2) |
+| Thèmes (§5.3) | non : le style appartient au modèle | oui |
+| Exemple | modèles Hex (§5.6) | écrans personnalisés actuels (grille) |
+
+- **Une page est définie indépendamment du terminal et du profil** (modèle ou disposition +
+  choix des contrôles + services liés), puis **attribuée à un terminal ou à un profil**.
+- **Dispositions livrées avec l'app**, comme les thèmes (liste fixe, nouvelle version pour en
+  ajouter) ; la grille actuelle (§5.1) est la première.
+- **Écrans prédéfinis supprimés** (Accueil, Lumières, Ouvrants, Climat, Contextes, Tous) :
+  plus de pages fixées dans le code utilisant les packs. Code à retirer dans un lot à venir.
+
+À préciser :
+- **Attribution** : **tranché le 2026-10-08 : les pages s'additionnent dans la navigation** —
+  celles du terminal, plus celles du profil connecté. Proposé (non validé) : pages du
+  terminal d'abord (visibles avant connexion), puis celles du profil ; à la déconnexion, seules
+  restent celles du terminal. **Une page attribuée aux deux n'apparaît qu'une fois.**
+- **Navigation = un widget de type navigation** (tranché le 2026-10-08), placé dans un
+  emplacement de la page ; ses options définissent son contenu (ex. pages du terminal et du
+  profil, une sélection de pages…). Les pages statiques n'ont donc pas de navigation codée
+  en dur.
+- **Notion de « set » supprimée** (2026-10-08) : un terminal n'a plus de set, seulement des
+  pages attribuées. Les modèles statiques qui partagent leurs contrôles (ex. Hex) forment une
+  **famille de modèles**.
+- ~~Qui crée et modifie une page~~ **Tranché le 2026-10-08 : chaque terminal a un
+  utilisateur responsable**, qui a les droits sur la configuration des pages de ce terminal.
+  Reste à préciser : qui désigne le responsable (admin, à l'enrôlement) ; est-ce le
+  **propriétaire** d'AUTH-DESIGN §2.5 (qui, lui, donne aussi la connexion sans PIN et plus de
+  droits sur les Things) ou une notion distincte ; qui configure les pages attribuées à un
+  profil (la personne elle-même ?) ; l'admin garde-t-il la main sur tous les terminaux.
+- **Modèle statique** : le modèle (code) déclare ses emplacements et les contrôles acceptés
+  par chacun ; la personne qui crée la page y place les services et choisit les contrôles.
+  ~~Contrôle choisi par niveau d'utilisateur, par tranches~~ (proposé puis écarté le 2026-10-08).
+  **Tranché le 2026-10-08 : les contrôles s'adaptent dynamiquement aux droits.** `auth`
+  définit la table des accès aux actions et aux informations de chaque device (niveaux 0-9,
+  AUTH-DESIGN §2) ; l'app reçoit, pour chaque service, ce que le jeton effectif permet (lire
+  telle propriété, invoquer telle action) et le contrôle se règle en conséquence (ex. variateur
+  si `fade` est permis, interrupteur si seul `toggle` l'est, valeur seule en lecture, masqué
+  sans accès). Recalculé à chaque changement de jeton, de table ou de connexion. Vaut aussi
+  pour les widgets des pages configurables. Ce n'est que de l'affichage : le Thing décide.
+  **Tranché le 2026-10-08 : eria-ui-server calcule ces permissions** avec la même fonction de
+  décision (`authz`) que pour filtrer les lectures observées (AUTH-DESIGN §3.6), appliquée au
+  jeton de la personne, et les envoie à eria-ui-app avec chaque service (ex.
+  `can: { read: [...], invoke: [...], write: [...] }`, qui remplace `viewonly`) ; il les
+  renvoie à chaque renouvellement de jeton, changement de table ou révocation. eria-ui-app
+  n'a ni la table des accès ni la logique de décision.
+- ~~Sans attribution~~ **Tranché le 2026-10-08 : une page « terminal non configuré »**, avec
+  un message l'indiquant. Proposé (non validé) : elle montre aussi le **code court** du
+  terminal (§5.5) pour le retrouver dans l'administration, et un accès à la connexion pour
+  que l'admin ou le futur responsable le configure sur place.
+
+*Ancienne organisation (2026-10-05), conservée pour l'historique :*
 
 Deux sortes d'écrans, rangés dans **une seule navigation** ordonnée (barre du bas sur téléphone,
 rail latéral sur tablette/ordinateur).
@@ -286,50 +391,49 @@ pas leur structure : c'est le rôle du pack (§5.2). Les deux se combinent.
   défaut, l'actuel). Écrans prédéfinis : thème du profil.
 - **Noms** : « Ardoise » = thème par défaut ; « Standard » = pack par défaut.
 
-### 5.4 Sets de pages et pages autonomes (lot 12, en étude depuis le 2026-10-07)
+### 5.4 Pages statiques : règles communes (en étude depuis le 2026-10-07)
 
-> LCARS retiré du plan le 2026-10-08 (sera revu à part). Ne restent ici que les règles
-> communes à tout set autonome (ex. Hex, §5.6).
+> LCARS retiré le 2026-10-08 (revu à part) ; **sets supprimés le 2026-10-08** (§5.0 :
+> pages attribuées au terminal et au profil). Restent les règles communes aux pages statiques.
 
-Une **page autonome** a sa propre composition et son propre style, **en dehors des thèmes et des
-packs** : ni variables `--eria-*`, ni widgets des packs, ni layout commun. Elle est faite
-d'**éléments prédéfinis** (web components Lit propres à son style).
+Une **page statique** suit un modèle fixé dans le code, avec sa propre composition et son
+propre style, **en dehors des thèmes et des packs** : ni variables `--eria-*`, ni widgets des
+packs. Elle est faite d'**éléments prédéfinis** (web components Lit propres à sa famille de
+modèles, ex. `hex-*`).
 
-Décidé le 2026-10-07 :
-- **Fixées dans le code**, comme les écrans prédéfinis : pas de mode édition, pas de stockage
-  (exception : la disposition du set Hex, par terminal, §5.6).
-- **Ensembles de pages (« sets »)** : un set regroupe des pages autour d'un style ou d'un
-  terminal (ex. tablette de l'entrée). **Chaque terminal utilise le set qui lui est
-  attribué, sinon le set par défaut.** **Chaque set commence par sa propre page de
-  connexion** (mêmes règles que §6 et que la décision A11Y « Profile + PIN sign-in ») ; le
-  choix se fait par terminal, pas par profil (inconnu avant connexion).
+- **Connexion** : chaque famille de modèles peut avoir sa page de connexion (mêmes règles que
+  §6 et que la décision A11Y « Profile + PIN sign-in »).
 - **Réutilisé** : client, état `app`, capacités, formatage des valeurs. Seul le rendu change.
-- **Routage** : `routes/+layout.svelte` garde connexion, `start()` et erreurs ;
-  `routes/(common)/` le layout commun et les routes actuelles ; un groupe par set autonome,
-  avec son propre préfixe d'URL (deux groupes ne peuvent pas tous deux servir « / »).
-- **Pas de cadre commun** dans un set autonome : chaque page a sa propre composition et place
-  elle-même sa navigation ; les éléments se réutilisent d'une page à l'autre.
-- **Versions par type de terminal** : une page peut avoir plusieurs versions (ex. tablette,
+- **Routage** : `routes/+layout.svelte` garde connexion, `start()` et erreurs ; une page
+  (statique ou configurable) est servie par son identifiant, le modèle ou la disposition
+  choisissant le rendu. À reprendre avec la fin des écrans prédéfinis.
+- **Pas de cadre commun** : chaque modèle a sa propre composition ; la navigation est un widget
+  placé dans un emplacement (§5.0).
+- **Versions par type de terminal** : un modèle peut avoir plusieurs versions (ex. tablette,
   téléphone), chacune avec sa propre composition ; mêmes données, mêmes éléments.
-  **Tous les types de terminaux** sont visés. Le type d'un terminal (et son set) est
-  **configuré dans l'administration** (§5.5). Version absente pour ce type → **version la plus
-  proche**. Ordre des types : montre < téléphone < tablette < tablette murale < ordinateur <
+  **Tous les types de terminaux** sont visés. Le type d'un terminal est **configuré dans
+  l'administration** (§5.5). Version absente pour ce type → **version la plus proche**.
+  Ordre des types : montre < téléphone < tablette < tablette murale < ordinateur <
   téléviseur ; à égale distance, la version plus grande. Terminal non configuré : type
-  déduit de la taille d'écran, set par défaut.
-- **Accessibilité** : la version accessible est le **set par défaut** (WCAG « version
-  alternative conforme »). Restent obligatoires sur chaque page d'un set autonome, connexion
-  comprise :
+  déduit de la taille d'écran.
+- **Accessibilité** : une page statique n'est pas tenue d'être conforme si une **version
+  accessible** existe (WCAG « version alternative conforme »). Restent obligatoires sur chaque
+  page statique, connexion comprise :
   - un **lien visible et atteignable au clavier vers la version accessible** ;
   - les exigences de non-interférence de WCAG, qui s'appliquent même à une page non
     conforme : aucun clignotement > 3 Hz (2.3.1), aucun piège clavier (2.1.2), son coupé
     par défaut et réglable (1.4.2), animations longues arrêtables ou limitées par
     `prefers-reduced-motion` (2.2.2).
+  **Tranché le 2026-10-09 : la version accessible est une page générée** par eria-ui-app :
+  page configurable avec les mêmes cibles, le pack Standard et un thème accessible ; rien à
+  maintenir.
 - **Pas de maquette ni de code sans l'accord de Cédric.**
 
 ### 5.5 Terminaux (lot 12, décidé le 2026-10-07 avec la session ui-admin)
 
-Un **terminal** = un navigateur (téléphone, tablette murale…). Son type et son set (§5.4)
-sont configurés dans ui-admin ; ui-user les applique.
+Un **terminal** = un navigateur (téléphone, tablette murale…). Son type et ses pages (§5.0)
+sont configurés dans l'administration ; eria-ui-app les applique. *(Sets supprimés le
+2026-10-08 : `set` ci-dessous devient la liste des pages attribuées et le responsable du terminal.)*
 
 - **Identité** : à la première visite, le backend pose un cookie `terminal` HttpOnly,
   distinct de la session, contenant un **identifiant secret** aléatoire de 128 bits ;
@@ -363,7 +467,7 @@ sont configurés dans ui-admin ; ui-user les applique.
   le terminal revient au set par défaut à sa prochaine visite). Dernier profil connecté non
   affiché.
 
-### 5.6 Set « Hex » — page principale en nid d'abeille (en étude depuis le 2026-10-08)
+### 5.6 Modèles « Hex » — page principale en nid d'abeille (en étude depuis le 2026-10-08)
 
 Référence visuelle donnée par Cédric : grille d'hexagones sombres à liseré cyan lumineux,
 icône + libellé, case « Ajouter » en pointillés, fond photo flouté (capture d'étude seulement,
@@ -374,8 +478,8 @@ un anneau de 6 grands hexagones (catégories, icône + titre), et autour de chac
 extérieur ; alternance plein / contour ; fond anthracite uni, une seule teinte (bleu canard).
 
 Décidé le 2026-10-08 :
-- **Set autonome** (§5.4) : ses propres pages et éléments `hex-*` (Lit), choisi
-  par terminal (§5.5) ; mêmes garde-fous (lien vers le set accessible sur chaque page,
+- **Famille de modèles statiques** (§5.0, §5.4) : ses propres modèles et éléments `hex-*` (Lit),
+  pages attribuées par terminal (§5.5) ; mêmes garde-fous (lien vers la version accessible,
   aucun clignotement > 3 Hz, pas de piège clavier, `prefers-reduced-motion`).
 - **Page principale dynamique et animée** : hexagones au centre, indicateurs autour.
 - **Trois modes** sur la même page : **non connecté**, **connecté**, **admin**.
@@ -470,7 +574,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 9 | A11y : REPORT.md, décisions, vérifications humaines | Statut PASS ou CONDITIONAL documenté |
 | 10 | **Packs de widgets** : SDK publié par l'app (contrat de variables `--eria-*` élargi), packs ajoutables sans recompiler, choix par profil et par écran (§5.2) | Un pack d'exemple installé sur le serveur, choisi pour un écran ; capacité manquante → repli sur Standard ; Standard intact (axe 0 violation) |
 | 11 | **Thèmes** prédéfinis (§5.3) : Ardoise + au moins un autre, clair/sombre chacun, réglage Auto/Clair/Sombre, choix par profil et par écran | Un écran en thème B sombre forcé ; contrastes de chaque thème dans REPORT.md ; axe 0 violation par thème |
-| 12 | **Sets de pages** (§5.4) : séparation `(common)` / un groupe par set autonome, connexion par set, versions par type de terminal ; **terminaux** (§5.5) ; premier set autonome : Hex (§5.6), en étude | Une page d'un set autonome attribué à un terminal pilote une lumière au doigt ; lien vers le set accessible sur chaque page ; aucun clignotement > 3 Hz |
+| 12 | **Types de pages** (§5.0, §5.4) : pages statiques (modèles, emplacements, contrôles adaptés aux droits) et configurables (dispositions + packs), attribution au terminal et au profil, widget navigation, page « terminal non configuré » ; **terminaux** (§5.5) ; première famille de modèles : Hex (§5.6), en étude | Une page statique attribuée à un terminal pilote une lumière au doigt ; contrôle adapté aux droits ; lien vers la version accessible ; aucun clignotement > 3 Hz |
 | 13 | **Renommage** (§2.1) : `src/ui-user` → `src/eria-ui-app` (frontend) + `src/eria-ui-server` (backend), dépôts GitHub, `eria-app.yml`, GoReleaser, CI | Les deux projets compilent et passent leurs tests sous leur nouveau nom |
 | 14 | **eria-ui-server** : ~~plus de service web~~ (fait au lot 13), jeton porteur au lieu du cookie, CORS limité à l'app, `GET /api/terminal` et identité de terminal fournie par l'app | L'API répond à un jeton, refuse sans ; plus aucun fichier d'interface servi |
 | 15 | **eria-ui-app** : Tauri 2, découverte du serveur (mDNS + saisie), jeton côté Rust, client branché sur l'adresse du serveur | L'app de bureau puis Android pilote une lumière du banc via le serveur |
@@ -740,15 +844,7 @@ Architecture eria-ui-app / eria-ui-server (§2.1) :
 - Amender AUTH-DESIGN §0 (packs signés servis par le serveur).
 - TLS entre app et serveur avant l'autorité interne du maître : HTTP dans le VLAN en attendant ?
 
-Lot 12 (sets, §5.4) :
-- Sets, à préciser :
-  - **Set par défaut** = le layout commun actuel (écrans prédéfinis + personnalisés) ?
-  - **Navigation** : chaque set a-t-il sa propre navigation (remplace la « navigation
-    commune »), et peut-on passer d'un set à l'autre depuis un terminal ?
-  - **Contenu d'un set** : pages fixées dans le code seulement, ou aussi des écrans
-    personnalisés ? Le set est-il lui-même défini dans le code ou en configuration ?
-  - **Thèmes et packs** dans un set non autonome (ex. set « tablette entrée » en style
-    standard) : imposés par le set ?
+Lot 12 : voir les points « à préciser » de §5.0 et §5.4 (sets supprimés le 2026-10-08).
 
 Décidé le 2026-10-05 : profil A11y Standard (AA) ; déploiement sur la machine de test (Pi du
 banc, port **8090**) ; on affiche les services, jamais les apps ; écrans prédéfinis (Accueil,
