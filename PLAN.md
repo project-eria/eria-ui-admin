@@ -73,7 +73,7 @@ eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le maître)
   du cookie `terminal` ; remplacé plus tard par la clé de terminal et l'enrôlement d'AUTH-DESIGN.
 - **Comptes** : restent provisoirement dans eria-ui-server (SQLite), puis passent dans `auth`.
 - **Packs servis par le serveur, signés** : contredit AUTH-DESIGN §0 (« aucun serveur ne lui
-  sert de JavaScript »). Garde-fou : chaque pack est signé (Ed25519) par une clé admin ; la
+  sert de JavaScript »). Garde-fou : chaque pack est signé (Ed25519) avec la clé de mise à jour de l'app (§10) ; la
   partie Rust vérifie la signature avant de le charger, pack non signé = refusé. Le SDK
   (`eria-widgets.js`) est embarqué dans l'app, plus servi par le serveur. **AUTH-DESIGN.md
   est à amender** (hors de ce répertoire).
@@ -195,7 +195,54 @@ WebSocket `/api/ws` (enveloppe JSON) :
 
 ## 5. Écrans
 
+### 5.00 Thèmes, pages et fonctionnalités (décidé le 2026-10-09, prime sur §5.0, §5.2, §5.3)
+
+Simplification : **packs, thèmes et familles de modèles fusionnent en « thèmes »**.
+
+| Notion | Définition |
+|---|---|
+| **Thème** | ensemble cohérent : **pages types**, **widgets** et **aspects** ; ex. Base, Hex |
+| **Aspect** | variante visuelle d'un thème : couleurs, polices, clair / sombre… (les anciens « thèmes » Ardoise, Contraste deviennent des aspects de Base) |
+| **Page** | **une liste de fonctionnalités à afficher** (cibles §2.2 point 7 : services, propriétés, actions, événements), **indépendante de tout thème** ; le thème du terminal la met en forme |
+
+- **Un seul thème par terminal**, avec **son aspect**, choisis par l'admin (§5.0 : admin
+  responsable des terminaux). Plus de choix par profil ni par page.
+- **Thème « Base »** : par défaut, **accessible** (WCAG 2.2 AA, l'actuel pack Standard + aspects
+  Ardoise / Contraste), **intégré à l'app** ; c'est la **version accessible** vers laquelle
+  pointent les autres thèmes (§5.4). **Base seul propose les dispositions configurables**
+  (grille, colonnes…) ; les autres thèmes n'ont que des pages types.
+- **Autres thèmes servis par eria-ui-server, signés** avec la clé de mise à jour de l'app
+  (AUTH-DESIGN §3.4), ajoutables sans recompiler ; jamais chargés sur l'écran du PIN ni en mode
+  admin (AUTH-DESIGN).
+- **La page s'adapte** : la même page s'affiche dans n'importe quel thème ; le thème choisit
+  ses pages types, ses widgets (selon `accepts`, §2.2) et leur placement. Une page de profil
+  s'affiche donc dans le thème du terminal où la personne se connecte.
+
+À préciser :
+- **Fonctionnalité qu'aucun widget du thème n'accepte** (tranché le 2026-10-09) : masquée,
+  avec un **avertissement sur la page**.
+- **Configuration / vue** (tranché le 2026-10-10) :
+  - **configuration de page** (eria-ui-server, indépendante du thème) : `id`, `title`,
+    `elements` [{ `target`, `label`, `options` }], `options` ;
+  - **vue** = le thème : reçoit la configuration et les droits (`can`), choisit ses pages types
+    et ses widgets (`accepts`), applique ses options, masque ce qu'il ne sait pas afficher
+    (avertissement).
+  - **Options à trois niveaux** : **thème** (admin, par terminal : aspect, couleurs, polices),
+    **page** (`page.options` : disposition de Base, centre de Hex…), **élément / widget**
+    (`element.options` : couleur, taille, libellé). Options **communes** comprises par tous
+    (libellé, ordre, masquer) ; options **propres à un thème rangées sous son nom**
+    (`options.base`, `options.hex`) : chaque thème ne lit que les siennes, valeurs par défaut
+    sinon ; changer de thème ne perd rien.
+  - **Chaque thème déclare ses options dans son manifeste** (type, valeurs, défaut) :
+    l'administration en génère le formulaire, le serveur valide.
+  - Les **réglages de Base** (disposition, position et taille des cartes) vivent donc sous
+    `options.base` de la page et de ses éléments.
+- Contrat d'un thème (manifeste, SDK, `REPORT.md`) : reprise de PACKS.md.
+
 ### 5.0 Types de pages (décidé le 2026-10-08, remplace la suite de cette section)
+
+> 2026-10-09 : en partie remplacé par §5.00 (page = liste de fonctionnalités ; modèles et
+> packs fondus dans les thèmes ; un thème par terminal).
 
 Deux types de pages :
 
@@ -256,9 +303,9 @@ Deux types de pages :
   renvoie à chaque renouvellement de jeton, changement de table ou révocation. eria-ui-app
   n'a ni la table des accès ni la logique de décision.
 - ~~Sans attribution~~ **Tranché le 2026-10-08 : une page « terminal non configuré »**, avec
-  un message l'indiquant. Proposé (non validé) : elle montre aussi le **code court** du
-  terminal (§5.5) pour le retrouver dans l'administration, et un accès à la connexion pour
-  que l'admin ou le futur responsable le configure sur place.
+  un message l'indiquant et le **code court** du terminal (§5.5), pour le retrouver dans
+  l'administration (validé le 2026-10-09). Rien d'autre : ni connexion, ni type détecté, ni
+  pages de profil ; la configuration se fait depuis l'administration.
 
 *Ancienne organisation (2026-10-05), conservée pour l'historique :*
 
@@ -851,7 +898,10 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 ## 10. Questions ouvertes
 
 Architecture eria-ui-app / eria-ui-server (§2.1) :
-- Qui signe les packs, avec quelle clé (clé admin dédiée, ou clé du poste admin d'AUTH-DESIGN) ?
+- ~~Qui signe les packs~~ **Tranché le 2026-10-09 : la clé de mise à jour de l'application**
+  (updater Tauri, AUTH-DESIGN §1.1) : un pack est traité comme du code de l'app ; sa clé
+  publique est déjà dans l'app. Conséquence assumée : un vol de cette clé compromet l'app et
+  les packs (même remède : nouvelle clé, réinstallation).
 - Amender AUTH-DESIGN §0 (packs signés servis par le serveur).
 - TLS entre app et serveur avant l'autorité interne du maître : HTTP dans le VLAN en attendant ?
 
