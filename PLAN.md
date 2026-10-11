@@ -924,7 +924,21 @@ Architecture eria-ui-app / eria-ui-server (§2.1) :
   publique est déjà dans l'app. Conséquence assumée : un vol de cette clé compromet l'app et
   les packs (même remède : nouvelle clé, réinstallation).
 - Amender AUTH-DESIGN §0 (packs signés servis par le serveur).
-- TLS entre app et serveur avant l'autorité interne du maître : HTTP dans le VLAN en attendant ?
+- ~~TLS avant l'autorité interne du maître~~ **Tranché le 2026-10-11 : HTTP en développement
+  seulement.** Les builds de développement acceptent HTTP vers une adresse locale ; les builds
+  publiés exigent TLS (certificats de l'autorité interne du maître, relais intérieur /
+  extérieur, AUTH-DESIGN §3.6) et ne sortent qu'une fois cette autorité en place.
+- ~~Récupération des ressources~~ **Tranché le 2026-10-11 : manifeste versionné + copie
+  locale.** À la connexion au relais (WebSocket unique, AUTH-DESIGN §3.6), eria-ui-server
+  envoie la liste des ressources du terminal avec leur version (thème, configurations de
+  pages, configuration du terminal) ; eria-ui-app ne télécharge que ce qui a changé, et le
+  serveur pousse une nouvelle version en cours de session. Copie locale côté Rust : au
+  redémarrage, l'interface s'affiche aussitôt depuis la copie, puis se met à jour. La copie
+  du thème reste vérifiée (signature) à chaque chargement.
+- ~~Contextes et Things masqués dans `config.yml`~~ **Tranché le 2026-10-11 : en SQLite,
+  modifiables par l'admin** depuis l'administration de l'app, sans redéploiement.
+  `config.yml` ne garde que le technique (hôte, port, base) et des valeurs initiales,
+  copiées en base au premier démarrage.
 
 Lot 12 : voir les points « à préciser » de §5.0 et §5.4 (sets supprimés le 2026-10-08).
 
