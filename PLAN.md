@@ -3,7 +3,7 @@
 > Interface utilisateur pour piloter les Things ERIA (W3C WoT).
 > Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (types de pages, terminaux) en étude** (LCARS retiré le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
 > **2026-10-08 : changement d'architecture** — ui-user devient l'app Tauri **eria-ui-app**, son
-> backend devient **eria-ui-server** (relais). Voir §2.1 et les lots 13-17 ; **lot 13 fait** (2026-10-08).
+> backend devient **eria-ui-server** (relais). Voir §2.1 ; **lot 13 fait** (2026-10-08) ; lots 14-20 redécoupés le 2026-10-11 (ordre : 14-15 serveur, 16 app Tauri, 17 thème Base, 18 thèmes signés, 19 `auth`, 20 administration ; reportés : groupes de services, LCARS).
 
 ## 1. Philosophie
 
@@ -653,12 +653,19 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 9 | A11y : REPORT.md, décisions, vérifications humaines | Statut PASS ou CONDITIONAL documenté |
 | 10 | **Packs de widgets** : SDK publié par l'app (contrat de variables `--eria-*` élargi), packs ajoutables sans recompiler, choix par profil et par écran (§5.2) | Un pack d'exemple installé sur le serveur, choisi pour un écran ; capacité manquante → repli sur Standard ; Standard intact (axe 0 violation) |
 | 11 | **Thèmes** prédéfinis (§5.3) : Ardoise + au moins un autre, clair/sombre chacun, réglage Auto/Clair/Sombre, choix par profil et par écran | Un écran en thème B sombre forcé ; contrastes de chaque thème dans REPORT.md ; axe 0 violation par thème |
-| 12 | **Types de pages** (§5.0, §5.4) : pages statiques (modèles, emplacements, contrôles adaptés aux droits) et configurables (dispositions + packs), attribution au terminal et au profil, widget navigation, page « terminal non configuré » ; **terminaux** (§5.5) ; première famille de modèles : Hex (§5.6), en étude | Une page statique attribuée à un terminal pilote une lumière au doigt ; contrôle adapté aux droits ; lien vers la version accessible ; aucun clignotement > 3 Hz |
+| ~~12~~ | ~~**Types de pages** (§5.0, §5.4) : pages statiques (modèles, emplacements, contrôles adaptés aux droits) et configurables (dispositions + packs), attribution au terminal et au profil, widget navigation, page « terminal non configuré » ; **terminaux** (§5.5) ; première famille de modèles : Hex (§5.6), en étude~~ (remplacé le 2026-10-11) | — |
 | 13 | **Renommage** (§2.1) : `src/ui-user` → `src/eria-ui-app` (frontend) + `src/eria-ui-server` (backend), dépôts GitHub, `eria-app.yml`, GoReleaser, CI | Les deux projets compilent et passent leurs tests sous leur nouveau nom |
-| 14 | **eria-ui-server** : ~~plus de service web~~ (fait au lot 13), jeton porteur au lieu du cookie, CORS limité à l'app, `GET /api/terminal` et identité de terminal fournie par l'app | L'API répond à un jeton, refuse sans ; plus aucun fichier d'interface servi |
-| 15 | **eria-ui-app** : Tauri 2, découverte du serveur (mDNS + saisie), jeton côté Rust, client branché sur l'adresse du serveur | L'app de bureau puis Android pilote une lumière du banc via le serveur |
-| 16 | **Packs signés** : signature Ed25519 (outil admin), vérification côté Rust, SDK embarqué dans l'app | Pastille signé se charge ; modifié ou non signé, refusé avec la raison |
-| 17 | **Administration** : reprise des fonctions d'ui-admin dans eria-ui-app (à planifier) | — |
+| ~~14~~ | ~~**eria-ui-server** : plus de service web (fait au lot 13), jeton porteur au lieu du cookie, CORS limité à l'app, `GET /api/terminal` et identité de terminal fournie par l'app~~ (remplacé le 2026-10-11) | — |
+| ~~15~~ | ~~**eria-ui-app** : Tauri 2, découverte du serveur (mDNS + saisie), jeton côté Rust, client branché sur l'adresse du serveur~~ (remplacé le 2026-10-11) | — |
+| ~~16~~ | ~~**Packs signés** : signature Ed25519 (outil admin), vérification côté Rust, SDK embarqué dans l'app~~ (remplacé le 2026-10-11) | — |
+| ~~17~~ | ~~**Administration** : reprise des fonctions d'ui-admin dans eria-ui-app (à planifier)~~ (remplacé le 2026-10-11) | — |
+| 14 | **Serveur : canal et terminaux** — WebSocket unique (commandes, observations, événements, ressources ; erreurs typées, état « en cours ») ; jeton porteur au lieu du cookie (comptes provisoires, niveau 0-9) ; table `terminals` (identité fournie par l'app, type, thème, aspect, pages) ; contextes et Things masqués en SQLite | Un client de test pilote une lumière et reçoit ses valeurs par la seule WebSocket ; un terminal inconnu est enregistré |
+| 15 | **Serveur : pages et ressources** — configurations de pages indépendantes du thème, attribuées au terminal ou au profil (remplacent les écrans) ; manifeste de ressources versionné, poussé en cours de session ; `can` par service, provisoire d'après le niveau du profil (en attendant `authz`) | Une page modifiée est poussée au terminal concerné ; `can` change avec le niveau |
+| 16 | **App Tauri** — Tauri 2 (bureau puis Android) ; client réseau en Rust (WebSocket, jeton, copie locale) ; découverte du serveur (mDNS + saisie) ; HTTP en développement seulement | L'app de bureau puis Android pilote une lumière du banc ; au redémarrage, l'interface s'affiche depuis la copie locale |
+| 17 | **Thème Base** — SDK 2 (poignée via Rust, `accepts`, options à trois niveaux, événements) ; Base = widgets Standard + aspects Ardoise / Contraste + dispositions configurables ; pages rendues depuis leur configuration, widget navigation, page « terminal non configuré », page accessible générée ; édition des pages et attribution aux terminaux (admin) ; retrait des écrans prédéfinis, préférences de profil et packs ; REPORT.md | L'admin crée une page, l'attribue à un terminal, elle s'affiche dans Base ; gate a11y PASS |
+| 18 | **Thèmes signés** — archive signée (clé de mise à jour), vérifiée en Rust, repli sur Base ; manifeste et options ; Hex premier thème servi ; Contour et Pastille retirés | Hex signé se charge sur un terminal ; archive modifiée refusée avec repli sur Base |
+| 19 | **Intégration `auth`** (quand `auth` existe) — vrais jetons, `can` par `authz`, confirmation biométrique native, enrôlement des terminaux, propriétaire | Une action à confirmation demande la biométrie ; un refus d'`auth` grise le contrôle |
+| 20 | **Administration** — reprise d'ui-admin dans eria-ui-app (mode admin d'AUTH-DESIGN), à planifier | — |
 
 ### Lot 1 — fait (2026-10-05)
 
