@@ -237,7 +237,28 @@ Simplification : **packs, thèmes et familles de modèles fusionnent en « thèm
     l'administration en génère le formulaire, le serveur valide.
   - Les **réglages de Base** (disposition, position et taille des cartes) vivent donc sous
     `options.base` de la page et de ses éléments.
-- Contrat d'un thème (manifeste, SDK, `REPORT.md`) : reprise de PACKS.md.
+- **Contrat d'un thème** (tranché le 2026-10-11, remplace PACKS.md) :
+  - **Livraison** : **une seule archive signée** (`<id>-<version>.tar` + signature par la clé de
+    mise à jour de l'app), servie par eria-ui-server ; la partie Rust vérifie la signature puis
+    la décompresse. Archive non signée ou altérée → thème refusé, repli sur Base avec message.
+  - **Contenu** : `theme.json` (manifeste), `index.js` (module ES : pages types et widgets),
+    `aspects/*.css`, `messages/<langue>.json`, polices et icônes, `REPORT.md`.
+  - **Manifeste** : `id` (= nom de l'archive ; `base` réservé ; balises préfixées `<id>-`),
+    `name`, `version`, `sdk` ; `aspects` [{id, name, css, scheme}] ; `pages` [{tag,
+    terminals}] (versions par type de terminal, règle de la plus proche, §5.4) ; `widgets`
+    [{tag, accepts}] (§2.2 point 7) ; `options` déclarées pour les trois niveaux `theme`,
+    `page`, `element` (format proche de JSON Schema : type, valeurs, défaut).
+  - **SDK** intégré à l'app (poignée, bases de widget, formatage, fiches de capacité, textes
+    communs) ; le thème n'embarque jamais sa propre copie de Lit.
+  - **Aspects** : variables CSS **libres**, aucun jeu commun imposé.
+  - **Textes** : le thème peut apporter **ses propres traductions**, en plus de celles du SDK.
+  - **Accessibilité** : statut tiré du seul `REPORT.md` (sans rapport ou en échec → « non
+    vérifié » ; pas de champ `accessible` dans le manifeste). Toute page d'un thème autre que
+    Base porte le lien vers Base et respecte la non-interférence (§5.4). Le focus visible et
+    les contrastes ne sont plus garantis par l'app : à vérifier dans le `REPORT.md`.
+  - **Restrictions** : jamais chargé sur l'écran du PIN ni en mode admin ; ni `fetch` ni
+    `eval` (CSP de l'app).
+  - **Base** suit le même contrat, intégré à l'app ; il sert de référence.
 
 ### 5.0 Types de pages (décidé le 2026-10-08, remplace la suite de cette section)
 
