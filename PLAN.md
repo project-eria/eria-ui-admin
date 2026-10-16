@@ -1139,7 +1139,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   `pnpm check`, 13 tests, build. **Essayé par Cédric le 2026-10-16** contre le maître du banc :
   ça fonctionne.
 
-### Lot 20c — fait (2026-10-16) sauf le retrait d'ui-admin
+### Lot 20c — fait (2026-10-16)
 
 - Logique du catalogue reprise d'ui-admin (`src/lib/master/catalog.ts` : semver, dernière
   stable, placements, statut, compatibilité des nœuds, `<à remplir>`) avec ses tests ;
@@ -1153,9 +1153,10 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   un échec, étiquettes).
 - Vérifié : `pnpm check`, 19 tests (dont ceux du catalogue), build. **Essayé par Cédric le
   2026-10-16** : ça fonctionne.
-- **Retrait d'ui-admin en attente de Cédric** : son dépôt n'a pas de remote, a des commits
-  absents de toute autre copie et des modifications non commitées — à sauvegarder ou pousser
-  avant suppression.
+- **ui-admin retiré le 2026-10-16** : ses dernières modifications commitées (port de dev 1430,
+  lockfile, `pnpm-workspace.yaml`), tout son historique (14 commits, sans remote) sauvegardé
+  et vérifié dans `v3/archives/ui-admin-2026-10-16.bundle` (`git clone <bundle>` pour le
+  retrouver), puis `src/ui-admin` supprimé.
 
 ## 9. Hors périmètre / dépendances externes
 
