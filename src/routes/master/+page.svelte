@@ -1,73 +1,38 @@
 <script lang="ts">
-	// Master console (admin, lot 20b): the eria-manager's nodes, the apps on
-	// each node with their logs, and its events — read and driven through the
-	// channel; the master token stays on the Rust side.
-	import { onDestroy, onMount } from 'svelte';
-	import { client } from '#lib/client/eria.ts';
+	// Master console (admin, lot 20b-c): the eria-manager's nodes, the apps on
+	// each node with their logs, the devices it manages (firmware) and its
+	// events — through the channel; the master token stays on the Rust side.
+	import { onMount } from 'svelte';
+	import { act as masterAct, follow, master, saveToken as storeToken } from '#lib/master/master.svelte.ts';
+	import type { NodeInfo } from '#lib/master/types.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	type AppInfo = { state: string; version?: string; restarts?: number };
-	type NodeInfo = { url: string; status: string; tags?: string[]; lastSeen?: string; apps?: Record<string, AppInfo> };
-	type JournalEvent = { time: string; event: string; subject: string };
-
-	const POLL_MS = 5000;
-	let masterId = $state('');
-	let found = $state(false);
-	let hasToken = $state(false);
 	let tokenInput = $state('');
-	let nodes = $state<Record<string, NodeInfo>>({});
-	let events = $state<JournalEvent[]>([]);
 	let tagEdits = $state<Record<string, string>>({});
+	let deviceTags = $state<Record<string, string>>({});
+	let firmware = $state<Record<string, string>>({});
 	let logs = $state<Record<string, { lines: string[]; filter: string; at: string }>>({});
 	let status = $state('');
 	let error = $state('');
-	let timer: ReturnType<typeof setInterval> | undefined;
 
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const isAuto = (tag: string) => tag.startsWith('os:') || tag.startsWith('arch:');
+	// Deployable firmwares (the base one can only be undeployed).
+	const firmwareApps = $derived(Object.entries(master.firmwares).filter(([, f]) => !f.base).map(([app]) => app).sort());
 
-	onMount(async () => {
-		try {
-			const [info, has] = await Promise.all([client.master(), client.hasMasterToken()]);
-			masterId = info.id;
-			found = info.found;
-			hasToken = has;
-			await refresh();
-			timer = setInterval(refresh, POLL_MS);
-		} catch (e) {
-			error = m.load_error({ detail: detail(e) });
-		}
-	});
-	onDestroy(() => clearInterval(timer));
-
-	// ponytail: polled every 5 s like ui-admin; observe the properties if the
-	// master makes them observable.
-	async function refresh() {
-		if (!found) return;
-		try {
-			const thing = client.thing(masterId);
-			const [n, ev] = await Promise.all([thing.read('nodes'), thing.read('events').catch(() => [])]);
-			nodes = (n ?? {}) as Record<string, NodeInfo>;
-			events = ((ev ?? []) as JournalEvent[]).slice().reverse().slice(0, 50);
-			error = '';
-		} catch (e) {
-			error = m.master_unreachable({ detail: detail(e) });
-		}
-	}
+	onMount(follow);
 
 	async function saveToken(e: SubmitEvent) {
 		e.preventDefault();
-		await client.setMasterToken(tokenInput);
-		hasToken = tokenInput.trim() !== '';
+		await storeToken(tokenInput);
 		tokenInput = '';
-		status = hasToken ? m.master_token_saved() : m.master_token_forgotten();
+		status = master.hasToken ? m.master_token_saved() : m.master_token_forgotten();
 	}
 
 	async function act(name: string, value: Record<string, unknown>, done: string) {
 		try {
-			await client.masterAction(name, value);
+			await masterAct(name, value);
 			status = done;
-			await refresh();
 		} catch (e) {
 			error = m.command_failed({ label: name, detail: detail(e) });
 		}
@@ -85,10 +50,20 @@
 		void act('setNodeTags', { node, tags }, m.master_tags_saved({ node }));
 	}
 
+	function deviceAction(id: string, verb: string, ask: string, value: Record<string, unknown> = {}) {
+		if (confirm(ask)) void act(verb, { id, ...value }, m.master_done({ action: verb, subject: id }));
+	}
+
+	function saveDeviceTags(e: SubmitEvent, id: string) {
+		e.preventDefault();
+		const tags = (deviceTags[id] ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+		void act('setTags', { id, tags }, m.master_tags_saved({ node: id }));
+	}
+
 	async function loadLog(node: string, app: string) {
 		const k = `${node}/${app}`;
 		try {
-			const text = (await client.masterAction('readAppLog', { node, app, lines: 200 })) as string;
+			const text = (await masterAct('readAppLog', { node, app, lines: 200 })) as string;
 			logs[k] = { lines: text ? text.split('\n') : [], filter: logs[k]?.filter ?? '', at: new Date().toLocaleTimeString() };
 			status = m.master_log_loaded({ app, count: logs[k].lines.length });
 		} catch (e) {
@@ -99,13 +74,16 @@
 
 <h1>{m.nav_master()}</h1>
 <p class="vh" role="status">{status}</p>
-<div role="alert">{#if error}<p class="error">{error}</p>{/if}</div>
+<div role="alert">
+	{#if error}<p class="error">{error}</p>{/if}
+	{#if master.error}<p class="error">{m.master_unreachable({ detail: master.error })}</p>{/if}
+</div>
 
 <section aria-labelledby="h-token">
 	<h2 id="h-token">{m.master_token()}</h2>
-	<p class="muted">{found ? m.master_found({ id: masterId }) : m.master_not_found({ id: masterId })}</p>
+	<p class="muted">{master.found ? m.master_found({ id: master.id }) : m.master_not_found({ id: master.id })}</p>
 	<form onsubmit={saveToken}>
-		<label for="token">{hasToken ? m.master_token_replace() : m.master_token_label()}</label>
+		<label for="token">{master.hasToken ? m.master_token_replace() : m.master_token_label()}</label>
 		<input id="token" type="password" bind:value={tokenInput} autocomplete="off" aria-describedby="token-help" />
 		<p id="token-help" class="muted">{m.master_token_help()}</p>
 		<button type="submit">{m.edit_save()}</button>
@@ -114,7 +92,7 @@
 
 <section aria-labelledby="h-nodes">
 	<h2 id="h-nodes">{m.master_nodes()}</h2>
-	{#each Object.entries(nodes) as [node, info] (node)}
+	{#each Object.entries(master.nodes) as [node, info] (node)}
 		<article aria-labelledby="n-{node}">
 			<h3 id="n-{node}">{node} <span class="muted">— {info.status}</span></h3>
 			<p class="muted">{info.url}{info.lastSeen ? ` · ${m.master_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</p>
@@ -189,10 +167,50 @@
 	{/each}
 </section>
 
+<section aria-labelledby="h-devices">
+	<h2 id="h-devices">{m.master_devices()}</h2>
+	{#each Object.entries(master.devices) as [id, d] (id)}
+		<article aria-labelledby="d-{id}">
+			<h3 id="d-{id}">{id} <span class="muted">— {d.status}{d.pending ? ` (${d.pending})` : ''}</span></h3>
+			<p class="muted">{d.address}{d.deployedVersion ? ` · ${m.master_firmware_version({ version: d.deployedVersion })}` : ''}{d.failedVersion ? ` · ${m.master_firmware_failed({ version: d.failedVersion })}` : ''}</p>
+			<div class="buttons">
+				{#if d.status === 'configured'}
+					<button type="button" onclick={() => deviceAction(id, 'acceptDevice', m.master_confirm_accept({ node: id }))}>{m.master_accept()}<span class="vh"> {id}</span></button>
+				{/if}
+				{#if d.status === 'failed'}
+					<button type="button" onclick={() => deviceAction(id, 'acknowledgeFailure', m.master_confirm_ack({ id }))}>{m.master_ack()}<span class="vh"> {id}</span></button>
+				{/if}
+				{#if d.deployedVersion}
+					<button type="button" class="danger" onclick={() => deviceAction(id, 'undeployDevice', m.master_confirm_undeploy({ id }))}>{m.master_undeploy()}<span class="vh"> {id}</span></button>
+				{/if}
+			</div>
+			{#if firmwareApps.length > 0}
+				<div class="buttons">
+					<label for="fw-{id}">{m.master_firmware()}</label>
+					<select id="fw-{id}" bind:value={firmware[id]}>
+						<option value="" disabled selected>{m.card_choose()}</option>
+						{#each firmwareApps as app (app)}<option value={app}>{app}</option>{/each}
+					</select>
+					<button type="button" disabled={!firmware[id]} onclick={() => deviceAction(id, 'deployDevice', m.master_confirm_deploy_device({ id, app: firmware[id] }), { app: firmware[id] })}
+						>{m.master_deploy_firmware()}<span class="vh"> {id}</span></button
+					>
+				</div>
+			{/if}
+			<form onsubmit={(e) => saveDeviceTags(e, id)}>
+				<label for="dtags-{id}">{m.master_tags()}</label>
+				<input id="dtags-{id}" value={deviceTags[id] ?? (d.tags ?? []).join(', ')} oninput={(e) => (deviceTags[id] = e.currentTarget.value)} autocomplete="off" />
+				<button type="submit">{m.master_tags_save()}<span class="vh"> {id}</span></button>
+			</form>
+		</article>
+	{:else}
+		<p class="muted">{m.thing_none()}</p>
+	{/each}
+</section>
+
 <section aria-labelledby="h-events">
 	<h2 id="h-events">{m.master_events()}</h2>
 	<ol class="events">
-		{#each events as ev, i (i)}
+		{#each master.events as ev, i (i)}
 			<li><time datetime={ev.time}>{new Date(ev.time).toLocaleString()}</time> — {ev.event} — {ev.subject}</li>
 		{:else}
 			<li class="muted">{m.thing_none()}</li>
@@ -286,7 +304,8 @@
 		overflow-wrap: anywhere;
 	}
 	button,
-	input {
+	input,
+	select {
 		min-block-size: 2.75rem;
 		padding: 0.375rem 0.75rem;
 		border: 1px solid var(--eria-line);

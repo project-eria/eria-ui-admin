@@ -1139,6 +1139,24 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   `pnpm check`, 13 tests, build. **Essayé par Cédric le 2026-10-16** contre le maître du banc :
   ça fonctionne.
 
+### Lot 20c — fait (2026-10-16) sauf le retrait d'ui-admin
+
+- Logique du catalogue reprise d'ui-admin (`src/lib/master/catalog.ts` : semver, dernière
+  stable, placements, statut, compatibilité des nœuds, `<à remplir>`) avec ses tests ;
+  accès au maître factorisé (`master.svelte.ts` : relecture toutes les 5 s, partagée entre les
+  écrans, actions).
+- *Catalogue* (niveau 0) : apps publiées, état (non déployée / déployée / mise à jour), nœuds
+  qui la font tourner, panneau de déploiement (version, placement : étiquettes du paquet, en
+  plus, ou nœud précis ; nœuds possibles et raison ; configuration, avec blocage tant qu'un
+  `<à remplir>` reste ; changer version / placement / configuration, retirer).
+- *Orchestrateur* : **appareils gérés** (accepter, déployer un firmware, le retirer, acquitter
+  un échec, étiquettes).
+- Vérifié : `pnpm check`, 19 tests (dont ceux du catalogue), build. **Essayé par Cédric le
+  2026-10-16** : ça fonctionne.
+- **Retrait d'ui-admin en attente de Cédric** : son dépôt n'a pas de remote, a des commits
+  absents de toute autre copie et des modifications non commitées — à sauvegarder ou pousser
+  avant suppression.
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).
