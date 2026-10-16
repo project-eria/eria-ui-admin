@@ -1,6 +1,9 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import type { PackInfo } from '../../widgets/catalog';
-// Client of eria-ui-server: REST for services and commands, one shared
-// WebSocket for every observed property.
+// Client of eria-ui-server. Everything goes through the single channel held
+// by the Rust side of the app (PLAN §2.2), which keeps the session token: the
+// interface sends requests and receives pushes, never touches the network.
 
 export interface Property {
 	title?: string;
@@ -19,6 +22,13 @@ export interface Action {
 	input?: unknown;
 }
 
+/** What the viewer may do on a service (computed by the server). */
+export interface Can {
+	read: string[];
+	write: string[];
+	invoke: string[];
+}
+
 export interface Service {
 	id: string;
 	thing: string;
@@ -27,6 +37,7 @@ export interface Service {
 	online: boolean;
 	properties: Record<string, Property>;
 	actions: Record<string, Action>;
+	can?: Can;
 }
 
 export type Listener = (value: unknown) => void;
@@ -37,6 +48,8 @@ export interface Profile {
 	id: number;
 	name: string;
 	role?: Role;
+	/** Access level 0-9 (lower = more rights, 9 = not signed in). */
+	level?: number;
 	/** Widget pack chosen by the profile; empty = Standard. */
 	pack?: string;
 	/** Theme and color scheme (auto | light | dark); empty = defaults. */
@@ -61,11 +74,12 @@ export interface ScreenData {
 	layout: unknown[];
 }
 
-/** A failed HTTP call: status, and seconds to wait when the profile is locked. */
-export class HttpError extends Error {
+/** A failed request: its type (offline, refused, timeout, invalid, failed),
+ * and seconds to wait when the profile is locked. */
+export class OpError extends Error {
 	constructor(
 		message: string,
-		readonly status: number,
+		readonly type: string,
 		readonly retryAfter = 0
 	) {
 		super(message);
@@ -82,11 +96,39 @@ export interface ThingHandle {
 	observe(property: string, listener: Listener): () => void;
 }
 
-type ServerMsg =
-	| { thing: string; property: string; value: unknown }
-	| { thing: string; online: boolean }
-	| { op: 'things-changed' }
-	| { error: string; thing?: string; property?: string };
+type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
+
+type Push =
+	| { push: 'welcome'; profile: Profile | null }
+	| { push: 'value'; thing: string; property: string; value: unknown }
+	| { push: 'online'; thing: string; online: boolean }
+	| { push: 'things-changed' | 'contexts-changed' }
+	| { push: string };
+
+/** The local copy kept by the Rust side, shown before the server answers. */
+export interface Cached {
+	services: Service[] | null;
+	resources: unknown;
+	profile: Profile | null;
+}
+
+export interface Found {
+	name: string;
+	url: string;
+}
+
+/** How the client reaches the Rust side (replaced in tests). */
+export interface Transport {
+	call<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+	on<T>(event: string, handler: (payload: T) => void): void;
+}
+
+const tauri: Transport = {
+	call: (command, args) => invoke(command, args),
+	on: (event, handler) => void listen(event, (e) => handler(e.payload as never))
+};
+
+const screensGone = new OpError('custom screens are replaced by pages (lot 17)', 'invalid');
 
 const key = (thing: string, property: string) => `${thing}\n${property}`;
 
@@ -94,119 +136,136 @@ export class EriaClient {
 	#listeners = new Map<string, Set<Listener>>();
 	#values = new Map<string, unknown>();
 	#handles = new Map<string, ThingHandle>();
-	#ws?: WebSocket;
-	#retry = 1000;
+	#started = false;
 
+	/** Who is signed in, sent by the server at each (re)connection. */
+	onProfile: (profile: Profile | null) => void = () => {};
 	/** Thing went on/offline. */
 	onStatus: (thing: string, online: boolean) => void = () => {};
-	/** Things appeared or vanished: re-read the services. */
+	/** Things appeared or vanished, or the contexts changed: re-read them. */
 	onThingsChanged: () => void = () => {};
-	/** WebSocket connection state, for the "reconnecting" notice. */
+	/** Channel state, for the "reconnecting" notice. */
 	onConnection: (connected: boolean) => void = () => {};
-	/** The session is gone (expired, signed out elsewhere, PIN changed). */
-	onUnauthorized: () => void = () => {};
+	/** Servers found on the LAN. */
+	onServers: (servers: Found[]) => void = () => {};
+	/** The server refused the channel (HTTP status): not an eria-ui-server. */
+	onRefused: (status: number) => void = () => {};
 
-	constructor(
-		private base = '',
-		private socket = (url: string) => new WebSocket(url)
-	) {}
+	constructor(private transport: Transport = tauri) {}
 
-	async services(): Promise<Service[]> {
-		return this.#fetch('GET', '/api/services');
+	/** Starts listening to the Rust side; observations are sent again at each
+	 * reconnection. Returns the local copy, to show before the server answers. */
+	async start(): Promise<{ cached: Cached; connected: boolean }> {
+		if (!this.#started) {
+			this.#started = true;
+			const on = this.transport.on.bind(this.transport);
+			on<Push>('eria://push', (msg) => this.#receive(msg));
+			on<boolean>('eria://connection', (connected) => {
+				this.onConnection(connected);
+				if (connected) this.#observeAll();
+			});
+			on<Found[]>('eria://servers', (servers) => this.onServers(servers));
+			on<number>('eria://refused', (status) => this.onRefused(status));
+		}
+		const [cached, connected] = await Promise.all([
+			this.transport.call<Cached>('cached'),
+			this.transport.call<boolean>('connected')
+		]);
+		this.onConnection(connected);
+		if (connected) this.#observeAll();
+		return { cached, connected };
 	}
 
-	/** Who is signed in; throws HttpError 401 when nobody. */
-	me(): Promise<Profile> {
-		return this.#fetch('GET', '/api/me');
+	/** Chosen server address; null before the first choice. */
+	server(): Promise<string | null> {
+		return this.transport.call('server');
+	}
+	/** Rejects with the reason when the address is not usable. */
+	async setServer(url: string) {
+		await this.transport.call('set_server', { url });
+	}
+	servers(): Promise<Found[]> {
+		return this.transport.call('servers');
 	}
 
-	/** Names for the login screen (public). */
+	async #request<T>(op: string, fields: Record<string, unknown> = {}): Promise<T> {
+		const reply = await this.transport.call<Reply>('request', { req: { op, ...fields } });
+		if (reply.error) throw new OpError(reply.error.message, reply.error.type, reply.error.retryAfter ?? 0);
+		return reply.result as T;
+	}
+
+	services(): Promise<Service[]> {
+		return this.#request('services');
+	}
+	contexts(): Promise<{ id: string; label: string }[]> {
+		return this.#request('contexts');
+	}
+
+	/** Names for the sign-in screen. */
 	signInProfiles(): Promise<Profile[]> {
-		return this.#fetch('GET', '/api/auth/profiles');
+		return this.#request('profiles');
 	}
-
-	async login(profile: number, pin: string) {
-		await this.#fetch('POST', '/api/auth/login', { profile, pin });
+	async login(profile: number, pin: string): Promise<Profile> {
+		const { profile: p } = await this.#request<{ profile: Profile }>('login', { profile, pin });
+		this.onProfile(p);
+		return p;
 	}
-
 	async logout() {
-		this.disconnect();
-		await this.#fetch('POST', '/api/auth/logout');
+		await this.#request('logout');
+		this.onProfile(null);
 	}
 
-	/** Closes the shared WebSocket without reconnecting. */
-	disconnect() {
-		const ws = this.#ws;
-		this.#ws = undefined;
-		ws?.close();
-	}
-
-	/** Profile management (admin). */
+	/** Profile management (level 0). */
 	profiles(): Promise<Profile[]> {
-		return this.#fetch('GET', '/api/profiles');
+		return this.#request('adminProfiles');
 	}
 	createProfile(p: { name: string; role: Role; pin: string }): Promise<Profile> {
-		return this.#fetch('POST', '/api/profiles', p);
+		return this.#request('createProfile', { value: p });
 	}
 	async updateProfile(id: number, changes: { name?: string; role?: Role; pin?: string }) {
-		await this.#fetch('PUT', `/api/profiles/${id}`, changes);
+		await this.#request('updateProfile', { value: { id, ...changes } });
 	}
 	async deleteProfile(id: number) {
-		await this.#fetch('DELETE', `/api/profiles/${id}`);
+		await this.#request('deleteProfile', { value: id });
 	}
 
-	/** Widget packs installed on the server (PACKS.md). */
-	packs(): Promise<PackInfo[]> {
-		return this.#fetch('GET', '/api/packs');
+	// ponytail: packs, per-profile preferences and custom screens are not
+	// relayed by the channel; they are replaced by themes and pages (lots 17-18).
+	async packs(): Promise<PackInfo[]> {
+		return [];
 	}
-
-	/** Own preferences of the signed-in profile. */
-	async savePreferences(prefs: { pack?: string; theme?: string; scheme?: string }) {
-		await this.#fetch('PUT', '/api/me', prefs);
+	async savePreferences(_prefs: { pack?: string; theme?: string; scheme?: string }) {
+		throw new OpError('preferences are replaced by the terminal theme (lot 17)', 'invalid');
 	}
-
-	/** Custom screens visible to the signed-in profile (shared first). */
-	screens(): Promise<ScreenData[]> {
-		return this.#fetch('GET', '/api/screens');
+	async screens(): Promise<ScreenData[]> {
+		return [];
 	}
-	createScreen(title: string, shared: boolean): Promise<{ id: number }> {
-		return this.#fetch('POST', '/api/screens', { title, shared });
+	async createScreen(_title: string, _shared: boolean): Promise<{ id: number }> {
+		throw screensGone;
 	}
-	/** Saves a whole draft; HttpError 409 when someone saved in between. */
-	async saveScreen(s: ScreenData) {
-		await this.#fetch('PUT', `/api/screens/${s.id}`, s);
+	async saveScreen(_s: ScreenData) {
+		throw screensGone;
 	}
-	async deleteScreen(id: number) {
-		await this.#fetch('DELETE', `/api/screens/${id}`);
-	}
-
-	/** Contexts offered to people (server config). */
-	async contexts(): Promise<{ id: string; label: string }[]> {
-		return this.#fetch('GET', '/api/contexts');
+	async deleteScreen(_id: number) {
+		throw screensGone;
 	}
 
 	/** Same handle for the same Thing, so widgets don't resubscribe on re-render. */
 	thing(id: string): ThingHandle {
 		let handle = this.#handles.get(id);
 		if (!handle) {
-			handle = this.#newHandle(id);
+			handle = {
+				id,
+				read: (name) => this.#request('read', { thing: id, name }),
+				write: async (name, value) => {
+					await this.#request('write', { thing: id, name, value });
+				},
+				invoke: (name, value) => this.#request('invoke', { thing: id, name, value }),
+				observe: (p, l) => this.observe(id, p, l)
+			};
 			this.#handles.set(id, handle);
 		}
 		return handle;
-	}
-
-	#newHandle(id: string): ThingHandle {
-		const path = (kind: string, name: string) =>
-			`/api/things/${encodeURIComponent(id)}/${kind}/${name.split('/').map(encodeURIComponent).join('/')}`;
-		return {
-			id,
-			read: (p) => this.#fetch('GET', path('properties', p)),
-			write: async (p, v) => {
-				await this.#fetch('PUT', path('properties', p), v);
-			},
-			invoke: (a, input) => this.#fetch('POST', path('actions', a), input),
-			observe: (p, l) => this.observe(id, p, l)
-		};
 	}
 
 	observe(thing: string, property: string, listener: Listener): () => void {
@@ -215,7 +274,7 @@ export class EriaClient {
 		if (!set) {
 			set = new Set();
 			this.#listeners.set(k, set);
-			this.#send({ op: 'observe', thing, property });
+			this.#follow('observe', thing, property);
 		}
 		set.add(listener);
 		if (this.#values.has(k)) listener(this.#values.get(k));
@@ -224,67 +283,46 @@ export class EriaClient {
 			if (set.size === 0 && this.#listeners.get(k) === set) {
 				this.#listeners.delete(k);
 				this.#values.delete(k);
-				this.#send({ op: 'unobserve', thing, property });
+				this.#follow('unobserve', thing, property);
 			}
 		};
 	}
 
-	async #fetch<T>(method: string, path: string, body?: unknown): Promise<T> {
-		// Writes are always JSON: the backend refuses anything else (CSRF guard).
-		const res = await fetch(this.base + path, {
-			method,
-			headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
-			body: body === undefined ? undefined : JSON.stringify(body)
+	#follow(op: 'observe' | 'unobserve', thing: string, name: string) {
+		// Offline: sent again by #observeAll at the next connection.
+		this.#request(op, { thing, name }).catch((e: OpError) => {
+			if (e.type !== 'offline') console.warn('[eria]', op, thing, name, e.message);
 		});
-		const text = await res.text();
-		if (!res.ok) {
-			if (res.status === 401 && path !== '/api/auth/login') this.onUnauthorized();
-			throw new HttpError(text.trim() || `HTTP ${res.status}`, res.status, Number(res.headers.get('Retry-After') ?? 0));
+	}
+
+	#observeAll() {
+		for (const k of this.#listeners.keys()) {
+			const [thing, property] = k.split('\n');
+			this.#follow('observe', thing, property);
 		}
-		return (text ? JSON.parse(text) : undefined) as T;
 	}
 
-	#send(msg: object) {
-		if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(msg));
-		else this.connect(); // observations are (re)sent on open
-	}
-
-	/** Opens the shared WebSocket (also needed for on/offline notices). */
-	connect() {
-		if (this.#ws) return;
-		const url = new URL('/api/ws', this.base || location.href);
-		url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-		const ws = this.socket(url.href);
-		this.#ws = ws;
-		ws.onopen = () => {
-			this.#retry = 1000;
-			this.onConnection(true);
-			for (const k of this.#listeners.keys()) {
-				const [thing, property] = k.split('\n');
-				ws.send(JSON.stringify({ op: 'observe', thing, property }));
+	#receive(msg: Push) {
+		switch (msg.push) {
+			case 'welcome':
+				this.onProfile((msg as { profile: Profile | null }).profile);
+				break;
+			case 'value': {
+				const { thing, property, value } = msg as { thing: string; property: string; value: unknown };
+				const k = key(thing, property);
+				this.#values.set(k, value);
+				this.#listeners.get(k)?.forEach((l) => l(value));
+				break;
 			}
-		};
-		ws.onmessage = (e) => this.#receive(JSON.parse(e.data) as ServerMsg);
-		ws.onclose = () => {
-			if (this.#ws !== ws) return; // closed on purpose (logout)
-			this.#ws = undefined;
-			this.onConnection(false);
-			setTimeout(() => this.connect(), this.#retry);
-			this.#retry = Math.min(this.#retry * 2, 30_000);
-		};
-	}
-
-	#receive(msg: ServerMsg) {
-		if ('value' in msg) {
-			const k = key(msg.thing, msg.property);
-			this.#values.set(k, msg.value);
-			this.#listeners.get(k)?.forEach((l) => l(msg.value));
-		} else if ('online' in msg) {
-			this.onStatus(msg.thing, msg.online);
-		} else if ('op' in msg) {
-			this.onThingsChanged();
-		} else {
-			console.warn('[eria] server error', msg);
+			case 'online': {
+				const { thing, online } = msg as { thing: string; online: boolean };
+				this.onStatus(thing, online);
+				break;
+			}
+			case 'things-changed':
+			case 'contexts-changed':
+				this.onThingsChanged();
+				break;
 		}
 	}
 }

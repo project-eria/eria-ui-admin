@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import Section from '#lib/Section.svelte';
-	import { client, HttpError, type ScreenData, type Service } from '#lib/client/eria.ts';
+	import { client, type ScreenData, type Service } from '#lib/client/eria.ts';
 	import { app, loadScreens } from '#lib/state.svelte.ts';
 	import { sections } from '#lib/sections.ts';
 	import {
@@ -76,10 +76,8 @@
 			await loadScreens();
 			await stopEdit(m.edit_saved());
 		} catch (e) {
-			error =
-				e instanceof HttpError && e.status === 409
-					? m.edit_conflict()
-					: m.edit_failed({ detail: e instanceof Error ? e.message : String(e) });
+			// ponytail: custom screens go away with the pages of lot 17.
+			error = m.edit_failed({ detail: e instanceof Error ? e.message : String(e) });
 		}
 	}
 

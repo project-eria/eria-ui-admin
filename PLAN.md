@@ -688,7 +688,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | ~~17~~ | ~~**Administration** : reprise des fonctions d'ui-admin dans eria-ui-app (à planifier)~~ (remplacé le 2026-10-11) | — |
 | 14 | **Serveur : canal et terminaux** — WebSocket unique (commandes, observations, événements, ressources ; erreurs typées, état « en cours ») ; jeton porteur au lieu du cookie (comptes provisoires, niveau 0-9) ; table `terminals` (identité fournie par l'app, type, thème, aspect, pages) ; contextes et Things masqués en SQLite | Un client de test pilote une lumière et reçoit ses valeurs par la seule WebSocket ; un terminal inconnu est enregistré |
 | 15 | **Serveur : pages et ressources** — configurations de pages indépendantes du thème, attribuées au terminal ou au profil (remplacent les écrans) ; manifeste de ressources versionné, poussé en cours de session ; `can` par service, provisoire d'après le niveau du profil (en attendant `authz`) | Une page modifiée est poussée au terminal concerné ; `can` change avec le niveau |
-| 16 | **App Tauri** — Tauri 2 (bureau puis Android) ; client réseau en Rust (WebSocket, jeton, copie locale) ; découverte du serveur (mDNS + saisie) ; HTTP en développement seulement | L'app de bureau puis Android pilote une lumière du banc ; au redémarrage, l'interface s'affiche depuis la copie locale |
+| 16 | **App Tauri** — Tauri 2 (bureau ; Android écarté pour l'instant) ; client réseau en Rust (WebSocket, jeton, copie locale) ; découverte du serveur (mDNS + saisie) ; HTTP en développement seulement | L'app de bureau pilote un appareil du banc ; au redémarrage, l'interface s'affiche depuis la copie locale |
 | 17 | **Thème Base** — SDK 2 (poignée via Rust, `accepts`, options à trois niveaux, événements) ; Base = widgets Standard + aspects Ardoise / Contraste + dispositions configurables ; pages rendues depuis leur configuration, widget navigation, page « terminal non configuré » ; édition des pages et attribution aux terminaux (admin) ; retrait des écrans prédéfinis, préférences de profil et packs ; REPORT.md | L'admin crée une page, l'attribue à un terminal, elle s'affiche dans Base ; gate a11y PASS |
 | 18 | **Thèmes signés** — archive signée (clé de mise à jour), vérifiée en Rust, repli sur Base ; manifeste et options ; Hex premier thème servi ; Contour et Pastille retirés | Hex signé se charge sur un terminal ; archive modifiée refusée avec repli sur Base |
 | 19 | **Intégration `auth`** (quand `auth` existe) — vrais jetons, `can` par `authz`, confirmation biométrique native, enrôlement des terminaux, propriétaire | Une action à confirmation demande la biométrie ; un refus d'`auth` grise le contrôle |
@@ -989,6 +989,40 @@ Dans eria-ui-server :
 - Vérifié : `go vet`, `go test -race` (3 passages) — validation, visibilité, droits
   d'édition, versions, nettoyage des terminaux, manifeste, poussée au terminal concerné,
   `can` selon le niveau.
+
+### Lot 16 — fait (2026-10-16), bureau seulement
+
+- **eria-ui-server** : s'annonce en mDNS (`_eria-ui._tcp`, `announce.go`) ; gestion des
+  profils passée dans le canal (`adminProfiles`, `createProfile`, `updateProfile`,
+  `deleteProfile`, niveau 0), routes HTTP des profils supprimées.
+- **eria-ui-app / `src-tauri/`** (Tauri 2.12, Rust 2024) :
+  - `channel.rs` : la WebSocket unique, en-têtes `X-Eria-Terminal` et `Authorization` ;
+    reconnexion avec attente croissante (1 s → 30 s) ; requêtes numérotées, réponse ou
+    `timeout` (20 s) / `offline` ; **le jeton reste côté Rust** (retiré de la réponse de
+    `login`, effacé à `logout` ou si `welcome` dit « personne ») ; pushs relayés à
+    l'interface (`eria://push`, `eria://connection`).
+  - **Copie locale** : services, profil et ressources (pages téléchargées seulement si leur
+    version a changé, `eria://resources`), relus au démarrage (`cached`).
+  - `store.rs` : adresse du serveur, secret du terminal (128 bits), jeton — fichier lisible
+    par l'utilisateur seul (trousseau du système au lot 19) ; changer de serveur oublie
+    jeton et copie.
+  - `discovery.rs` : recherche mDNS (`mdns-sd`, compatible Android).
+  - **HTTP en développement seulement** (`ws_url` refuse `http://` en build publié).
+  - CSP stricte (`connect-src ipc:` : l'interface ne peut joindre aucun serveur).
+- **Interface** : client réécrit sur les commandes Tauri (erreurs `OpError` typées) ; écran
+  **Choisir le serveur** (trouvés + saisie ; **un seul serveur trouvé et aucun choisi →
+  connexion automatique**, sauf après « Changer de serveur ») ; état *Connexion au serveur…* avec *Changer de
+  serveur* ; affichage immédiat depuis la copie locale. Packs, préférences et écrans
+  personnalisés désactivés en attendant les lots 17-18.
+- Vérifié : `cargo test` / `clippy` ; `pnpm check`, 8 tests Vitest, build ; app de bureau
+  lancée contre un eria-ui-server local : terminal enregistré, accueil reçu, copie locale
+  écrite. Gate a11y PASS (2 avertissements hors lot).
+- **Essayé par Cédric le 2026-10-16** : app de bureau contre un eria-ui-server lancé sur le Mac
+  (Things réels du banc, annonce mDNS) — connexion et **ouverture d'un volet réel** : ça fonctionne. Ajouté après l'essai : message
+  « serveur incompatible » quand la poignée de main est refusée (ex. ancien `ui-user` du Pi,
+  401), et connexion automatique au seul serveur trouvé.
+- **Pas d'app Android pour l'instant** (décidé le 2026-10-16) : bureau seulement. Reste :
+  eria-ui-server à déployer sur le Pi.
 
 ## 9. Hors périmètre / dépendances externes
 

@@ -5,7 +5,8 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Login from '#lib/Login.svelte';
-	import { app, signOut, start } from '#lib/state.svelte.ts';
+	import Server from '#lib/Server.svelte';
+	import { app, changeServer, signOut, start } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { applyTheme, pick } from '#lib/themes.ts';
@@ -56,7 +57,7 @@
 
 <svelte:head>
 	<title>
-		{app.me === null ? `${m.login_heading()} – ${m.app_title()}` : current ? `${current.label()} – ${m.app_title()}` : m.app_title()}
+		{app.server === null ? `${m.server_heading()} – ${m.app_title()}` : app.me === null ? `${m.login_heading()} – ${m.app_title()}` : current ? `${current.label()} – ${m.app_title()}` : m.app_title()}
 	</title>
 </svelte:head>
 
@@ -66,7 +67,16 @@
 	<button type="button" onclick={signOut}>{m.sign_out()}</button>
 {/snippet}
 
-{#if app.me === null}
+{#if app.server === null}
+	<Server />
+{:else if app.me === undefined && app.server}
+	<main id="content" class="connecting">
+		<p role="status">{m.connecting_to({ server: app.server })}</p>
+		<!-- Always in the DOM so the message is announced when it appears. -->
+		<p class="refused" role="alert">{app.refused ? m.server_incompatible({ status: app.refused }) : ''}</p>
+		<button type="button" onclick={changeServer}>{m.server_change()}</button>
+	</main>
+{:else if app.me === null}
 	<Login />
 {:else if app.me}
 <a class="skip" href="#content">{m.skip_to_content()}</a>
@@ -111,6 +121,26 @@
 {/if}
 
 <style>
+	.connecting {
+		max-inline-size: 32rem;
+		margin-inline: auto;
+		padding: 2rem 1rem;
+	}
+	.refused {
+		color: var(--eria-danger);
+		font-weight: 600;
+	}
+	.connecting button {
+		min-block-size: 3rem;
+		padding-inline: 1.25rem;
+		border: 1px solid var(--eria-line);
+		border-radius: calc(var(--eria-radius) - 0.25rem);
+		background: var(--eria-surface);
+		color: var(--eria-ink);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
 	.skip {
 		position: absolute;
 		inset-inline-start: 1rem;

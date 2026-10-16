@@ -1,8 +1,7 @@
 <script lang="ts">
 	// Sign-in: pick your profile, type your PIN.
 	import { onMount, tick } from 'svelte';
-	import { client, HttpError, type Profile } from './client/eria.ts';
-	import { start } from './state.svelte.ts';
+	import { client, OpError, type Profile } from './client/eria.ts';
 	import { m } from './paraglide/messages.js';
 
 	let profiles = $state<Profile[]>([]);
@@ -30,13 +29,12 @@
 		busy = true;
 		error = '';
 		try {
-			await client.login(selected, pin);
-			await start();
+			await client.login(selected, pin); // the app then shows itself (state.svelte.ts)
 		} catch (err) {
-			const locked = err instanceof HttpError && err.status === 429;
-			error = locked
+			const refused = err instanceof OpError && err.type === 'refused';
+			error = refused && err.retryAfter > 0
 				? m.login_locked({ minutes: Math.max(1, Math.ceil(err.retryAfter / 60)) })
-				: err instanceof HttpError && err.status === 401
+				: refused
 					? m.login_wrong_pin()
 					: m.load_error({ detail: String(err) });
 			pin = '';

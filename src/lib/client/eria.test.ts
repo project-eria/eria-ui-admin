@@ -1,75 +1,95 @@
-import { expect, test, vi } from 'vitest';
-import { EriaClient } from './eria';
+import { expect, test } from 'vitest';
+import { EriaClient, OpError, type Transport } from './eria';
 
-// Minimal stand-in for the browser WebSocket.
-class FakeSocket {
-	readyState = 0;
-	sent: unknown[] = [];
-	onopen?: () => void;
-	onmessage?: (e: { data: string }) => void;
-	onclose?: () => void;
-	send(data: string) {
-		this.sent.push(JSON.parse(data));
-	}
-	open() {
-		this.readyState = WebSocket.OPEN;
-		this.onopen?.();
-	}
-	receive(msg: object) {
-		this.onmessage?.({ data: JSON.stringify(msg) });
-	}
+// Stand-in for the Rust side: records requests, answers them, emits events.
+function fakeRust(answer: (req: { op: string }) => unknown = () => ({ result: true })) {
+	const requests: Record<string, unknown>[] = [];
+	const handlers = new Map<string, (payload: never) => void>();
+	let connected = false;
+	const transport: Transport = {
+		async call<T>(command: string, args?: Record<string, unknown>) {
+			if (command === 'request') {
+				const req = args!.req as { op: string };
+				requests.push(req);
+				return answer(req) as T;
+			}
+			if (command === 'connected') return connected as T;
+			if (command === 'cached') return { services: null, resources: null, profile: null } as T;
+			return null as T;
+		},
+		on(event, handler) {
+			handlers.set(event, handler as (payload: never) => void);
+		}
+	};
+	const emit = (event: string, payload: unknown) => handlers.get(event)?.(payload as never);
+	return { transport, requests, emit, setConnected: (c: boolean) => (connected = c) };
 }
 
-test('observations are shared, cached and re-sent after a reconnection', () => {
-	vi.useFakeTimers();
-	const sockets: FakeSocket[] = [];
-	const client = new EriaClient('http://h', () => {
-		const s = new FakeSocket();
-		sockets.push(s);
-		return s as unknown as WebSocket;
-	});
+test('observations are shared, cached and sent again at each connection', async () => {
+	const rust = fakeRust();
+	const client = new EriaClient(rust.transport);
+	await client.start();
 
 	const a: unknown[] = [];
 	const b: unknown[] = [];
 	const stopA = client.observe('urn:l', 'on', (v) => a.push(v));
 	const stopB = client.observe('urn:l', 'on', (v) => b.push(v));
-	const ws = sockets[0];
-	ws.open();
-	expect(ws.sent).toEqual([{ op: 'observe', thing: 'urn:l', property: 'on' }]); // once for 2 widgets
+	expect(rust.requests).toEqual([{ op: 'observe', thing: 'urn:l', name: 'on' }]); // once for 2 widgets
 
-	ws.receive({ thing: 'urn:l', property: 'on', value: true });
+	rust.emit('eria://push', { push: 'value', thing: 'urn:l', property: 'on', value: true });
 	const late: unknown[] = [];
 	const stopLate = client.observe('urn:l', 'on', (v) => late.push(v));
 	expect([a, b, late]).toEqual([[true], [true], [true]]); // late widget gets the cached value
 
 	stopA();
 	stopLate();
-	expect(ws.sent).toHaveLength(1); // B still watches
+	expect(rust.requests).toHaveLength(1); // B still watches
 	stopB();
-	expect(ws.sent.at(-1)).toEqual({ op: 'unobserve', thing: 'urn:l', property: 'on' });
+	expect(rust.requests.at(-1)).toEqual({ op: 'unobserve', thing: 'urn:l', name: 'on' });
 
-	// Connection lost: reconnect and observe again what is still watched.
+	// Reconnected: what is still watched is observed again.
 	client.observe('urn:t', 'temp', () => {});
-	ws.onclose?.();
-	vi.advanceTimersByTime(1000);
-	sockets[1].open();
-	expect(sockets[1].sent).toEqual([{ op: 'observe', thing: 'urn:t', property: 'temp' }]);
-	vi.useRealTimers();
+	rust.requests.length = 0;
+	rust.emit('eria://connection', true);
+	expect(rust.requests).toEqual([{ op: 'observe', thing: 'urn:t', name: 'temp' }]);
 });
 
-test('thing handles are stable and encode ids and names', async () => {
-	const client = new EriaClient('http://h', () => new FakeSocket() as unknown as WebSocket);
+test('commands go through the channel; errors keep their type', async () => {
+	const rust = fakeRust((req) =>
+		req.op === 'write' ? { error: { type: 'refused', message: 'read-only property' } } : { result: '2026-10-05T19:26:45+02:00' }
+	);
+	const client = new EriaClient(rust.transport);
 	expect(client.thing('urn:a')).toBe(client.thing('urn:a'));
 
-	const fetch = vi.fn(async () => new Response('"2026-10-05T19:26:45+02:00"'));
-	vi.stubGlobal('fetch', fetch);
 	await client.thing('urn:eria:service:astral:1').read('today/sunset');
-	expect(fetch).toHaveBeenCalledWith(
-		'http://h/api/things/urn%3Aeria%3Aservice%3Aastral%3A1/properties/today/sunset',
-		expect.objectContaining({ method: 'GET' })
-	);
+	expect(rust.requests.at(-1)).toEqual({ op: 'read', thing: 'urn:eria:service:astral:1', name: 'today/sunset' });
 
-	fetch.mockResolvedValueOnce(new Response('read-only property', { status: 403 }));
-	await expect(client.thing('urn:a').write('liters', 3)).rejects.toThrow('read-only property');
-	vi.unstubAllGlobals();
+	const err = await client.thing('urn:a').write('liters', 3).catch((e) => e);
+	expect(err).toBeInstanceOf(OpError);
+	expect(err).toMatchObject({ type: 'refused', message: 'read-only property' });
+});
+
+test('the profile follows sign-in, sign-out and each connection', async () => {
+	const rust = fakeRust((req) => (req.op === 'login' ? { result: { profile: { id: 2, name: 'Marlène', level: 1 } } } : { result: true }));
+	const client = new EriaClient(rust.transport);
+	const seen: unknown[] = [];
+	client.onProfile = (p) => seen.push(p?.name ?? null);
+	await client.start();
+
+	rust.emit('eria://push', { push: 'welcome', profile: null, terminal: {} });
+	await client.login(2, '5678');
+	await client.logout();
+	expect(seen).toEqual([null, 'Marlène', null]);
+	expect(rust.requests.find((r) => r.op === 'login')).toEqual({ op: 'login', profile: 2, pin: '5678' });
+});
+
+test('start returns the local copy and the connection state', async () => {
+	const rust = fakeRust();
+	rust.setConnected(true);
+	const client = new EriaClient(rust.transport);
+	const states: boolean[] = [];
+	client.onConnection = (c) => states.push(c);
+	const { connected } = await client.start();
+	expect(connected).toBe(true);
+	expect(states).toEqual([true]);
 });

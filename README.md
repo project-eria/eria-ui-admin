@@ -1,19 +1,28 @@
 # eria-ui-app
 
-The ERIA app: controls the services of the house (lights, shutters, contexts…) through
-[eria-ui-server](https://github.com/project-eria/eria-ui-server). Becomes a Tauri app (PLAN.md §2.1, lot 15);
-for now a static SvelteKit SPA + Lit widgets. Design and plan: [PLAN.md](PLAN.md).
+The ERIA app (Tauri 2): controls the services of the house (lights, shutters, contexts…)
+through [eria-ui-server](https://github.com/project-eria/eria-ui-server). SvelteKit SPA + Lit
+widgets in the window, Rust for the network. Design and plan: [PLAN.md](PLAN.md).
 Widget packs (added on the server without recompiling): [PACKS.md](PACKS.md). Accessibility: [REPORT.md](REPORT.md).
 
 ## Develop
 
+Needs Rust (stable) and Node + pnpm. The interface runs only inside the Tauri window: the
+Rust side (`src-tauri/`) holds the channel to eria-ui-server, the session token, the
+terminal secret and the local copy; the interface talks to it through commands and events.
+
 ```sh
-pnpm install && pnpm dev   # proxies /api and /packs to the test bench server (ERIA_UI_SERVER to change)
-pnpm check && pnpm test
+pnpm install
+pnpm tauri dev                     # desktop app; choose the server at first start
+pnpm check && pnpm test            # interface
+cd src-tauri && cargo test && cargo clippy --all-targets
 ```
+
+Plain `http://` server addresses are accepted by development builds only; release builds
+require `https://` (PLAN §10).
 
 ## Build
 
 ```sh
-pnpm build   # widget SDK (static/sdk/eria-widgets.js), then the SPA in build/
+pnpm tauri build                   # desktop bundle (Android: `pnpm tauri android build`, needs the Android SDK)
 ```

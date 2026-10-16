@@ -199,5 +199,17 @@
 	"scheme_light": "Clair",
 	"scheme_dark": "Sombre",
 	"screen_theme": "Thème de l'écran",
-	"screen_scheme": "Clair ou sombre pour l'écran"
+	"screen_scheme": "Clair ou sombre pour l'écran",
+	"server_heading": "Choisir le serveur",
+	"server_found": "Serveurs trouvés sur le réseau",
+	"server_searching": "Recherche des serveurs sur le réseau… Vous pouvez aussi saisir l'adresse.",
+	"server_address": "Ou adresse du serveur",
+	"server_address_help": "Par exemple http://192.168.1.215:8090",
+	"server_submit": "Utiliser ce serveur",
+	"server_choose": "Choisissez un serveur ou saisissez son adresse.",
+	"server_refused": "Adresse refusée : {detail}",
+	"connecting": "Connexion au serveur…",
+	"connecting_to": "Connexion au serveur {server}…",
+	"server_change": "Changer de serveur",
+	"server_incompatible": "Ce serveur refuse la connexion (erreur {status}) : ce n'est pas un serveur ERIA à jour. Vérifiez l'adresse ou changez de serveur."
 }

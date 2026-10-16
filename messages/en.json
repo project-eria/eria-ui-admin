@@ -199,5 +199,17 @@
 	"scheme_light": "Light",
 	"scheme_dark": "Dark",
 	"screen_theme": "Theme of the screen",
-	"screen_scheme": "Light or dark for the screen"
+	"screen_scheme": "Light or dark for the screen",
+	"server_heading": "Choose the server",
+	"server_found": "Servers found on the network",
+	"server_searching": "Looking for servers on the network… You can also type the address.",
+	"server_address": "Or server address",
+	"server_address_help": "For example http://192.168.1.215:8090",
+	"server_submit": "Use this server",
+	"server_choose": "Choose a server or type its address.",
+	"server_refused": "Address refused: {detail}",
+	"connecting": "Connecting to the server…",
+	"connecting_to": "Connecting to the server {server}…",
+	"server_change": "Change server",
+	"server_incompatible": "This server refuses the connection (error {status}): it is not an up-to-date ERIA server. Check the address or change server."
 }

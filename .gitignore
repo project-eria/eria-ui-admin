@@ -6,3 +6,6 @@ project.inlang/cache/
 # Widget SDK, built by `pnpm sdk`
 static/sdk/
 .DS_Store
+# Tauri build output
+src-tauri/target/
+src-tauri/gen/
