@@ -4,7 +4,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import type { Element, Page, Service } from './client/eria';
 import type { ThemeElement } from '../sdk';
-import { actionSpec, propertySpec, widgetFor } from '../widgets';
+import { actionSpec, eventSpec, propertySpec, widgetFor } from '../widgets';
 import { elementName, serviceOf } from './elements';
 
 /** What a theme declares (theme.json), as far as the app reads it. */
@@ -13,7 +13,8 @@ export interface ThemeManifest {
 	name: string;
 	entry?: string;
 	aspects?: { id: string; name: string; css: string; scheme?: string }[];
-	pages?: { tag: string; terminals?: string[] }[];
+	/** Page types; the versions of one layout share its `layout` id (default: their tag). */
+	pages?: { tag: string; layout?: string; terminals?: string[] }[];
 	widgets?: { tag: string; accepts: Accept[] }[];
 	options?: Record<'theme' | 'page' | 'element', Record<string, { default?: unknown }>>;
 }
@@ -23,11 +24,17 @@ export type Accept = { service?: string; property?: string; action?: boolean | s
 /** Terminal types, smallest to largest (PLAN §5.4). */
 const order = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
 
-/** The page type for a terminal type: the closest version, the larger on a tie. */
-export function pageTag(manifest: ThemeManifest, terminal: string): string | undefined {
+/** Layouts a theme offers, for the page creation (PLAN §5.000). */
+export const layoutsOf = (manifest: ThemeManifest) => [...new Set((manifest.pages ?? []).map((p) => p.layout ?? p.tag))];
+
+/** The page type for a terminal type: among the versions of the page's layout
+ * (all when none matches), the closest, the larger on a tie. */
+export function pageTag(manifest: ThemeManifest, terminal: string, layout = ''): string | undefined {
 	const want = Math.max(0, order.indexOf(terminal));
+	const all = manifest.pages ?? [];
+	const ofLayout = all.filter((p) => (p.layout ?? p.tag) === layout);
 	let best: { tag: string; distance: number; size: number } | undefined;
-	for (const page of manifest.pages ?? []) {
+	for (const page of ofLayout.length ? ofLayout : all) {
 		for (const t of page.terminals?.length ? page.terminals : [terminal]) {
 			const size = order.indexOf(t);
 			if (size < 0) continue;
@@ -87,7 +94,9 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 				? propertySpec(service, e.name)?.props
 				: service && e.type === 'action'
 					? actionSpec(service, e.name)?.props
-					: undefined) ?? {};
+					: service && e.type === 'event'
+						? eventSpec(service, e.name)?.props
+						: undefined) ?? {};
 	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options } } };
 }
 

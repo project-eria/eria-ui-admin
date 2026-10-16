@@ -1,128 +1,259 @@
 /*
- * Themes (PLAN §5.3): values of the --eria-* variables, per theme and per
- * color scheme. <html data-theme="…" data-scheme="auto|light|dark"> chooses;
- * "auto" (or no attribute) follows the system. Packs and widgets read only
- * these variables (PACKS.md). Every pair is measured in REPORT.md §4.
- * Amber only ever means "switched on".
+ * Base theme (PLAN §5.00, lot 21): Tailwind + shadcn-svelte. Each aspect gives
+ * the shadcn variables, light and dark; <html data-theme="ardoise|contraste">
+ * picks the palette and the "dark" class the scheme (lib/themes.ts, which
+ * follows the system when the aspect is "auto"). Lit widgets read the same
+ * variables through the --eria-* aliases below. Amber (--lit) only ever means
+ * "switched on". Every pair is measured in REPORT.md §4.
  */
+@import 'tailwindcss';
+@import 'tw-animate-css';
 
-/* Ardoise (default): cool slate by day and by night. */
+@custom-variant dark (&:is(.dark *));
+
+/* Ardoise: cool slate by day and by night. */
 :root {
-	--eria-bg: #e6eaed;
-	--eria-surface: #ffffff;
-	--eria-ink: #1c2730;
-	--eria-muted: #4f5d68;
-	--eria-line: #6f7d86;
-	--eria-lit: #f2b33d;
-	--eria-lit-ink: #1c2730;
-	--eria-focus: #1d5fbf;
-	--eria-danger: #a32020;
-	--eria-radius: 0.75rem;
-	--eria-font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-	--eria-pad: 0.625rem 0.875rem;
-	--eria-gap: 0.5rem;
-	--eria-focus-width: 3px;
-	--eria-glow: 0 0 1.5rem -0.25rem var(--eria-lit);
+	--background: #e6eaed;
+	--foreground: #1c2730;
+	--card: #ffffff;
+	--card-foreground: #1c2730;
+	--popover: #ffffff;
+	--popover-foreground: #1c2730;
+	--primary: #1c2730;
+	--primary-foreground: #ffffff;
+	--secondary: #e3e8eb;
+	--secondary-foreground: #1c2730;
+	--muted: #edf0f2;
+	--muted-foreground: #4f5d68;
+	--accent: #e9edf0;
+	--accent-foreground: #1c2730;
+	--destructive: #a32020;
+	/* Control borders use --input (3:1); --border is for separators only. */
+	--border: #cfd6db;
+	--input: #6f7d86;
+	--ring: #1d5fbf;
+	--radius: 0.625rem;
+	--sidebar: #ffffff;
+	--sidebar-foreground: #1c2730;
+	--sidebar-primary: #1c2730;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e9edf0;
+	--sidebar-accent-foreground: #1c2730;
+	--sidebar-border: #cfd6db;
+	--sidebar-ring: #1d5fbf;
+	--lit: #f2b33d;
+	--lit-foreground: #1c2730;
+	--success: #1f6b3a;
+	--warning: #8a5a00;
+	--focus-width: 3px;
+	--glow: 0 0 1.5rem -0.25rem var(--lit);
 	color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-	:root:not([data-scheme='light']) {
-		--eria-bg: #11171c;
-		--eria-surface: #1a2229;
-		--eria-ink: #e3e9ed;
-		--eria-muted: #a3b0b9;
-		--eria-line: #6f7e88;
-		--eria-lit: #f5be4f;
-		--eria-lit-ink: #11171c;
-		--eria-focus: #7fb0ff;
-		--eria-danger: #ff9b9b;
-		color-scheme: dark;
-	}
-}
-:root[data-scheme='dark'] {
-	--eria-bg: #11171c;
-	--eria-surface: #1a2229;
-	--eria-ink: #e3e9ed;
-	--eria-muted: #a3b0b9;
-	--eria-line: #6f7e88;
-	--eria-lit: #f5be4f;
-	--eria-lit-ink: #11171c;
-	--eria-focus: #7fb0ff;
-	--eria-danger: #ff9b9b;
+:root.dark {
+	--background: #11171c;
+	--foreground: #e3e9ed;
+	--card: #1a2229;
+	--card-foreground: #e3e9ed;
+	--popover: #1a2229;
+	--popover-foreground: #e3e9ed;
+	--primary: #e3e9ed;
+	--primary-foreground: #11171c;
+	--secondary: #26313a;
+	--secondary-foreground: #e3e9ed;
+	--muted: #1f2830;
+	--muted-foreground: #a3b0b9;
+	--accent: #222c34;
+	--accent-foreground: #e3e9ed;
+	--destructive: #ff9b9b;
+	--border: #2e3a43;
+	--input: #6f7e88;
+	--ring: #7fb0ff;
+	--sidebar: #161e24;
+	--sidebar-foreground: #e3e9ed;
+	--sidebar-primary: #e3e9ed;
+	--sidebar-primary-foreground: #11171c;
+	--sidebar-accent: #222c34;
+	--sidebar-accent-foreground: #e3e9ed;
+	--sidebar-border: #2e3a43;
+	--sidebar-ring: #7fb0ff;
+	--lit: #f5be4f;
+	--lit-foreground: #11171c;
+	--success: #8fd6a5;
+	--warning: #f3c66b;
 	color-scheme: dark;
 }
 
 /* Contraste: high contrast, AAA text (7:1), thicker focus, no halo. */
 :root[data-theme='contraste'] {
-	--eria-bg: #ebebeb;
-	--eria-surface: #ffffff;
-	--eria-ink: #000000;
-	--eria-muted: #2e2e2e;
-	--eria-line: #5c5c5c;
-	--eria-lit: #ffd000;
-	--eria-lit-ink: #000000;
-	--eria-focus: #0033a0;
-	--eria-danger: #8b0000;
-	--eria-radius: 0.375rem;
-	--eria-focus-width: 4px;
-	--eria-glow: none;
+	--background: #ebebeb;
+	--foreground: #000000;
+	--card: #ffffff;
+	--card-foreground: #000000;
+	--popover: #ffffff;
+	--popover-foreground: #000000;
+	--primary: #000000;
+	--primary-foreground: #ffffff;
+	--secondary: #e0e0e0;
+	--secondary-foreground: #000000;
+	--muted: #f0f0f0;
+	--muted-foreground: #2e2e2e;
+	--accent: #e6e6e6;
+	--accent-foreground: #000000;
+	--destructive: #8b0000;
+	--border: #8a8a8a;
+	--input: #5c5c5c;
+	--ring: #0033a0;
+	--radius: 0.375rem;
+	--sidebar: #ffffff;
+	--sidebar-foreground: #000000;
+	--sidebar-primary: #000000;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e6e6e6;
+	--sidebar-accent-foreground: #000000;
+	--sidebar-border: #8a8a8a;
+	--sidebar-ring: #0033a0;
+	--lit: #ffd000;
+	--lit-foreground: #000000;
+	--success: #0b5a1f;
+	--warning: #6b4400;
+	--focus-width: 4px;
+	--glow: none;
 	color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-	:root[data-theme='contraste']:not([data-scheme='light']) {
-		--eria-bg: #000000;
-		--eria-surface: #141414;
-		--eria-ink: #ffffff;
-		--eria-muted: #d4d4d4;
-		--eria-line: #a3a3a3;
-		--eria-lit: #ffd000;
-		--eria-lit-ink: #000000;
-		--eria-focus: #9cc3ff;
-		--eria-danger: #ff9e9e;
-		color-scheme: dark;
-	}
-}
-:root[data-theme='contraste'][data-scheme='dark'] {
-	--eria-bg: #000000;
-	--eria-surface: #141414;
-	--eria-ink: #ffffff;
-	--eria-muted: #d4d4d4;
-	--eria-line: #a3a3a3;
-	--eria-lit: #ffd000;
-	--eria-lit-ink: #000000;
-	--eria-focus: #9cc3ff;
-	--eria-danger: #ff9e9e;
+:root[data-theme='contraste'].dark {
+	--background: #000000;
+	--foreground: #ffffff;
+	--card: #141414;
+	--card-foreground: #ffffff;
+	--popover: #141414;
+	--popover-foreground: #ffffff;
+	--primary: #ffffff;
+	--primary-foreground: #000000;
+	--secondary: #262626;
+	--secondary-foreground: #ffffff;
+	--muted: #1a1a1a;
+	--muted-foreground: #d4d4d4;
+	--accent: #1f1f1f;
+	--accent-foreground: #ffffff;
+	--destructive: #ff9e9e;
+	--border: #5c5c5c;
+	--input: #a3a3a3;
+	--ring: #9cc3ff;
+	--sidebar: #0a0a0a;
+	--sidebar-foreground: #ffffff;
+	--sidebar-primary: #ffffff;
+	--sidebar-primary-foreground: #000000;
+	--sidebar-accent: #1f1f1f;
+	--sidebar-accent-foreground: #ffffff;
+	--sidebar-border: #5c5c5c;
+	--sidebar-ring: #9cc3ff;
+	--lit: #ffd000;
+	--lit-foreground: #000000;
+	--success: #9be3ae;
+	--warning: #ffd27a;
 	color-scheme: dark;
 }
 
-*,
-*::before,
-*::after {
-	box-sizing: border-box;
+/* Control sizes: 36 px on a computer, 44 px on touch terminals (PLAN lot 21;
+   the 36 px desktop size is recorded in EXCEPTIONS.md). */
+:root {
+	--control-h: 2.25rem;
+	--control-h-sm: 2rem;
+	--control-h-lg: 2.5rem;
+	--control-h-xs: 1.75rem;
 }
-html {
-	font-family: var(--eria-font);
-	font-size: 100%;
-	line-height: 1.45;
-	-webkit-text-size-adjust: 100%;
-}
-body {
-	margin: 0;
-	background: var(--eria-bg);
-	color: var(--eria-ink);
-}
-:focus-visible {
-	outline: var(--eria-focus-width) solid var(--eria-focus);
-	outline-offset: 2px;
-}
-h1,
-h2 {
-	line-height: 1.2;
-	margin: 0;
+:root[data-touch] {
+	--control-h: 2.75rem;
+	--control-h-sm: 2.75rem;
+	--control-h-lg: 3rem;
+	--control-h-xs: 2.75rem;
 }
 
-/* Card grid of sections and custom screens: ≥ 4 columns on a phone, rows that
-   grow when a card needs more room, no dense packing (visual order = reading order). */
+/* Aliases read by the Lit widgets (and by themes through the SDK). */
+:root {
+	--eria-bg: var(--background);
+	--eria-surface: var(--card);
+	--eria-ink: var(--foreground);
+	--eria-muted: var(--muted-foreground);
+	--eria-line: var(--input);
+	--eria-lit: var(--lit);
+	--eria-lit-ink: var(--lit-foreground);
+	--eria-focus: var(--ring);
+	--eria-danger: var(--destructive);
+	--eria-radius: var(--radius);
+	--eria-font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--eria-pad: 0.625rem 0.875rem;
+	--eria-gap: 0.5rem;
+	--eria-focus-width: var(--focus-width);
+	--eria-glow: var(--glow);
+}
+
+@theme inline {
+	--font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+	--color-lit: var(--lit);
+	--color-lit-foreground: var(--lit-foreground);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+}
+
+/* Text at 16 px everywhere (design of lot 21): shadcn's text-sm becomes 1rem. */
+@theme {
+	--text-xs: 0.875rem;
+	--text-xs--line-height: 1.25rem;
+	--text-sm: 1rem;
+	--text-sm--line-height: 1.5rem;
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+	html {
+		font-family: var(--font-sans);
+		-webkit-text-size-adjust: 100%;
+	}
+	body {
+		@apply bg-background text-foreground;
+	}
+	:focus-visible {
+		outline: var(--focus-width) solid var(--ring);
+		outline-offset: 2px;
+	}
+}
+
+/* Grid of a Base page: ≥ 4 columns on a phone, rows that grow when a card
+   needs more room, no dense packing (visual order = reading order). */
 .card-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
@@ -135,12 +266,8 @@ h2 {
 .card-grid > li {
 	min-inline-size: 0;
 }
-.card-grid > li > :is(eria-light, eria-shutter, eria-garage, eria-trigger, eria-sensor, eria-contexts) {
+.card-grid > li > :is(eria-light, eria-shutter, eria-garage, eria-trigger, eria-sensor, eria-contexts, eria-journal) {
 	block-size: 100%;
-}
-/* Full-width cards: titles and embedded sections. */
-.card-grid > .wide {
-	grid-column: 1 / -1;
 }
 .vh {
 	position: absolute;

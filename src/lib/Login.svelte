@@ -1,176 +1,112 @@
 <script lang="ts">
-	// Sign-in: pick your profile, type your PIN.
+	// Sign-in (design screen 3 of lot 21): pick your profile on a tile, type
+	// your PIN in masked boxes; on touch terminals a keypad fills them. Always
+	// sent with « Valider », never on the last digit.
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import * as Avatar from '#lib/components/ui/avatar/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import PinField from './PinField.svelte';
 	import { client, OpError, type Profile } from './client/eria.ts';
+	import { isTouch } from './state.svelte.ts';
+	import { initials } from './time.ts';
 	import { m } from './paraglide/messages.js';
 
 	let profiles = $state<Profile[]>([]);
-	let selected = $state<number>();
+	let selected = $state('');
 	let pin = $state('');
 	let error = $state('');
 	let busy = $state(false);
-	let pinInput: HTMLInputElement;
+	let pinInput = $state<HTMLInputElement | null>(null);
+	const keypad = $derived(isTouch());
 
 	onMount(async () => {
 		try {
 			profiles = await client.signInProfiles();
-			if (profiles.length === 1) selected = profiles[0].id;
+			if (profiles.length === 1) selected = String(profiles[0].id);
 		} catch (e) {
 			error = m.load_error({ detail: e instanceof Error ? e.message : String(e) });
 		}
 	});
 
+	const press = (digit: string) => pin.length < 8 && (pin += digit);
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (selected === undefined) {
+		if (!selected) {
 			error = m.login_choose_profile();
 			return;
 		}
 		busy = true;
 		error = '';
 		try {
-			await client.login(selected, pin);
-			await goto('/'); // back to the terminal's pages, now with the profile's
+			await client.login(Number(selected), pin);
+			await goto('/');
 		} catch (err) {
 			const refused = err instanceof OpError && err.type === 'refused';
-			error = refused && err.retryAfter > 0
-				? m.login_locked({ minutes: Math.max(1, Math.ceil(err.retryAfter / 60)) })
-				: refused
-					? m.login_wrong_pin()
-					: m.load_error({ detail: String(err) });
+			error =
+				refused && err.retryAfter > 0
+					? m.login_locked({ minutes: Math.max(1, Math.ceil(err.retryAfter / 60)) })
+					: refused
+						? m.login_wrong_pin()
+						: m.load_error({ detail: String(err) });
 			pin = '';
 			await tick();
-			pinInput.focus();
+			pinInput?.focus();
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-<div class="login">
-	<h1>{m.login_heading()}</h1>
-	<form onsubmit={submit} novalidate>
-		<fieldset>
-			<legend>{m.login_profile()}</legend>
-			<div class="profiles">
-				{#each profiles as profile (profile.id)}
-					<label class="profile">
-						<input type="radio" name="profile" value={profile.id} bind:group={selected} />
-						<span>{profile.name}</span>
-					</label>
-				{/each}
-			</div>
-		</fieldset>
+<div class="grid place-items-center py-6">
+	<Card.Root class="w-full max-w-md">
+		<form onsubmit={submit} novalidate class="grid gap-6">
+			<Card.Header><Card.Title><h1 class="text-xl font-bold">{m.login_heading()}</h1></Card.Title></Card.Header>
+			<Card.Content class="grid gap-5">
+				<Field.Set>
+					<Field.Legend variant="label">{m.login_profile()}</Field.Legend>
+					<RadioGroup.Root bind:value={selected} class="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
+						{#each profiles as profile (profile.id)}
+							<Label
+								for="profile-{profile.id}"
+								class="relative grid justify-items-center gap-1.5 rounded-lg border border-input p-3 text-center has-data-checked:border-primary has-data-checked:ring-1 has-data-checked:ring-primary"
+							>
+								<RadioGroup.Item value={String(profile.id)} id="profile-{profile.id}" class="absolute top-2 left-2" />
+								<Avatar.Root class="size-11"><Avatar.Fallback class="text-base" aria-hidden="true">{initials(profile.name)}</Avatar.Fallback></Avatar.Root>
+								<span class="font-semibold break-words">{profile.name}</span>
+							</Label>
+						{/each}
+					</RadioGroup.Root>
+				</Field.Set>
 
-		<label for="pin">{m.login_pin()}</label>
-		<input
-			id="pin"
-			bind:this={pinInput}
-			bind:value={pin}
-			type="password"
-			inputmode="numeric"
-			autocomplete="current-password"
-			pattern="[0-9]*"
-			maxlength="8"
-			required
-			aria-describedby="pin-help pin-error"
-			aria-invalid={error ? 'true' : undefined}
-		/>
-		<p id="pin-help" class="help">{m.login_pin_help()}</p>
+				<Field.Field data-invalid={error ? true : undefined}>
+					<Field.Label for="pin">{m.login_pin()}</Field.Label>
+					<PinField id="pin" bind:value={pin} bind:ref={pinInput} describedby="pin-help pin-error" invalid={!!error} />
+					<Field.Description id="pin-help">{m.login_pin_help()}</Field.Description>
+					<!-- Always in the DOM so the message is announced when it appears. -->
+					<p class="font-semibold text-destructive empty:hidden" id="pin-error" role="alert">{error}</p>
+				</Field.Field>
 
-		<!-- Always in the DOM so the message is announced when it appears. -->
-		<p class="error" id="pin-error" role="alert">{error}</p>
-
-		<button type="submit" disabled={busy}>{m.login_submit()}</button>
-	</form>
+				{#if keypad}
+					<p class="sr-only" role="status">{pin ? m.pin_count({ count: pin.length }) : ''}</p>
+					<div class="grid grid-cols-3 gap-2" role="group" aria-label={m.pin_keypad()}>
+						{#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as d (d)}
+							<Button type="button" variant="outline" size="lg" class="text-lg" onclick={() => press(d)}>{d}</Button>
+						{/each}
+						<Button type="button" variant="ghost" size="lg" onclick={() => (pin = pin.slice(0, -1))}>{m.pin_erase()}</Button>
+						<Button type="button" variant="outline" size="lg" class="text-lg" onclick={() => press('0')}>0</Button>
+						<Button type="submit" size="lg" disabled={busy}>{m.pin_submit()}</Button>
+					</div>
+				{/if}
+			</Card.Content>
+			{#if !keypad}
+				<Card.Footer><Button type="submit" class="w-full" disabled={busy}>{m.pin_submit()}</Button></Card.Footer>
+			{/if}
+		</form>
+	</Card.Root>
 </div>
-
-<style>
-	.login {
-		max-inline-size: 32rem;
-		padding-block: 1rem;
-	}
-	h1 {
-		font-size: 1.75rem;
-		margin-block-end: 1.5rem;
-	}
-	fieldset {
-		border: 0;
-		margin: 0 0 1.5rem;
-		padding: 0;
-	}
-	legend {
-		font-weight: 600;
-		margin-block-end: 0.5rem;
-	}
-	.profiles {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-		gap: 0.5rem;
-	}
-	/* The whole card is the radio's label: a big touch target. */
-	.profile {
-		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		min-block-size: 3.5rem;
-		padding: 0.5rem 0.875rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.profile:has(:checked) {
-		border: 2px solid var(--eria-ink);
-	}
-	.profile input {
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-		margin: 0;
-		accent-color: var(--eria-ink);
-	}
-	label[for='pin'] {
-		display: block;
-		font-weight: 600;
-		margin-block-end: 0.375rem;
-	}
-	#pin {
-		box-sizing: border-box;
-		inline-size: 100%;
-		min-block-size: 3rem;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-		font-size: 1.5rem;
-		letter-spacing: 0.3em;
-	}
-	#pin[aria-invalid='true'] {
-		border: 2px solid var(--eria-danger);
-	}
-	.help {
-		margin: 0.375rem 0 0;
-		color: var(--eria-muted);
-	}
-	.error {
-		min-block-size: 1.5rem;
-		margin: 1rem 0;
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	button {
-		min-block-size: 3rem;
-		padding-inline: 1.5rem;
-		border: 0;
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-ink);
-		color: var(--eria-surface);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
-	}
-</style>

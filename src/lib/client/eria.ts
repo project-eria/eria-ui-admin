@@ -42,14 +42,13 @@ export interface Service {
 
 export type Listener = (value: unknown) => void;
 
-export type Role = 'admin' | 'member' | 'guest';
-
 export interface Profile {
 	id: number;
 	name: string;
-	role?: Role;
-	/** Access level 0-9 (lower = more rights, 9 = not signed in). */
+	/** Access level 0-9 (lower = more rights, 9 = read only). */
 	level?: number;
+	/** Last sign-in (unix seconds), admin list only. */
+	lastLogin?: number;
 }
 
 /** One function of a page (PLAN §5.00); its fields depend on its type. */
@@ -68,39 +67,40 @@ export type Element = {
 	| { type: 'app'; name: string }
 );
 
-/** A page: a list of functions, independent of any theme. */
+/** A page (PLAN §5.000): a list of functions shown with the theme, aspect
+ * and layout chosen at its creation; every page is on every terminal. */
 export interface Page {
 	id: string;
 	title: string;
-	/** Made by the admin and assigned to terminals; else personal. */
-	shared: boolean;
+	/** "" = Base. Theme, aspect and layout are fixed at creation. */
+	theme: string;
+	aspect: string;
+	layout: string;
 	version: number;
 	elements: Element[];
 	options: Record<string, Record<string, unknown>>;
 }
 
-/** What the terminal shows: its theme, aspect and pages (pushed by the server). */
+/** What the app shows (pushed by the server): every page, and the checked
+ * themes they use. */
 export interface Resources {
-	/** Checked theme ("" = Base). */
-	theme: string;
-	/** Its theme.json, once the Rust side has checked the archive. */
-	themeManifest: import('../theme').ThemeManifest | null;
-	/** Why the terminal's theme was refused (Base is shown instead). */
-	themeError: string | null;
-	aspect: string;
 	pages: Page[];
+	/** theme.json of each checked theme, by id. */
+	themes: Record<string, import('../theme').ThemeManifest>;
+	/** Why a theme was refused, by id (its pages show with Base). */
+	themeErrors: Record<string, string>;
 }
 
 export interface Terminal {
 	id: string;
 	code: string;
 	name: string;
+	/** "" = the detected type. */
 	type: string;
 	detectedType: string;
-	theme: string;
-	aspect: string;
-	pages: string[];
 	lastSeen: number;
+	/** An app of this terminal is connected now. */
+	online?: boolean;
 }
 
 /** A failed request: its type (offline, refused, timeout, invalid, failed),
@@ -123,6 +123,8 @@ export interface ThingHandle {
 	invoke(action: string, input?: unknown): Promise<unknown>;
 	/** Calls back with the current value, then every change; returns the unsubscribe. */
 	observe(property: string, listener: Listener): () => void;
+	/** Calls back with each occurrence of an event; returns the unsubscribe. */
+	subscribe(event: string, listener: Listener): () => void;
 }
 
 type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
@@ -265,10 +267,10 @@ export class EriaClient {
 	profiles(): Promise<Profile[]> {
 		return this.#request('adminProfiles');
 	}
-	createProfile(p: { name: string; role: Role; pin: string }): Promise<Profile> {
+	createProfile(p: { name: string; level: number; pin: string }): Promise<Profile> {
 		return this.#request('createProfile', { value: p });
 	}
-	async updateProfile(id: number, changes: { name?: string; role?: Role; pin?: string }) {
+	async updateProfile(id: number, changes: { name?: string; level?: number; pin?: string }) {
 		await this.#request('updateProfile', { value: { id, ...changes } });
 	}
 	async deleteProfile(id: number) {
@@ -279,11 +281,12 @@ export class EriaClient {
 	page(id: string): Promise<Page> {
 		return this.#request('page', { value: id });
 	}
-	/** Pages the profile may edit: all for the admin, else its own. */
+	/** Every page. */
 	pages(): Promise<Page[]> {
 		return this.#request('pages');
 	}
 	/** Creates (no id) or updates a page; rejects when it changed meanwhile. */
+	/** Creates (no id) or updates a page (level 0); theme, aspect and layout stay as created. */
 	savePage(page: Omit<Page, 'id' | 'version'> & { id?: string; version?: number }): Promise<Page> {
 		return this.#request('savePage', { value: page });
 	}
@@ -332,7 +335,7 @@ export class EriaClient {
 	terminals(): Promise<Terminal[]> {
 		return this.#request('terminals');
 	}
-	configureTerminal(change: Partial<Omit<Terminal, 'code' | 'lastSeen' | 'detectedType'>> & { id: string }): Promise<Terminal> {
+	configureTerminal(change: { id: string; name?: string; type?: string }): Promise<Terminal> {
 		return this.#request('configureTerminal', { value: change });
 	}
 	async forgetTerminal(id: string) {
@@ -354,7 +357,8 @@ export class EriaClient {
 					await this.#request('write', { thing: id, name, value });
 				},
 				invoke: (name, value) => this.#request('invoke', { thing: id, name, value }),
-				observe: (p, l) => this.observe(id, p, l)
+				observe: (p, l) => this.observe(id, p, l),
+				subscribe: (e, l) => this.subscribe(id, e, l)
 			};
 			this.#handles.set(id, handle);
 		}

@@ -1,20 +1,50 @@
 <script lang="ts">
-	// First start: choose eria-ui-server, found on the LAN or typed.
+	// First start (design screen 1 of lot 21): choose eria-ui-server. Servers
+	// found on the LAN come first, the first one preselected; typing an address
+	// is folded away, and opens by itself when nothing is found.
 	import { tick } from 'svelte';
+	import HexagonIcon from '@lucide/svelte/icons/hexagon';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { app, chooseServer } from './state.svelte.ts';
 	import { m } from './paraglide/messages.js';
+
+	const SEARCH_MS = 5000;
 
 	let selected = $state('');
 	let typed = $state('');
 	let error = $state('');
 	let busy = $state(false);
-	let input: HTMLInputElement;
+	let manual = $state(false);
+	let input = $state<HTMLInputElement | null>(null);
+
+	// The first server found is preselected.
+	$effect(() => {
+		if (!selected && app.servers.length > 0) selected = app.servers[0].url;
+	});
+	// Nothing found after a while: offer the address field.
+	$effect(() => {
+		const t = setTimeout(() => {
+			if (app.servers.length === 0) manual = true;
+		}, SEARCH_MS);
+		return () => clearTimeout(t);
+	});
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		const url = typed.trim() || selected;
+		const url = (manual && typed.trim()) || selected;
 		if (!url) {
 			error = m.server_choose();
+			manual = true;
+			await tick();
+			input?.focus();
 			return;
 		}
 		busy = true;
@@ -23,142 +53,79 @@
 			await chooseServer(url);
 		} catch (err) {
 			error = m.server_refused({ detail: String(err) });
+			manual = true;
 			await tick();
-			input.focus();
+			input?.focus();
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-<main id="content" class="server">
-	<h1>{m.server_heading()}</h1>
-	<form onsubmit={submit} novalidate>
-		<!-- Always in the DOM so new servers are announced. -->
-		<div role="status">
-			{#if app.servers.length === 0}<p class="help">{m.server_searching()}</p>{/if}
-		</div>
-		{#if app.servers.length > 0}
-			<fieldset>
-				<legend>{m.server_found()}</legend>
-				<div class="servers">
-					{#each app.servers as server (server.url)}
-						<label class="choice">
-							<input type="radio" name="server" value={server.url} bind:group={selected} />
-							<span>{server.name} <span class="url">{server.url}</span></span>
-						</label>
-					{/each}
+<main id="content" class="grid min-h-svh place-items-center p-4">
+	<Card.Root class="w-full max-w-md">
+		<form onsubmit={submit} novalidate class="grid gap-6">
+			<Card.Header>
+				<div class="flex items-center gap-3">
+					<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground" aria-hidden="true"><HexagonIcon /></span>
+					<Card.Title><h1 class="text-xl font-bold">{m.server_heading()}</h1></Card.Title>
 				</div>
-			</fieldset>
-		{/if}
-
-		<label for="address">{m.server_address()}</label>
-		<input
-			id="address"
-			bind:this={input}
-			bind:value={typed}
-			type="url"
-			inputmode="url"
-			autocomplete="url"
-			spellcheck="false"
-			aria-describedby="address-help address-error"
-			aria-invalid={error ? 'true' : undefined}
-		/>
-		<p id="address-help" class="help">{m.server_address_help()}</p>
-
-		<p class="error" id="address-error" role="alert">{error}</p>
-
-		<button type="submit" disabled={busy}>{m.server_submit()}</button>
-	</form>
+			</Card.Header>
+			<Card.Content class="grid gap-4">
+				<!-- Always in the DOM so new servers are announced. -->
+				<div role="status">
+					{#if app.servers.length === 0}<p class="flex items-center gap-2 text-muted-foreground"><Spinner />{m.server_searching()}</p>{/if}
+				</div>
+				{#if app.servers.length > 0}
+					<Field.Set>
+						<Field.Legend variant="label">{m.server_found()}</Field.Legend>
+						<RadioGroup.Root bind:value={selected} class="grid gap-2">
+							{#each app.servers as server, i (server.url)}
+								<Label
+									for="server-{i}"
+									class="flex items-center gap-3 rounded-lg border border-input p-3 font-normal has-data-checked:border-primary has-data-checked:ring-1 has-data-checked:ring-primary"
+								>
+									<RadioGroup.Item value={server.url} id="server-{i}" />
+									<span class="grid min-w-0">
+										<span class="font-semibold">{server.name}</span>
+										<span class="font-mono break-all text-muted-foreground">{server.url}</span>
+									</span>
+								</Label>
+							{/each}
+						</RadioGroup.Root>
+					</Field.Set>
+				{/if}
+				<Collapsible.Root bind:open={manual}>
+					<Collapsible.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="ghost" class="px-1">
+								<ChevronRightIcon class={['transition-transform motion-reduce:transition-none', manual && 'rotate-90']} />{m.server_manual()}
+							</Button>
+						{/snippet}
+					</Collapsible.Trigger>
+					<Collapsible.Content class="pt-2">
+						<Field.Field data-invalid={error ? true : undefined}>
+							<Field.Label for="address">{m.server_address()}</Field.Label>
+							<Input
+								id="address"
+								bind:ref={input}
+								bind:value={typed}
+								type="url"
+								inputmode="url"
+								autocomplete="url"
+								spellcheck="false"
+								aria-describedby="address-help address-error"
+								aria-invalid={error ? 'true' : undefined}
+							/>
+							<Field.Description id="address-help">{m.server_address_help()}</Field.Description>
+						</Field.Field>
+					</Collapsible.Content>
+				</Collapsible.Root>
+				<p class="font-semibold text-destructive empty:hidden" id="address-error" role="alert">{error}</p>
+			</Card.Content>
+			<Card.Footer>
+				<Button type="submit" class="w-full" disabled={busy}>{#if busy}<Spinner />{/if}{m.server_submit()}</Button>
+			</Card.Footer>
+		</form>
+	</Card.Root>
 </main>
-
-<style>
-	.server {
-		max-inline-size: 32rem;
-		margin-inline: auto;
-		padding: 2rem 1rem;
-	}
-	h1 {
-		font-size: 1.75rem;
-		margin-block-end: 1.5rem;
-	}
-	fieldset {
-		border: 0;
-		margin: 0 0 1.5rem;
-		padding: 0;
-	}
-	legend,
-	label[for='address'] {
-		display: block;
-		font-weight: 600;
-		margin-block-end: 0.5rem;
-	}
-	.servers {
-		display: grid;
-		gap: 0.5rem;
-	}
-	/* The whole card is the radio's label: a big touch target. */
-	.choice {
-		display: flex;
-		align-items: center;
-		gap: 0.625rem;
-		min-block-size: 3.5rem;
-		padding: 0.5rem 0.875rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-		font-weight: 600;
-		cursor: pointer;
-		overflow-wrap: anywhere;
-	}
-	.choice:has(:checked) {
-		border: 2px solid var(--eria-ink);
-	}
-	.choice input {
-		flex: none;
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-		margin: 0;
-		accent-color: var(--eria-ink);
-	}
-	.url {
-		display: block;
-		color: var(--eria-muted);
-		font-weight: 400;
-	}
-	#address {
-		box-sizing: border-box;
-		inline-size: 100%;
-		min-block-size: 3rem;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-	}
-	#address[aria-invalid='true'] {
-		border: 2px solid var(--eria-danger);
-	}
-	.help {
-		margin: 0.375rem 0 0;
-		color: var(--eria-muted);
-	}
-	.error {
-		min-block-size: 1.5rem;
-		margin: 1rem 0;
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	button {
-		min-block-size: 3rem;
-		padding-inline: 1.5rem;
-		border: 0;
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-ink);
-		color: var(--eria-surface);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
-	}
-</style>

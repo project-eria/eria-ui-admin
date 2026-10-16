@@ -1,39 +1,80 @@
 <script lang="ts">
+	// Base frame (lot 21, design screen 1): a sidebar with the house's pages
+	// and the administration, a header with the breadcrumb and the connection
+	// state, persistent error alerts. A page in another theme draws the whole
+	// window, with the app's own menu to come back.
 	import '@fontsource-variable/atkinson-hyperlegible-next';
 	import '../app.css';
 	import '../widgets';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import HouseIcon from '@lucide/svelte/icons/house';
+	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
+	import FilesIcon from '@lucide/svelte/icons/files';
+	import MonitorIcon from '@lucide/svelte/icons/monitor';
+	import UsersIcon from '@lucide/svelte/icons/users';
+	import CpuIcon from '@lucide/svelte/icons/cpu';
+	import NetworkIcon from '@lucide/svelte/icons/network';
+	import PackageIcon from '@lucide/svelte/icons/package';
+	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
+	import LogInIcon from '@lucide/svelte/icons/log-in';
+	import HexagonIcon from '@lucide/svelte/icons/hexagon';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Avatar from '#lib/components/ui/avatar/index.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Separator } from '#lib/components/ui/separator/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
 	import Server from '#lib/Server.svelte';
-	import { app, changeServer, signOut, start } from '#lib/state.svelte.ts';
+	import BottomBar from '#lib/BottomBar.svelte';
+	import { app, changeServer, showAspect, signOut, start } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import { initials } from '#lib/time.ts';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
 
-	// Base frame: the terminal's pages, then the profile's (PLAN §5.00), and
-	// the administration for those allowed.
 	const signedIn = $derived(app.me != null && (app.me.level ?? 9) < 9);
-	const links = $derived([
-		...app.pages.map((p) => ({ href: `/page/${p.id}`, label: () => p.title })),
-		...(signedIn ? [{ href: '/pages', label: m.nav_screens }] : []),
-		...(app.me?.level === 0
+	const isAdmin = $derived(app.me?.level === 0);
+	const admin = $derived(
+		isAdmin
 			? [
-					{ href: '/terminals', label: m.nav_terminals },
-					{ href: '/things', label: m.nav_things },
-					{ href: '/master', label: m.nav_master },
-					{ href: '/catalog', label: m.nav_catalog },
-					{ href: '/profiles', label: m.nav_profiles }
+					{ href: '/pages', label: m.nav_screens, icon: FilesIcon },
+					{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
+					{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
+					{ href: '/things', label: m.nav_things, icon: CpuIcon },
+					{ href: '/master', label: m.nav_master, icon: NetworkIcon },
+					{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon }
 				]
-			: [])
-	]);
+			: []
+	);
+	const pages = $derived(app.pages.map((p, i) => ({ href: `/page/${p.id}`, label: () => p.title, icon: i === 0 ? HouseIcon : LayoutGridIcon })));
 
-	// Unique page title per screen (WCAG 2.4.2).
-	const current = $derived([...links, { href: '/login', label: m.sign_in }].find((l) => l.href === page.url.pathname));
+	// The breadcrumb, and a unique window title per screen (WCAG 2.4.2).
+	const path = $derived(page.url.pathname);
+	const inAdmin = $derived(admin.some((l) => path === l.href || path.startsWith(`${l.href}/`)));
+	const current = $derived(
+		[...pages, ...admin, { href: '/login', label: m.sign_in }].find((l) => path === l.href || path.startsWith(`${l.href}/`))
+	);
+
+	// The look follows the page shown; the rest of the app is Ardoise, automatic.
+	$effect(() => {
+		const id = path.match(/^\/page\/([^/]+)/)?.[1];
+		showAspect(id ? app.pages.find((p) => p.id === id) : undefined);
+	});
+
+	// The sidebar state is remembered on this terminal (shadcn's cookie).
+	const sidebarOpen = typeof document !== 'undefined' ? !document.cookie.includes('sidebar_state=false') : true;
+
 
 	// Failed commands reported by widgets, shown until dismissed.
-	let errors = $state<{ id: number; text: string }[]>([]);
+	let errors = $state<{ id: number; label: string; detail: string }[]>([]);
 	let nextId = 0;
 
 	onMount(() => {
@@ -41,11 +82,16 @@
 		start();
 		const onError = (e: Event) => {
 			const { label, message } = (e as CustomEvent<WidgetErrorDetail>).detail;
-			errors.push({ id: nextId++, text: m.command_failed({ label, detail: message }) });
+			errors.push({ id: nextId++, label, detail: message });
 		};
 		document.addEventListener('eria-error', onError);
 		return () => document.removeEventListener('eria-error', onError);
 	});
+
+	async function leave() {
+		await signOut();
+		await goto('/');
+	}
 </script>
 
 <svelte:head>
@@ -54,258 +100,187 @@
 	</title>
 </svelte:head>
 
-{#snippet who()}
+{#snippet userMenu()}
 	{#if app.me}
-		<span>{app.me.name}</span>
-		<button type="button" onclick={signOut}>{m.sign_out()}</button>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Sidebar.MenuButton {...props} size="lg">
+						<Avatar.Root class="size-8 rounded-full">
+							<Avatar.Fallback>{initials(app.me!.name)}</Avatar.Fallback>
+						</Avatar.Root>
+						<span class="grid flex-1 text-left leading-tight">
+							<span class="truncate font-semibold">{app.me!.name}</span>
+							<span class="truncate text-xs text-muted-foreground">{m.level_n({ level: app.me!.level ?? 9 })}</span>
+						</span>
+						<ChevronsUpDownIcon class="ml-auto" />
+					</Sidebar.MenuButton>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content side="top" align="start" class="min-w-56">
+				<DropdownMenu.Label>{app.me.name} · {m.level_n({ level: app.me.level ?? 9 })}</DropdownMenu.Label>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Group>
+					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
+				</DropdownMenu.Group>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
 	{:else}
-		<a href="/login" aria-current={page.url.pathname === '/login' ? 'page' : undefined}>{m.sign_in()}</a>
+		<Sidebar.MenuButton isActive={path === '/login'}>
+			{#snippet child({ props })}
+				<a href="/login" {...props}><LogInIcon /><span>{m.sign_in()}</span></a>
+			{/snippet}
+		</Sidebar.MenuButton>
 	{/if}
+{/snippet}
+
+{#snippet links(items: { href: string; label: () => string; icon: typeof HouseIcon }[])}
+	<Sidebar.Menu>
+		{#each items as link (link.href)}
+			{@const active = path === link.href || path.startsWith(`${link.href}/`)}
+			<Sidebar.MenuItem>
+				<Sidebar.MenuButton isActive={active} tooltipContent={link.label()}>
+					{#snippet child({ props })}
+						<a href={link.href} aria-current={active ? 'page' : undefined} {...props}><link.icon /><span>{link.label()}</span></a>
+					{/snippet}
+				</Sidebar.MenuButton>
+			</Sidebar.MenuItem>
+		{/each}
+	</Sidebar.Menu>
 {/snippet}
 
 {#if app.server === null}
 	<Server />
 {:else if app.me === undefined && app.server && app.pages.length === 0}
-	<main id="content" class="connecting">
-		<p role="status">{m.connecting_to({ server: app.server })}</p>
-		<!-- Always in the DOM so the message is announced when it appears. -->
-		<p class="refused" role="alert">{app.refused ? m.server_incompatible({ status: app.refused }) : ''}</p>
-		<button type="button" onclick={changeServer}>{m.server_change()}</button>
+	<main id="content" class="grid min-h-svh place-items-center p-4">
+		<Card.Root class="w-full max-w-md">
+			<Card.Header>
+				<Card.Title>{m.connecting()}</Card.Title>
+				<Card.Description>{app.server}</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-3">
+				<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting_to({ server: app.server })}</p>
+				<!-- Always in the DOM so the message is announced when it appears. -->
+				<div role="alert">
+					{#if app.refused}
+						<Alert.Root variant="destructive"><Alert.Description>{m.server_incompatible({ status: app.refused })}</Alert.Description></Alert.Root>
+					{/if}
+				</div>
+			</Card.Content>
+			<Card.Footer>
+				<Button variant="outline" onclick={changeServer}>{m.server_change()}</Button>
+			</Card.Footer>
+		</Card.Root>
 	</main>
 {:else if app.fullscreen}
-	<!-- A theme page draws the window; the way back to the app (pages,
-	     administration, sign-out) belongs to the app, never to the theme. -->
-	{#if signedIn}<a class="app-menu" href="/pages">{m.app_menu()}</a>{/if}
+	<!-- A theme page draws the window; the way back to the app (sign-in,
+	     administration, terminal code) belongs to the app, never to the theme. -->
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger>
+			{#snippet child({ props })}
+				<Button {...props} class="fixed right-4 bottom-4 z-10 rounded-full shadow-lg">{m.app_menu()}</Button>
+			{/snippet}
+		</DropdownMenu.Trigger>
+		<DropdownMenu.Content side="top" align="end" class="min-w-56">
+			{#if app.terminal}<DropdownMenu.Label class="font-mono">{m.this_terminal({ code: app.terminal.code })}</DropdownMenu.Label>{/if}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Group>
+				{#if signedIn}
+					<DropdownMenu.Item onSelect={() => goto(isAdmin ? '/pages' : '/')}>{isAdmin ? m.nav_admin() : m.nav_home()}</DropdownMenu.Item>
+					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
+				{:else}
+					<DropdownMenu.Item onSelect={() => goto('/login')}>{m.sign_in()}</DropdownMenu.Item>
+				{/if}
+			</DropdownMenu.Group>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
 	<main id="content">{@render children()}</main>
 {:else if app.server}
-<a class="skip" href="#content">{m.skip_to_content()}</a>
-
-<div class="shell">
-	<nav aria-label={m.nav_label()}>
-		<ul>
-			{#each links as link (link.href)}
-				<li>
-					<a href={link.href} aria-current={page.url.pathname === link.href ? 'page' : undefined}>
-						{link.label()}
-					</a>
-				</li>
-			{/each}
-		</ul>
-		<div class="who rail">{@render who()}</div>
-	</nav>
-
-	<main id="content" tabindex="-1">
-		<div class="who phone">{@render who()}</div>
-		<!-- Always in the DOM so screen readers pick up what gets added. -->
-		<div class="notices" role="alert">
-			{#each errors as error (error.id)}
-				<p class="error">
-					<span>{error.text}</span>
-					<button type="button" onclick={() => (errors = errors.filter((x) => x.id !== error.id))}>
-						{m.dismiss()}
-					</button>
-				</p>
-			{/each}
-		</div>
-		<div role="status">
-			{#if !app.connected}<p class="notice">{m.reconnecting()}</p>{/if}
-			{#if app.themeError}<p class="notice">{m.theme_refused({ detail: app.themeError })}</p>{/if}
-		</div>
-
-		{@render children()}
-	</main>
-</div>
+	<a class="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2" href="#content"
+		>{m.skip_to_content()}</a
+	>
+	<Sidebar.Provider open={sidebarOpen}>
+		<Sidebar.Root collapsible="icon">
+			<Sidebar.Header>
+				<Sidebar.Menu>
+					<Sidebar.MenuItem>
+						<Sidebar.MenuButton size="lg">
+							{#snippet child({ props })}
+								<a href="/" {...props}>
+									<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><HexagonIcon /></span>
+									<span class="grid flex-1 text-left leading-tight">
+										<span class="truncate font-semibold">{m.app_title()}</span>
+										<span class="truncate text-xs text-muted-foreground">{app.terminal?.name || app.server}</span>
+									</span>
+								</a>
+							{/snippet}
+						</Sidebar.MenuButton>
+					</Sidebar.MenuItem>
+				</Sidebar.Menu>
+			</Sidebar.Header>
+			<Sidebar.Content>
+				<nav aria-label={m.nav_label()}>
+					<Sidebar.Group>
+						<Sidebar.GroupLabel>{m.nav_house()}</Sidebar.GroupLabel>
+						{@render links(pages)}
+					</Sidebar.Group>
+					{#if admin.length}
+						<Sidebar.Group>
+							<Sidebar.GroupLabel>{m.nav_admin()}</Sidebar.GroupLabel>
+							{@render links(admin)}
+						</Sidebar.Group>
+					{/if}
+				</nav>
+			</Sidebar.Content>
+			<Sidebar.Footer>
+				{#if app.terminal}
+					<p class="truncate px-2 font-mono text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+						{m.this_terminal({ code: app.terminal.code })}
+					</p>
+				{/if}
+				<Sidebar.Menu><Sidebar.MenuItem>{@render userMenu()}</Sidebar.MenuItem></Sidebar.Menu>
+			</Sidebar.Footer>
+			<Sidebar.Rail />
+		</Sidebar.Root>
+		<Sidebar.Inset>
+			<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-4">
+				<Sidebar.Trigger aria-label={m.sidebar_toggle()} />
+				<Separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
+				<Breadcrumb.Root>
+					<Breadcrumb.List>
+						<Breadcrumb.Item class="hidden md:block">{inAdmin ? m.nav_admin() : m.nav_house()}</Breadcrumb.Item>
+						{#if current}
+							<Breadcrumb.Separator class="hidden md:block" />
+							<Breadcrumb.Item><Breadcrumb.Page>{current.label()}</Breadcrumb.Page></Breadcrumb.Item>
+						{/if}
+					</Breadcrumb.List>
+				</Breadcrumb.Root>
+				<div class="ml-auto flex items-center gap-2" role="status">
+					<Badge variant="outline" class="gap-1.5">
+						<span class={['size-2 rounded-full', app.connected ? 'bg-success' : 'bg-warning']} aria-hidden="true"></span>
+						{app.connected ? m.connected() : m.reconnecting_short()}
+					</Badge>
+				</div>
+			</header>
+			<main id="content" tabindex="-1" class="flex flex-1 flex-col gap-4 p-4 pb-24 md:pb-4">
+				<!-- Always in the DOM so screen readers pick up what gets added. -->
+				<div role="alert" class="flex flex-col gap-2 empty:hidden">
+					{#each errors as error (error.id)}
+						<Alert.Root variant="destructive">
+							<Alert.Title>{m.command_failed_title({ label: error.label })}</Alert.Title>
+							<Alert.Description>{error.detail}</Alert.Description>
+							<Alert.Action>
+								<Button size="sm" variant="outline" onclick={() => (errors = errors.filter((x) => x.id !== error.id))}>{m.dismiss()}</Button>
+							</Alert.Action>
+						</Alert.Root>
+					{/each}
+					{#each Object.entries(app.themeErrors) as [id, detail] (id)}
+						<Alert.Root><Alert.Description>{m.theme_refused({ detail: `${id}: ${detail}` })}</Alert.Description></Alert.Root>
+					{/each}
+				</div>
+				{@render children()}
+			</main>
+			<BottomBar {pages} {path} />
+		</Sidebar.Inset>
+	</Sidebar.Provider>
 {/if}
-
-<style>
-	.app-menu {
-		position: fixed;
-		inset-block-end: 1rem;
-		inset-inline-end: 1rem;
-		z-index: 10;
-		display: inline-flex;
-		align-items: center;
-		min-block-size: 2.75rem;
-		padding-inline: 1rem;
-		border: 2px solid #1d1d1d;
-		border-radius: 1.5rem;
-		background: #ffffff;
-		color: #1d1d1d;
-		font-weight: 600;
-		text-decoration: none;
-	}
-	.app-menu:focus-visible {
-		outline: 3px solid #1d1d1d;
-		outline-offset: 3px;
-	}
-	.connecting {
-		max-inline-size: 32rem;
-		margin-inline: auto;
-		padding: 2rem 1rem;
-	}
-	.refused {
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	.connecting button {
-		min-block-size: 3rem;
-		padding-inline: 1.25rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.skip {
-		position: absolute;
-		inset-inline-start: 1rem;
-		inset-block-start: -10rem;
-		z-index: 10;
-		padding: 0.75rem 1rem;
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-	}
-	.skip:focus {
-		inset-block-start: 1rem;
-	}
-
-	/* Phone: navigation as a bottom bar, in reach of the thumb. */
-	.shell {
-		min-block-size: 100dvh;
-		padding-block-end: 4.5rem;
-	}
-	nav {
-		position: fixed;
-		inset: auto 0 0 0;
-		z-index: 5;
-		background: var(--eria-surface);
-		border-block-start: 1px solid var(--eria-line);
-		padding-block-end: env(safe-area-inset-bottom);
-	}
-	/* ponytail: text-only bar scrolls sideways on narrow phones; icons would let it fit. */
-	nav ul {
-		display: flex;
-		justify-content: space-around;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		overflow-x: auto;
-	}
-	nav a {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-block-size: 3.5rem;
-		min-inline-size: 2.75rem;
-		padding-inline: 0.75rem;
-		white-space: nowrap;
-		color: var(--eria-muted);
-		font-weight: 600;
-		text-decoration: none;
-	}
-	.who {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.75rem;
-		font-weight: 600;
-	}
-	.who.rail {
-		display: none;
-	}
-	.who a {
-		display: inline-flex;
-		align-items: center;
-		min-block-size: 2.75rem;
-		color: var(--eria-ink);
-	}
-	.who button {
-		min-block-size: 2.75rem;
-		padding-inline: 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-bg);
-		color: var(--eria-ink);
-		font: inherit;
-		cursor: pointer;
-	}
-	nav a[aria-current='page'] {
-		color: var(--eria-ink);
-		text-decoration: underline;
-		text-decoration-thickness: 3px;
-		text-underline-offset: 0.4em;
-		/* Ink, not amber: amber only means "switched on". */
-		text-decoration-color: currentColor;
-	}
-
-	/* Tablet and desktop: a side rail. */
-	@media (min-width: 48rem) {
-		.shell {
-			display: grid;
-			grid-template-columns: 11rem minmax(0, 1fr);
-			padding-block-end: 0;
-		}
-		nav {
-			position: sticky;
-			inset: 0 auto auto 0;
-			block-size: 100dvh;
-			/* Many screens or 200 % text: the rail scrolls instead of hiding links. */
-			overflow-y: auto;
-			border-block-start: 0;
-			border-inline-end: 1px solid var(--eria-line);
-			padding-block: 1rem;
-		}
-		nav ul {
-			flex-direction: column;
-		}
-		nav {
-			display: flex;
-			flex-direction: column;
-			justify-content: space-between;
-		}
-		.who.phone {
-			display: none;
-		}
-		.who.rail {
-			display: flex;
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 0.5rem;
-			padding: 1rem 0.75rem;
-		}
-		nav a {
-			justify-content: flex-start;
-			/* Long screen titles wrap in the rail (no sideways scrolling). */
-			white-space: normal;
-			overflow-wrap: anywhere;
-			padding-block: 0.5rem;
-		}
-	}
-
-	main {
-		padding: 1rem;
-		max-inline-size: 90rem;
-	}
-	.error,
-	.notice {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		margin: 0 0 1rem;
-		padding: 0.75rem 1rem;
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-		border: 2px solid var(--eria-line);
-	}
-	.error {
-		border-color: var(--eria-danger);
-	}
-	.error button {
-		min-block-size: 2.75rem;
-		padding-inline: 1rem;
-		font: inherit;
-	}
-</style>

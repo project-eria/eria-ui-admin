@@ -30,12 +30,21 @@ export function parseAspect(aspect: string | undefined): { palette: string; sche
 		: { palette: 'ardoise', scheme: 'auto' };
 }
 
-/** Applies an aspect to the whole page (`<html>` attributes read by app.css). */
+/** Applies an aspect to the whole page: palette in `data-theme`, light or dark
+ * in the `dark` class (shadcn), following the system when automatic. */
+let followSystem: MediaQueryList | undefined;
+let onSystemChange: (() => void) | undefined;
+
 export function applyAspect(aspect: string | undefined) {
 	const { palette, scheme } = parseAspect(aspect);
 	const root = document.documentElement;
 	root.dataset.theme = palette;
-	root.dataset.scheme = scheme;
+	followSystem ??= matchMedia('(prefers-color-scheme: dark)');
+	if (onSystemChange) followSystem.removeEventListener('change', onSystemChange);
+	const update = () => root.classList.toggle('dark', scheme === 'dark' || (scheme === 'auto' && followSystem!.matches));
+	update();
+	onSystemChange = scheme === 'auto' ? update : undefined;
+	if (onSystemChange) followSystem.addEventListener('change', onSystemChange);
 	// Remembered for the next load (see app.html), so the page never flashes another aspect.
 	try {
 		localStorage.setItem('eria-theme', JSON.stringify({ theme: palette, scheme }));

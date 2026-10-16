@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (p: string, s: string) => `${s}://localhost/${p}`, invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 import type { Service } from './client/eria';
-import { accepts, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+import { accepts, layoutsOf, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
 
 const manifest: ThemeManifest = {
 	id: 'hex',
@@ -25,6 +25,22 @@ test('closest page version, the larger on a tie', () => {
 	expect(pageTag(manifest, 'tablet')).toBe('hex-wall'); // phone and wall-tablet both 1 away
 	expect(pageTag(manifest, 'tv')).toBe('hex-wall');
 	expect(pageTag({ id: 'x', name: 'x', pages: [{ tag: 'x-any' }] }, 'desktop')).toBe('x-any');
+});
+
+test('versions of the page layout only', () => {
+	const hive: ThemeManifest = {
+		id: 'hex',
+		name: 'Hex',
+		pages: [
+			{ tag: 'hex-main', layout: 'main', terminals: ['phone'] },
+			{ tag: 'hex-main-wall', layout: 'main', terminals: ['wall-tablet'] },
+			{ tag: 'hex-list', terminals: ['wall-tablet'] }
+		]
+	};
+	expect(layoutsOf(hive)).toEqual(['main', 'hex-list']);
+	expect(pageTag(hive, 'wall-tablet', 'main')).toBe('hex-main-wall');
+	expect(pageTag(hive, 'phone', 'hex-list')).toBe('hex-list');
+	expect(pageTag(hive, 'phone', 'gone')).toBe('hex-main'); // unknown layout: any version
 });
 
 const lamp: Service = { id: 'urn:l#LightDimmer', thing: 'urn:l', capability: 'LightDimmer', label: 'Salon', online: false, properties: {}, actions: {} };

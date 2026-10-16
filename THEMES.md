@@ -58,7 +58,7 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `id` | = archive name; `a-z`, digits, `-`; `base` reserved. **Every tag starts with `<id>-`** |
 | `sdk` | `2`; any other value is refused |
 | `aspects` | `css` must exist in the archive; the first one is the default |
-| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the app picks the closest, the larger on a tie |
+| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
 | `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`; `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
 | `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements) |
 

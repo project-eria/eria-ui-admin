@@ -1,0 +1,36 @@
+// "3 days ago", initials and levels, in the app's language.
+import { getLocale } from './paraglide/runtime.js';
+import { m } from './paraglide/messages.js';
+
+const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+	['year', 31536000],
+	['month', 2592000],
+	['day', 86400],
+	['hour', 3600],
+	['minute', 60]
+];
+
+/** Relative time of a unix timestamp (seconds); "now" under a minute. */
+export function ago(unix: number, now = Date.now() / 1000): string {
+	const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' });
+	const delta = unix - now;
+	for (const [unit, seconds] of steps) {
+		if (Math.abs(delta) >= seconds) return rtf.format(Math.round(delta / seconds), unit);
+	}
+	return rtf.format(0, 'second');
+}
+
+/** Initials of a name, for avatars. */
+export const initials = (name: string) =>
+	name
+		.split(/\s+/)
+		.map((w) => w[0])
+		.join('')
+		.slice(0, 2)
+		.toUpperCase();
+
+/** A level in figures and words (PLAN §5.000): only 0, 5 and 9 have a name. */
+export function levelLabel(level: number): string {
+	const word = (<Record<number, () => string>>{ 0: m.level_admin, 5: m.level_member, 9: m.level_readonly })[level]?.();
+	return word ? `${level} · ${word}` : String(level);
+}

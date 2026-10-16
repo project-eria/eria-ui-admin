@@ -9,7 +9,7 @@
 	let { page, manifest }: { page: Page; manifest: ThemeManifest } = $props();
 	let box = $state<HTMLDivElement>();
 
-	const tag = $derived(pageTag(manifest, terminalType())!);
+	const tag = $derived(pageTag(manifest, terminalType(), page.layout)!);
 	const pageProps = $derived({
 		page,
 		elements: page.elements.filter((e) => !e.hidden).map((e) => themeElement(manifest, e, app.services)),

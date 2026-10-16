@@ -1,17 +1,50 @@
 <script lang="ts">
-	// Catalog (admin, lot 20c): every published ERIA app, its deployment state,
-	// and deploying or changing it on the nodes of the master.
+	// Catalog (admin, lot 20c, design screen 12 of lot 21): every published
+	// ERIA app on a card with its state; search, filters, and the deploy
+	// panel in a large Dialog.
 	import { onMount } from 'svelte';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { act, follow, master } from '#lib/master/master.svelte.ts';
 	import { catalogStatus, placements } from '#lib/master/catalog.ts';
 	import DeployPanel from '#lib/master/DeployPanel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let open = $state<Record<string, boolean>>({});
+	let managing = $state<string | null>(null);
 	let status = $state('');
 	let error = $state('');
+	let search = $state('');
+	let filter = $state('all');
+	let kind = $state('');
 
-	const apps = $derived(Object.entries(master.catalog.apps).sort(([a], [b]) => a.localeCompare(b)));
+	const apps = $derived(
+		Object.entries(master.catalog.apps)
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([name, app]) => {
+				const running = placements(name, master.nodes);
+				return { name, app, running, state: catalogStatus(app, running, master.deployments[name]) };
+			})
+	);
+	const kinds = $derived([...new Set(apps.map((a) => a.app.kind).filter((k): k is string => !!k))].sort());
+	const updates = $derived(apps.filter((a) => a.state.kind === 'update').length);
+	const shown = $derived(
+		apps.filter(
+			(a) =>
+				(filter === 'all' || (filter === 'deployed' && a.state.kind !== 'not-deployed') || (filter === 'updates' && a.state.kind === 'update')) &&
+				(!kind || a.app.kind === kind) &&
+				(!search || `${a.name} ${a.app.title ?? ''} ${a.app.description ?? ''}`.toLowerCase().includes(search.toLowerCase()))
+		)
+	);
+	const current = $derived(apps.find((a) => a.name === managing));
+
 	onMount(follow);
 
 	async function refreshCatalog() {
@@ -24,101 +57,92 @@
 	}
 </script>
 
-<div class="head">
-	<h1>{m.nav_catalog()}</h1>
-	<button type="button" onclick={refreshCatalog}>{m.catalog_refresh()}</button>
-</div>
-<p class="muted">
-	{master.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(master.catalog.refreshedAt).toLocaleString() }) : ''}
-</p>
-<p class="vh" role="status">{status}</p>
-<div role="alert">
-	{#if error}<p class="error">{error}</p>{/if}
-	{#if master.catalog.error}<p class="error">{m.catalog_error({ detail: master.catalog.error })}</p>{/if}
-	{#if master.error}<p class="error">{m.master_unreachable({ detail: master.error })}</p>{/if}
-</div>
-{#if !master.hasToken}<p>{m.catalog_token_needed()} <a href="/master">{m.nav_master()}</a></p>{/if}
-
-{#each apps as [name, app] (name)}
-	{@const running = placements(name, master.nodes)}
-	{@const deployment = master.deployments[name]}
-	{@const state = catalogStatus(app, running, deployment)}
-	<article aria-labelledby="app-{name}">
-		<h2 id="app-{name}">{app.title ?? name} <span class="muted">{name}{app.kind ? ` · ${app.kind}` : ''}</span></h2>
-		{#if app.description}<p>{app.description}</p>{/if}
-		<p>
-			<strong>
-				{state.kind === 'not-deployed'
-					? m.catalog_not_deployed()
-					: state.kind === 'update'
-						? m.catalog_update({ version: state.version, latest: state.latest })
-						: m.catalog_deployed({ version: state.version })}
-			</strong>
+<div class="flex flex-wrap items-end gap-2">
+	<div class="mr-auto grid gap-1">
+		<h1 class="text-2xl font-bold">{m.nav_catalog()}</h1>
+		<p class="text-muted-foreground">
+			{master.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(master.catalog.refreshedAt).toLocaleString() }) : ''}
 		</p>
-		{#if running.length}
-			<ul>
-				{#each running as p (p.node)}<li>{m.catalog_on_node({ node: p.node, version: p.version ?? '?', state: p.state })}</li>{/each}
-			</ul>
-		{/if}
-		<button type="button" aria-expanded={!!open[name]} aria-controls="panel-{name}" onclick={() => (open[name] = !open[name])}
-			>{m.catalog_manage()}<span class="vh"> {name}</span></button
-		>
-		<div id="panel-{name}" hidden={!open[name]}>
-			{#if open[name]}<DeployPanel {name} {app} {deployment} nodes={master.nodes} />{/if}
-		</div>
-	</article>
-{:else}
-	<p class="muted">{m.thing_none()}</p>
-{/each}
+	</div>
+	<Button variant="outline" onclick={refreshCatalog}><RefreshCwIcon />{m.catalog_refresh()}</Button>
+</div>
+<p class="sr-only" role="status">{status}</p>
+<div role="alert" class="grid gap-2">
+	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
+	{#if master.catalog.error}<p class="font-semibold text-destructive">{m.catalog_error({ detail: master.catalog.error })}</p>{/if}
+	{#if master.error}<p class="font-semibold text-destructive">{m.master_unreachable({ detail: master.error })}</p>{/if}
+</div>
+{#if !master.hasToken}
+	<Alert.Root>
+		<Alert.Title>{m.catalog_token_needed()}</Alert.Title>
+		<Alert.Action><Button size="sm" variant="outline" href="/master">{m.nav_master()}</Button></Alert.Action>
+	</Alert.Root>
+{/if}
 
-<style>
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-block: 0.5rem 0.5rem;
-	}
-	h1 {
-		font-size: 1.75rem;
-		margin: 0;
-	}
-	h2 {
-		font-size: 1.125rem;
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-	article {
-		display: grid;
-		gap: 0.5rem;
-		margin-block-end: 1rem;
-		padding: 0.75rem 1rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-	}
-	article p,
-	article ul {
-		margin: 0;
-	}
-	.muted {
-		color: var(--eria-muted);
-		font-weight: 400;
-	}
-	.error {
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	button {
-		justify-self: start;
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-		cursor: pointer;
-	}
-</style>
+<div class="flex flex-wrap items-center gap-2">
+	<InputGroup.Root class="w-full sm:w-72">
+		<InputGroup.Addon><SearchIcon /></InputGroup.Addon>
+		<InputGroup.Input type="search" bind:value={search} aria-label={m.catalog_search()} placeholder={m.catalog_search()} />
+	</InputGroup.Root>
+	<ToggleGroup.Root type="single" variant="outline" value={filter} onValueChange={(v) => (filter = v || 'all')} aria-label={m.catalog_filter()}>
+		<ToggleGroup.Item value="all">{m.catalog_all()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="deployed">{m.catalog_deployed_filter()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="updates">{m.catalog_updates({ count: updates })}</ToggleGroup.Item>
+	</ToggleGroup.Root>
+	{#if kinds.length > 1}
+		<NativeSelect.Root bind:value={kind} aria-label={m.catalog_kind()}>
+			<NativeSelect.Option value="">{m.catalog_all_kinds()}</NativeSelect.Option>
+			{#each kinds as k (k)}<NativeSelect.Option value={k}>{k}</NativeSelect.Option>{/each}
+		</NativeSelect.Root>
+	{/if}
+</div>
+
+<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+	{#each shown as { name, app, running, state } (name)}
+		<li>
+			<Card.Root class="h-full">
+				<Card.Header>
+					<Card.Title><h2 class="text-lg">{app.title ?? name}</h2></Card.Title>
+					<Card.Description>{app.kind ?? name} · {m.catalog_nodes({ count: running.length })}</Card.Description>
+					<Card.Action>
+						{#if state.kind === 'not-deployed'}
+							<Badge variant="secondary">{m.catalog_not_deployed()}</Badge>
+						{:else if state.kind === 'update'}
+							<Badge variant="outline" class="border-warning text-warning">{state.version} → {state.latest}</Badge>
+						{:else}
+							<Badge variant="outline">{state.version}</Badge>
+						{/if}
+					</Card.Action>
+				</Card.Header>
+				<Card.Content class="flex-1">
+					{#if app.description}<p>{app.description}</p>{/if}
+				</Card.Content>
+				<Card.Footer class="justify-end">
+					<Button variant={state.kind === 'deployed' ? 'outline' : 'default'} onclick={() => (managing = name)}
+						>{state.kind === 'not-deployed' ? m.catalog_deploy() : state.kind === 'update' ? m.catalog_do_update() : m.catalog_manage()}<span class="sr-only">
+							{app.title ?? name}</span
+						></Button
+					>
+				</Card.Footer>
+			</Card.Root>
+		</li>
+	{:else}
+		<li class="text-muted-foreground">{m.thing_none()}</li>
+	{/each}
+</ul>
+
+<Dialog.Root open={managing !== null} onOpenChange={(o) => !o && (managing = null)}>
+	<Dialog.Content class="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
+		{#if current}
+			<Dialog.Header>
+				<Dialog.Title>{current.app.title ?? current.name}</Dialog.Title>
+				{#if current.running.length}
+					<Dialog.Description>
+						{#each current.running as p, i (p.node)}{i ? ' · ' : ''}{m.catalog_on_node({ node: p.node, version: p.version ?? '?', state: p.state })}{/each}
+					</Dialog.Description>
+				{/if}
+			</Dialog.Header>
+			<DeployPanel name={current.name} app={current.app} deployment={master.deployments[current.name]} nodes={master.nodes} />
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

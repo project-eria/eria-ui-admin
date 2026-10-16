@@ -35,16 +35,15 @@ fn trusted_keys() -> Vec<&'static str> {
 }
 
 pub struct Theme {
-    pub id: String,
     pub hash: String,
     pub manifest: Value,
     files: HashMap<String, Vec<u8>>,
 }
 
-/// The theme of this terminal, once checked.
+/// The themes the pages use, once checked (PLAN §5.000: one theme per page).
 pub struct Themes {
     dir: PathBuf,
-    current: Mutex<Option<Theme>>,
+    loaded: Mutex<HashMap<String, Theme>>,
 }
 
 impl Themes {
@@ -52,16 +51,16 @@ impl Themes {
         let _ = std::fs::create_dir_all(cache.join("themes"));
         Themes {
             dir: cache.join("themes"),
-            current: Mutex::new(None),
+            loaded: Mutex::new(HashMap::new()),
         }
     }
 
-    /// The manifest of the current theme, if it is `id` at version `hash`.
+    /// The manifest of a loaded theme, if it is at version `hash`.
     pub fn manifest(&self, id: &str, hash: &str) -> Option<Value> {
-        let current = self.current.lock().unwrap();
-        current
-            .as_ref()
-            .filter(|t| t.id == id && t.hash == hash)
+        let loaded = self.loaded.lock().unwrap();
+        loaded
+            .get(id)
+            .filter(|t| t.hash == hash)
             .map(|t| t.manifest.clone())
     }
 
@@ -101,29 +100,31 @@ impl Themes {
         Ok(manifest)
     }
 
-    /// Back to Base.
-    pub fn clear(&self) {
-        *self.current.lock().unwrap() = None;
+    /// Keeps only the themes still used by a page.
+    pub fn retain(&self, used: &[&str]) {
+        self.loaded
+            .lock()
+            .unwrap()
+            .retain(|id, _| used.contains(&id.as_str()));
     }
 
     fn install(&self, id: &str, hash: &str, archive: &[u8], sig: &str) -> Result<Value, String> {
         let theme = check(id, hash, archive, sig)?;
         let manifest = theme.manifest.clone();
-        *self.current.lock().unwrap() = Some(theme);
+        self.loaded.lock().unwrap().insert(id.to_string(), theme);
         Ok(manifest)
     }
 
     /// A file for the `theme://` protocol: `/_sdk/eria-widgets.js`, or
-    /// `/<id>/<path>` of the current theme.
+    /// `/<id>/<path>` of a loaded theme.
     pub fn file(&self, path: &str) -> Option<Vec<u8>> {
         let path = path.trim_start_matches('/');
         if path == "_sdk/eria-widgets.js" {
             return Some(SDK.to_vec());
         }
         let (id, rest) = path.split_once('/')?;
-        let current = self.current.lock().unwrap();
-        let theme = current.as_ref().filter(|t| t.id == id)?;
-        theme.files.get(rest).cloned()
+        let loaded = self.loaded.lock().unwrap();
+        loaded.get(id)?.files.get(rest).cloned()
     }
 }
 
@@ -168,7 +169,6 @@ fn check(id: &str, hash: &str, archive: &[u8], sig: &str) -> Result<Theme, Strin
         }
     }
     Ok(Theme {
-        id: id.into(),
         hash: hash.into(),
         manifest,
         files,
@@ -258,7 +258,7 @@ mod tests {
         assert!(themes.file("/_sdk/eria-widgets.js").is_some());
         assert!(themes.manifest("minimal", "h1").is_some());
         // The local copy is checked again on load.
-        themes.clear();
+        themes.retain(&[]);
         assert!(themes.load_cached("minimal", "h1").is_ok());
         assert!(
             themes.load_cached("minimal", "h2").is_err(),

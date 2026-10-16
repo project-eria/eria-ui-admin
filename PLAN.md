@@ -1178,7 +1178,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   et vérifié dans `v3/archives/ui-admin-2026-10-16.bundle` (`git clone <bundle>` pour le
   retrouver), puis `src/ui-admin` supprimé.
 
-### Lot 21 — décidé (2026-10-16), en attente du design
+### Lot 21 — fait (2026-10-16), à essayer par Cédric
 
 **Retour sur la décision du lot 20** (« style de Base, sans shadcn-svelte ») : Base passe à
 **shadcn-svelte**.
@@ -1221,7 +1221,43 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   - éditeur : thème, aspect et layout en badges non modifiables, palette limitée au thème, liste
     ordonnée avec aperçu pour une page dans un autre thème ;
   - Pages : dans Administration, assistant Thème → Aspect → Layout → Titre.
-  **Démarrage du lot technique : en attente de l'accord de Cédric.**
+  Lot technique lancé par Cédric le 2026-10-16.
+- **Réalisé** (2026-10-16) :
+  - Tailwind 4 + shadcn-svelte 1.7 (`components.json` écrit à la main avec les alias `#lib`,
+    33 composants dans `src/lib/components/ui`) ; hauteurs des contrôles par variables
+    (`--control-h` : 36 px, 44 px sous `html[data-touch]` sur montre, téléphone, tablette et
+    tablette murale) ; anneaux de focus à pleine opacité et bordures des boutons « outline »
+    en `--input` (3:1) ;
+  - `app.css` : Ardoise et Contraste en variables shadcn (clair `:root`, sombre `.dark`,
+    palette `data-theme`) + `--lit`, `--success`, `--warning` ; les `--eria-*` deviennent des
+    alias lus par les widgets Lit ; texte de 16 px (text-sm = 1rem) ;
+  - **§5.000 côté serveur** : niveaux 0-9 stockés (migration des rôles admin → 0,
+    member → 5, guest → 9 ; dernier niveau 0 protégé), dernière connexion, pages sans
+    propriétaire avec thème / aspect / layout fixés à la création (création et modification
+    au niveau 0), manifeste `resources` avec la liste des thèmes utilisés, terminaux réduits
+    au nom et au type avec l'état en ligne ;
+  - **thèmes multiples côté Rust** : chaque thème utilisé par une page est téléchargé,
+    vérifié (minisign) et servi sous `theme://<id>/…` ; erreurs par thème affichées ;
+  - cadre (Sidebar « Maison » / « Administration », Breadcrumb, pastille de connexion, menu du
+    profil, code du terminal en pied, barre du bas sur fenêtre étroite) ; l'aspect suit la
+    page affichée ;
+  - écrans réécrits selon l'artefact : Terminaux, Orchestrateur, page (Alert « N éléments ne
+    peuvent pas être affichés », cartes indisponibles en pointillé) et éditeur (barre
+    d'outils, badges, Réglages ↑ ↓, palette Command limitée au thème de la page, réglages en
+    Sheet appliqués en direct, liste ordonnée + Aperçu pour un autre thème, suppression par
+    AlertDialog), Pages + assistant, choix du serveur, « Aucune page », connexion (tuiles,
+    InputOTP masqué, pavé sur écran tactile, « Valider »), Appareils, fiche appareil,
+    Catalogue, Profils ;
+  - widget Lit **`eria-journal`** (dernières occurrences d'un événement) ; `ThingHandle`
+    gagne `subscribe` ;
+  - pages types d'un thème : champ `layout` (THEMES.md), la version la plus proche est
+    choisie parmi celles du layout de la page.
+- Vérifié : `pnpm check` (0 erreur), 20 tests, build, `go test -race`, `cargo clippy` /
+  `cargo test`, contrôle statique A11Y. **Non vérifié rendu** (fenêtre Tauri) : axe, clavier,
+  VoiceOver — REPORT.md note 14.
+- Écarts connus : le panneau de déploiement (Catalogue) garde ses styles du lot 20c dans le
+  Dialog ; la mention « non vérifié » des thèmes sans rapport d'accessibilité attend un champ
+  du manifeste ; `SchemaField` garde ses contrôles natifs de 44 px.
 
 ## 9. Hors périmètre / dépendances externes
 

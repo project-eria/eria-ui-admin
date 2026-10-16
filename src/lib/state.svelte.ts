@@ -2,7 +2,7 @@
 import { client, OpError, type Found, type Page, type Profile, type Resources, type Service, type Terminal } from './client/eria';
 import { setWidgetOptions } from '../widgets';
 import { applyAspect } from './themes';
-import { applyThemeAspect, importTheme, pageTag, type ThemeManifest } from './theme';
+import { applyThemeAspect, importTheme, type ThemeManifest } from './theme';
 
 export const app = $state({
 	/** undefined: not known yet; null: nobody signed in. */
@@ -12,17 +12,14 @@ export const app = $state({
 	/** Servers found on the LAN. */
 	servers: [] as Found[],
 	services: [] as Service[],
-	/** Pages shown on this terminal: its own, then the signed-in profile's. */
+	/** Every page (PLAN §5.000: the same on every terminal). */
 	pages: [] as Page[],
-	/** Theme and aspect of the terminal (only Base exists before lot 18). */
-	theme: '',
-	aspect: '',
-	/** This terminal, as the server knows it (short code, settings). */
+	/** This terminal, as the server knows it (short code, name, type). */
 	terminal: null as Terminal | null,
-	/** The terminal's theme once checked and imported; null = Base. */
-	themeManifest: null as ThemeManifest | null,
-	/** Why the terminal's theme is not shown (Base instead). */
-	themeError: '',
+	/** Themes checked by the Rust side and imported, by id. */
+	themes: {} as Record<string, ThemeManifest>,
+	/** Why a theme is not shown, by id (its pages show with Base). */
+	themeErrors: {} as Record<string, string>,
 	/** A theme page draws the whole window: no Base frame around it. */
 	fullscreen: false,
 	loading: true,
@@ -96,38 +93,45 @@ export function changeServer() {
 	app.refused = null;
 }
 
-/** Shows the local copy at once (last services and profile), then follows
- * the server: the first message of each connection says who is signed in. */
 function useResources(r: Resources) {
 	app.pages = r.pages;
-	app.theme = r.theme;
-	app.aspect = r.aspect;
-	app.themeError = r.themeError ?? '';
-	const manifest = r.theme ? r.themeManifest : null;
-	if (!manifest) {
-		app.themeManifest = null;
-		applyThemeAspect(null, '');
-		applyAspect(r.aspect);
-		return;
+	app.themeErrors = { ...r.themeErrors };
+	for (const [id, manifest] of Object.entries(r.themes ?? {})) {
+		if (app.themes[id] === manifest) continue;
+		importTheme(manifest)
+			.then(() => {
+				const missing = [...(manifest.pages ?? []), ...(manifest.widgets ?? [])].filter((x) => !customElements.get(x.tag));
+				if (missing.length) throw new Error(`undefined tags: ${missing.map((x) => x.tag).join(', ')}`);
+				app.themes = { ...app.themes, [id]: manifest };
+			})
+			.catch((e: unknown) => {
+				app.themeErrors = { ...app.themeErrors, [id]: e instanceof Error ? e.message : String(e) };
+			});
 	}
-	applyThemeAspect(manifest, r.aspect);
-	importTheme(manifest)
-		.then(() => {
-			const missing = [...(manifest.pages ?? []), ...(manifest.widgets ?? [])].filter((x) => !customElements.get(x.tag));
-			if (missing.length) throw new Error(`undefined tags: ${missing.map((x) => x.tag).join(', ')}`);
-			if (!pageTag(manifest, terminalType())) throw new Error('no page type');
-			app.themeManifest = manifest;
-		})
-		.catch((e: unknown) => {
-			app.themeManifest = null;
-			app.themeError = e instanceof Error ? e.message : String(e);
-			applyThemeAspect(null, '');
-			applyAspect('');
-		});
 }
+
+/** Applies the look of what is shown: a page's own aspect (Base or its
+ * theme's), else Ardoise in automatic (administration, sign-in…). */
+export function showAspect(page?: Page) {
+	const manifest = page?.theme ? app.themes[page.theme] : undefined;
+	applyThemeAspect(manifest ?? null, page?.aspect ?? '');
+	applyAspect(manifest ? '' : (page?.aspect ?? ''));
+}
+
+/** Pages of a theme that is not (or not yet) available show with Base. */
+export const themeOf = (page: Page) => (page.theme ? app.themes[page.theme] : undefined);
 
 /** The terminal's type: set by the admin, else deduced from the screen. */
 export const terminalType = () => app.terminal?.type || detectedType();
+
+/** Touch terminals get 44 px controls (data-touch on <html>, app.css). */
+const touchTypes = new Set(['watch', 'phone', 'tablet', 'wall-tablet']);
+export const isTouch = () => touchTypes.has(terminalType());
+$effect.root(() => {
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-touch', isTouch());
+	});
+});
 
 export async function start() {
 	app.server = await client.server();

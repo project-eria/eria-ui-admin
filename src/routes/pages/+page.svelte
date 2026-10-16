@@ -1,39 +1,84 @@
 <script lang="ts">
-	// Pages one may edit: every page for the admin (shared ones are assigned
-	// to terminals in Terminals), one's own otherwise; and creating a new one.
-	import { onMount } from 'svelte';
+	// Pages (admin, PLAN §5.000, design screen 6 of lot 21): every page of the
+	// house, shown on every terminal; and the wizard that creates one. Theme,
+	// aspect and layout are chosen here once and never change afterwards.
 	import { goto } from '$app/navigation';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type Page } from '#lib/client/eria.ts';
 	import { app } from '#lib/state.svelte.ts';
+	import { layoutsOf } from '#lib/theme.ts';
+	import { aspects } from '#lib/themes.ts';
+	import { sizeOf } from '#lib/elements.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let pages = $state<Page[]>([]);
+	const themeName = (id: string) => (id ? (app.themes[id]?.name ?? id) : 'Base');
+	const aspectName = (p: Page) => (p.theme ? (app.themes[p.theme]?.aspects?.find((a) => a.id === p.aspect)?.name ?? p.aspect) : (aspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect));
+	const layoutName = (theme: string, layout: string) => (theme ? layout : layout === 'columns' ? m.page_layout_columns() : m.page_layout_grid());
+
+	// --- wizard ---
+
+	const steps = [m.wizard_theme, m.wizard_aspect, m.wizard_layout, m.wizard_title];
+	let open = $state(false);
+	let step = $state(0);
+	let theme = $state('');
+	let palette = $state('ardoise');
+	let scheme = $state('auto');
+	let themeAspect = $state('');
+	let layout = $state('grid');
 	let title = $state('');
-	let shared = $state(false);
 	let error = $state('');
-	const isAdmin = $derived(app.me?.level === 0);
+	let stepHeading = $state<HTMLElement | null>(null);
 
-	const groups = $derived([
-		...(isAdmin ? [{ heading: m.screens_shared(), list: pages.filter((p) => p.shared) }] : []),
-		{ heading: m.screens_mine(), list: pages.filter((p) => !p.shared) }
+	const manifest = $derived(theme ? app.themes[theme] : undefined);
+	const layouts = $derived(manifest ? layoutsOf(manifest).map((id) => ({ id, name: id })) : [
+		{ id: 'grid', name: m.page_layout_grid(), help: m.page_layout_grid_help() },
+		{ id: 'columns', name: m.page_layout_columns(), help: m.page_layout_columns_help() }
 	]);
+	const aspect = $derived(manifest ? themeAspect : scheme === 'auto' ? palette : `${palette}-${scheme}`);
 
-	onMount(async () => {
-		try {
-			pages = await client.pages();
-		} catch (err) {
-			error = m.load_error({ detail: err instanceof Error ? err.message : String(err) });
-		}
-	});
+	function start() {
+		step = 0;
+		theme = '';
+		palette = 'ardoise';
+		scheme = 'auto';
+		layout = 'grid';
+		title = '';
+		error = '';
+		open = true;
+	}
+
+	function chooseTheme(id: string) {
+		theme = id;
+		themeAspect = app.themes[id]?.aspects?.[0]?.id ?? '';
+		layout = id ? (layoutsOf(app.themes[id])[0] ?? '') : 'grid';
+	}
+
+	// The step heading takes the focus, so a screen reader hears where it is.
+	async function go(to: number) {
+		step = to;
+		error = '';
+		await Promise.resolve();
+		stepHeading?.focus();
+	}
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
+		if (step < steps.length - 1) return go(step + 1);
 		if (!title.trim()) {
 			error = m.edit_title_required();
 			return;
 		}
 		try {
-			const page = await client.savePage({ title, shared, elements: [], options: {} });
+			const page = await client.savePage({ title, theme, aspect, layout, elements: [], options: {} });
+			open = false;
 			await goto(`/page/${page.id}?edit`);
 		} catch (err) {
 			error = m.edit_failed({ detail: err instanceof Error ? err.message : String(err) });
@@ -41,100 +86,125 @@
 	}
 </script>
 
-<h1>{m.nav_screens()}</h1>
+{#snippet choice(group: string, id: string, name: string, help?: string)}
+	<Label for="{group}-{id}" class="flex items-center gap-3 rounded-lg border border-input p-3 font-normal has-data-checked:border-primary has-data-checked:ring-1 has-data-checked:ring-primary">
+		<RadioGroup.Item value={id} id="{group}-{id}" aria-describedby={help ? `${group}-${id}-help` : undefined} />
+		<span class="grid">
+			<span class="font-semibold">{name}</span>
+			{#if help}<span id="{group}-{id}-help" class="text-muted-foreground">{help}</span>{/if}
+		</span>
+	</Label>
+{/snippet}
 
-{#each groups as group (group.heading)}
-	<h2>{group.heading}</h2>
-	{#if group.list.length === 0}
-		<p class="muted">{m.screens_none()}</p>
-	{:else}
-		<ul>
-			{#each group.list as s (s.id)}
-				<li><a href="/page/{s.id}">{s.title}</a></li>
-			{/each}
-		</ul>
-	{/if}
-{/each}
+<div class="flex flex-wrap items-end gap-2">
+	<div class="mr-auto grid gap-1">
+		<h1 class="text-2xl font-bold">{m.nav_screens()}</h1>
+		<p class="text-muted-foreground">{m.pages_intro()}</p>
+	</div>
+	<Button onclick={start}><PlusIcon />{m.screen_new()}</Button>
+</div>
 
-<h2>{m.screen_new()}</h2>
-<form onsubmit={create}>
-	<label>{m.screen_title()} <input bind:value={title} required autocomplete="off" /></label>
-	{#if isAdmin}
-		<label class="check"><input type="checkbox" bind:checked={shared} /> {m.screen_shared()}</label>
-	{/if}
-	<p class="error" role="alert">{error}</p>
-	<button type="submit">{m.screen_create()}</button>
-</form>
+{#if app.pages.length === 0}
+	<p class="text-muted-foreground">{m.screens_none()}</p>
+{:else}
+	<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+		{#each app.pages as p (p.id)}
+			<li>
+				<Card.Root class="relative h-full gap-3 py-4">
+					<Card.Content class="grid gap-3 px-4">
+						<!-- Thumbnail: the first elements on a small grid. -->
+						<div class="grid h-14 grid-cols-4 gap-0.5 overflow-hidden rounded-md bg-muted p-1" aria-hidden="true">
+							{#each p.elements.slice(0, 8) as e (e.id)}
+								<span class="rounded-sm bg-border" style:grid-column="span {Math.min(sizeOf(e)[0], 4)}"></span>
+							{/each}
+						</div>
+						<div class="grid gap-0.5">
+							<h2 class="text-lg font-semibold"><a href="/page/{p.id}" class="after:absolute after:inset-0">{p.title}</a></h2>
+							<span class="text-muted-foreground">{m.pages_count({ count: p.elements.length })}</span>
+						</div>
+						<ul class="flex flex-wrap gap-1.5" aria-label={m.page_fixed()}>
+							<li><Badge variant="secondary">{themeName(p.theme)}</Badge></li>
+							<li><Badge variant="secondary">{aspectName(p)}</Badge></li>
+							<li><Badge variant="secondary">{layoutName(p.theme, p.layout)}</Badge></li>
+						</ul>
+					</Card.Content>
+				</Card.Root>
+			</li>
+		{/each}
+	</ul>
+{/if}
 
-<style>
-	h1 {
-		font-size: 1.75rem;
-		margin-block: 0.5rem 1rem;
-	}
-	h2 {
-		font-size: 1.25rem;
-		margin-block: 1.5rem 0.5rem;
-	}
-	ul {
-		padding-inline-start: 1.25rem;
-	}
-	li {
-		min-block-size: 2.75rem;
-		display: list-item;
-		line-height: 2.75rem;
-	}
-	a {
-		color: var(--eria-ink);
-		font-weight: 600;
-	}
-	.muted {
-		color: var(--eria-muted);
-	}
-	form {
-		display: grid;
-		gap: 0.75rem;
-		max-inline-size: 28rem;
-	}
-	label {
-		display: grid;
-		gap: 0.25rem;
-		font-weight: 600;
-	}
-	label.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-block-size: 2.75rem;
-	}
-	label.check input {
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-	}
-	input:not([type='checkbox']) {
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-		font-weight: 400;
-	}
-	.error {
-		margin: 0;
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	button {
-		justify-self: start;
-		min-block-size: 2.75rem;
-		padding-inline: 1.25rem;
-		border: 0;
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-ink);
-		color: var(--eria-surface);
-		font: inherit;
-		font-weight: 600;
-		cursor: pointer;
-	}
-</style>
+<Dialog.Root bind:open>
+	<Dialog.Content class="sm:max-w-lg">
+		<form onsubmit={create} class="grid gap-4">
+			<Dialog.Header>
+				<Dialog.Title>{m.screen_new()}</Dialog.Title>
+				<ol class="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+					{#each steps as s, i (i)}
+						<li aria-current={i === step ? 'step' : undefined} class={i === step ? 'font-semibold text-foreground' : ''}>
+							{i + 1}. {s()}{#if i < step}<span aria-hidden="true"> ✓</span><span class="sr-only"> {m.wizard_done()}</span>{/if}
+						</li>
+					{/each}
+				</ol>
+			</Dialog.Header>
+
+			{#if step === 0}
+				<Field.Set>
+					<Field.Legend bind:ref={stepHeading} tabindex={-1}>{m.wizard_theme()}</Field.Legend>
+					<RadioGroup.Root value={theme} onValueChange={chooseTheme} class="grid gap-2">
+						{@render choice('theme', '', 'Base', m.wizard_base_help())}
+						{#each Object.values(app.themes) as t (t.id)}{@render choice('theme', t.id, t.name)}{/each}
+					</RadioGroup.Root>
+				</Field.Set>
+			{:else if step === 1}
+				{#if manifest}
+					<Field.Set>
+						<Field.Legend bind:ref={stepHeading} tabindex={-1}>{m.wizard_aspect()}</Field.Legend>
+						<RadioGroup.Root bind:value={themeAspect} class="grid gap-2">
+							{#each manifest.aspects ?? [] as a (a.id)}{@render choice('aspect', a.id, a.name)}{/each}
+						</RadioGroup.Root>
+					</Field.Set>
+				{:else}
+					<Field.Set>
+						<Field.Legend bind:ref={stepHeading} tabindex={-1}>{m.theme_choose()}</Field.Legend>
+						<RadioGroup.Root bind:value={palette} class="grid gap-2">
+							{@render choice('palette', 'ardoise', m.theme_ardoise(), m.wizard_ardoise_help())}
+							{@render choice('palette', 'contraste', m.theme_contraste(), m.wizard_contraste_help())}
+						</RadioGroup.Root>
+					</Field.Set>
+					<Field.Set>
+						<Field.Legend variant="label">{m.scheme_choose()}</Field.Legend>
+						<RadioGroup.Root bind:value={scheme} class="grid gap-2 sm:grid-cols-3">
+							{@render choice('scheme', 'light', m.scheme_light())}
+							{@render choice('scheme', 'dark', m.scheme_dark())}
+							{@render choice('scheme', 'auto', m.scheme_auto())}
+						</RadioGroup.Root>
+					</Field.Set>
+				{/if}
+			{:else if step === 2}
+				<Field.Set>
+					<Field.Legend bind:ref={stepHeading} tabindex={-1}>{m.wizard_layout()}</Field.Legend>
+					<RadioGroup.Root bind:value={layout} class="grid gap-2">
+						{#each layouts as l (l.id)}{@render choice('layout', l.id, l.name, 'help' in l ? l.help : undefined)}{/each}
+					</RadioGroup.Root>
+				</Field.Set>
+			{:else}
+				<Field.Field>
+					<Field.Label for="new-title">{m.screen_title()}</Field.Label>
+					<Input id="new-title" bind:value={title} required autocomplete="off" />
+				</Field.Field>
+				<p class="text-muted-foreground">
+					{themeName(theme)} · {manifest ? (manifest.aspects?.find((a) => a.id === aspect)?.name ?? aspect) : aspects.find((a) => a.id === aspect)?.name()} · {layoutName(theme, layout)}
+				</p>
+			{/if}
+
+			<p class="rounded-md bg-muted p-3">{m.wizard_fixed()}</p>
+			<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+
+			<Dialog.Footer>
+				{#if step > 0}<Button type="button" variant="outline" onclick={() => go(step - 1)}>{m.wizard_back()}</Button>{/if}
+				<Button type="submit" disabled={step === 2 && !layout}>{step < steps.length - 1 ? m.wizard_next() : m.screen_create()}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

@@ -2,7 +2,7 @@
 // Base keeps its own settings under element.options.base.
 import type { Element, Service } from './client/eria';
 import type { Variant } from '../widgets/base';
-import { actionSpec, propertySpec, resolve, widgetFor, type Size, type Sizes, type WidgetSpec } from '../widgets';
+import { actionSpec, eventSpec, propertySpec, resolve, widgetFor, type Size, type Sizes, type WidgetSpec } from '../widgets';
 
 /** Base's settings of an element. */
 export interface BaseOptions {
@@ -61,7 +61,9 @@ export function elementSpec(e: Element, service: Service): WidgetSpec | undefine
 				? propertySpec(service, e.name)
 				: e.type === 'action'
 					? actionSpec(service, e.name)
-					: undefined;
+					: e.type === 'event'
+						? eventSpec(service, e.name)
+						: undefined;
 	if (!spec) return undefined;
 	return {
 		...spec,

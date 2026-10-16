@@ -1,26 +1,64 @@
 <script lang="ts">
-	// Master console (admin, lot 20b-c): the eria-manager's nodes, the apps on
-	// each node with their logs, the devices it manages (firmware) and its
-	// events — through the channel; the master token stays on the Rust side.
+	// Orchestrator (admin, lot 20b-c, design screen 3 of lot 21): a summary
+	// first (failed apps, KPI cards), then tabs for the nodes, the devices the
+	// master manages, its events and the access token. Logs open in a Sheet,
+	// every irreversible action asks in an AlertDialog. The master token stays
+	// on the Rust side.
 	import { onMount } from 'svelte';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { act as masterAct, follow, master, saveToken as storeToken } from '#lib/master/master.svelte.ts';
 	import type { NodeInfo } from '#lib/master/types.ts';
+	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
+	let tab = $state('nodes');
 	let tokenInput = $state('');
 	let tagEdits = $state<Record<string, string>>({});
 	let deviceTags = $state<Record<string, string>>({});
 	let firmware = $state<Record<string, string>>({});
-	let logs = $state<Record<string, { lines: string[]; filter: string; at: string }>>({});
 	let status = $state('');
 	let error = $state('');
+	// The log shown in the Sheet.
+	let log = $state<{ node: string; app: string; lines: string[]; filter: string; at: string } | null>(null);
+	// The action waiting for its confirmation.
+	let asking = $state<{ title: string; text: string; destructive: boolean; run: () => void } | null>(null);
 
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const isAuto = (tag: string) => tag.startsWith('os:') || tag.startsWith('arch:');
+	const unix = (iso?: string) => (iso ? Date.parse(iso) / 1000 : 0);
 	// Deployable firmwares (the base one can only be undeployed).
 	const firmwareApps = $derived(Object.entries(master.firmwares).filter(([, f]) => !f.base).map(([app]) => app).sort());
 
+	// Summary.
+	const nodes = $derived(Object.entries(master.nodes));
+	const apps = $derived(nodes.flatMap(([node, n]) => Object.entries(n.apps ?? {}).map(([app, a]) => ({ node, app, ...a }))));
+	const failed = $derived(apps.filter((a) => a.state === 'failed'));
+	const online = $derived(nodes.filter(([, n]) => n.status === 'ready').length);
+	const waitingDevices = $derived(Object.values(master.devices).filter((d) => d.status === 'configured' || d.pending).length);
+	const lastEvent = $derived(master.events[0]);
+
+	const nodeState = (s: string) => (s === 'ready' ? m.thing_online() : s === 'setup' ? m.master_node_setup() : m.master_node_down());
+	const nodeDot = (s: string) => (s === 'ready' ? 'bg-success' : s === 'setup' ? 'bg-warning' : 'bg-destructive');
+	const appState = (s: string) =>
+		(<Record<string, () => string>>{ running: m.master_app_running, healthy: m.master_app_running, unhealthy: m.master_app_unhealthy, stopped: m.master_app_stopped, failed: m.master_app_failed, waiting: m.master_app_waiting })[s]?.() ?? s;
+	const appDot = (s: string) => (s === 'running' || s === 'healthy' ? 'bg-success' : s === 'failed' ? 'bg-destructive' : s === 'unhealthy' ? 'bg-warning' : 'bg-muted-foreground');
+
 	onMount(follow);
+
+	function ask(title: string, text: string, run: () => void, destructive = false) {
+		asking = { title, text, destructive, run };
+	}
 
 	async function saveToken(e: SubmitEvent) {
 		e.preventDefault();
@@ -38,20 +76,11 @@
 		}
 	}
 
-	function nodeAction(node: string, verb: 'acceptNode' | 'revokeNode') {
-		const ask = verb === 'acceptNode' ? m.master_confirm_accept({ node }) : m.master_confirm_revoke({ node });
-		if (confirm(ask)) void act(verb, { node }, m.master_done({ action: verb, subject: node }));
-	}
-
 	function saveTags(e: SubmitEvent, node: string, info: NodeInfo) {
 		e.preventDefault();
 		const own = (tagEdits[node] ?? '').split(',').map((t) => t.trim()).filter((t) => t && !isAuto(t));
 		const tags = [...(info.tags ?? []).filter(isAuto), ...own];
 		void act('setNodeTags', { node, tags }, m.master_tags_saved({ node }));
-	}
-
-	function deviceAction(id: string, verb: string, ask: string, value: Record<string, unknown> = {}) {
-		if (confirm(ask)) void act(verb, { id, ...value }, m.master_done({ action: verb, subject: id }));
 	}
 
 	function saveDeviceTags(e: SubmitEvent, id: string) {
@@ -60,266 +89,326 @@
 		void act('setTags', { id, tags }, m.master_tags_saved({ node: id }));
 	}
 
-	async function loadLog(node: string, app: string) {
-		const k = `${node}/${app}`;
+	async function openLog(node: string, app: string) {
 		try {
 			const text = (await masterAct('readAppLog', { node, app, lines: 200 })) as string;
-			logs[k] = { lines: text ? text.split('\n') : [], filter: logs[k]?.filter ?? '', at: new Date().toLocaleTimeString() };
-			status = m.master_log_loaded({ app, count: logs[k].lines.length });
+			const lines = text ? text.split('\n') : [];
+			log = { node, app, lines, filter: log?.app === app && log.node === node ? log.filter : '', at: new Date().toLocaleTimeString() };
+			status = m.master_log_loaded({ app, count: lines.length });
 		} catch (e) {
 			error = m.command_failed({ label: 'readAppLog', detail: detail(e) });
 		}
 	}
 </script>
 
-<h1>{m.nav_master()}</h1>
-<p class="vh" role="status">{status}</p>
-<div role="alert">
-	{#if error}<p class="error">{error}</p>{/if}
-	{#if master.error}<p class="error">{m.master_unreachable({ detail: master.error })}</p>{/if}
+<div class="grid gap-1">
+	<h1 class="text-2xl font-bold">{m.nav_master()}</h1>
+	<p class="text-muted-foreground">{m.master_intro()}</p>
+</div>
+<p class="sr-only" role="status">{status}</p>
+<div role="alert" class="grid gap-2">
+	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
+	{#if master.error}<p class="font-semibold text-destructive">{m.master_unreachable({ detail: master.error })}</p>{/if}
 </div>
 
-<section aria-labelledby="h-token">
-	<h2 id="h-token">{m.master_token()}</h2>
-	<p class="muted">{master.found ? m.master_found({ id: master.id }) : m.master_not_found({ id: master.id })}</p>
-	<form onsubmit={saveToken}>
-		<label for="token">{master.hasToken ? m.master_token_replace() : m.master_token_label()}</label>
-		<input id="token" type="password" bind:value={tokenInput} autocomplete="off" aria-describedby="token-help" />
-		<p id="token-help" class="muted">{m.master_token_help()}</p>
-		<button type="submit">{m.edit_save()}</button>
-	</form>
-</section>
+{#each failed as a (`${a.node}/${a.app}`)}
+	<Alert.Root variant="destructive">
+		<CircleAlertIcon />
+		<Alert.Title>{m.master_app_failed_on({ app: a.app, node: a.node })}</Alert.Title>
+		<Alert.Description>{m.master_restarts_n({ count: a.restarts ?? 0 })}</Alert.Description>
+		<Alert.Action>
+			<Button size="sm" variant="outline" onclick={() => openLog(a.node, a.app)}>{m.master_see_log()}<span class="sr-only"> {a.app}</span></Button>
+		</Alert.Action>
+	</Alert.Root>
+{/each}
+{#if master.found && !master.hasToken}
+	<Alert.Root>
+		<CircleAlertIcon />
+		<Alert.Title>{m.master_no_token()}</Alert.Title>
+		<Alert.Action><Button size="sm" variant="outline" onclick={() => (tab = 'access')}>{m.master_token()}</Button></Alert.Action>
+	</Alert.Root>
+{/if}
 
-<section aria-labelledby="h-nodes">
-	<h2 id="h-nodes">{m.master_nodes()}</h2>
-	{#each Object.entries(master.nodes) as [node, info] (node)}
-		<article aria-labelledby="n-{node}">
-			<h3 id="n-{node}">{node} <span class="muted">— {info.status}</span></h3>
-			<p class="muted">{info.url}{info.lastSeen ? ` · ${m.master_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</p>
-			<div class="buttons">
-				{#if info.status === 'setup'}
-					<button type="button" onclick={() => nodeAction(node, 'acceptNode')}>{m.master_accept()}<span class="vh"> {node}</span></button>
-				{:else}
-					<button type="button" class="danger" onclick={() => nodeAction(node, 'revokeNode')}>{m.master_revoke()}<span class="vh"> {node}</span></button>
-				{/if}
-			</div>
-			<form onsubmit={(e) => saveTags(e, node, info)}>
-				<p>{m.master_auto_tags()} {(info.tags ?? []).filter(isAuto).join(', ') || '—'}</p>
-				<label for="tags-{node}">{m.master_tags()}</label>
-				<input
-					id="tags-{node}"
-					value={tagEdits[node] ?? (info.tags ?? []).filter((t) => !isAuto(t)).join(', ')}
-					oninput={(e) => (tagEdits[node] = e.currentTarget.value)}
-					autocomplete="off"
-					aria-describedby="tags-help-{node}"
-				/>
-				<p id="tags-help-{node}" class="muted">{m.master_tags_help()}</p>
-				<button type="submit">{m.master_tags_save()}<span class="vh"> {node}</span></button>
-			</form>
+<ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={m.master_summary()}>
+	<li>
+		<Card.Root class="h-full gap-1 py-4">
+			<Card.Content class="grid gap-0.5 px-4">
+				<span class="text-muted-foreground">{m.master_kpi_nodes()}</span>
+				<b class="text-2xl tabular-nums">{online} / {nodes.length}</b>
+			</Card.Content>
+		</Card.Root>
+	</li>
+	<li>
+		<Card.Root class={['h-full gap-1 py-4', failed.length && 'border-destructive']}>
+			<Card.Content class="grid gap-0.5 px-4">
+				<span class="text-muted-foreground">{m.master_kpi_failed()}</span>
+				<b class={['text-2xl tabular-nums', failed.length && 'text-destructive']}>{failed.length}</b>
+				<small class="text-muted-foreground">{m.master_kpi_of_apps({ count: apps.length })}</small>
+			</Card.Content>
+		</Card.Root>
+	</li>
+	<li>
+		<Card.Root class="h-full gap-1 py-4">
+			<Card.Content class="grid gap-0.5 px-4">
+				<span class="text-muted-foreground">{m.master_kpi_waiting()}</span>
+				<b class="text-2xl tabular-nums">{waitingDevices}</b>
+			</Card.Content>
+		</Card.Root>
+	</li>
+	<li>
+		<Card.Root class="h-full gap-1 py-4">
+			<Card.Content class="grid gap-0.5 px-4">
+				<span class="text-muted-foreground">{m.master_kpi_last()}</span>
+				<b class="text-2xl">{lastEvent ? ago(unix(lastEvent.time)) : '—'}</b>
+				{#if lastEvent}<small class="text-muted-foreground">{lastEvent.event}</small>{/if}
+			</Card.Content>
+		</Card.Root>
+	</li>
+</ul>
 
-			{#if info.apps && Object.keys(info.apps).length > 0}
-				<table>
-					<caption>{m.master_apps_of({ node })}</caption>
-					<thead>
-						<tr><th scope="col">{m.master_app()}</th><th scope="col">{m.master_state()}</th><th scope="col">{m.master_version()}</th><th scope="col">{m.master_restarts()}</th><th scope="col">{m.master_actions()}</th></tr>
-					</thead>
-					<tbody>
-						{#each Object.entries(info.apps) as [app, a] (app)}
-							<tr>
-								<th scope="row">{app}</th>
-								<td>{a.state}</td>
-								<td>{a.version ?? '—'}</td>
-								<td>{a.restarts ?? 0}</td>
-								<td class="buttons">
-									{#if a.state === 'stopped' || a.state === 'failed'}
-										<button type="button" onclick={() => act('startApp', { node, app }, m.master_done({ action: 'startApp', subject: app }))}
-											>{m.master_start()}<span class="vh"> {app}</span></button
-										>
-									{:else}
-										<button type="button" onclick={() => act('stopApp', { node, app }, m.master_done({ action: 'stopApp', subject: app }))}
-											>{m.master_stop()}<span class="vh"> {app}</span></button
-										>
-									{/if}
-									<button type="button" onclick={() => loadLog(node, app)}>{m.master_log()}<span class="vh"> {app}</span></button>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-				{#each Object.keys(info.apps) as app (app)}
-					{@const log = logs[`${node}/${app}`]}
-					{#if log}
-						<section class="log" aria-labelledby="log-{node}-{app}">
-							<h4 id="log-{node}-{app}">{m.master_log_of({ app, time: log.at })}</h4>
-							<div class="buttons">
-								<label for="filter-{node}-{app}">{m.master_filter()}</label>
-								<input id="filter-{node}-{app}" bind:value={log.filter} autocomplete="off" />
-								<button type="button" onclick={() => loadLog(node, app)}>{m.refresh()}<span class="vh"> {app}</span></button>
-							</div>
-							<pre>{log.lines.filter((l) => !log.filter || l.toLowerCase().includes(log.filter.toLowerCase())).join('\n')}</pre>
-						</section>
+<Tabs.Root bind:value={tab} class="gap-4">
+	<Tabs.List class="h-auto flex-wrap">
+		<Tabs.Trigger value="nodes">{m.master_nodes()}</Tabs.Trigger>
+		<Tabs.Trigger value="devices">{m.master_devices()}</Tabs.Trigger>
+		<Tabs.Trigger value="events">{m.master_events()}</Tabs.Trigger>
+		<Tabs.Trigger value="access">{m.master_token()}</Tabs.Trigger>
+	</Tabs.List>
+
+	<Tabs.Content value="nodes" class="grid gap-4">
+		{#each nodes as [node, info] (node)}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title><h2 class="flex flex-wrap items-center gap-2 text-lg">
+						{node}
+						<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', nodeDot(info.status)]} aria-hidden="true"></span>{nodeState(info.status)}</Badge>
+						{#each info.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
+					</h2></Card.Title>
+					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.master_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</Card.Description>
+					<Card.Action>
+						{#if info.status === 'setup'}
+							<Button onclick={() => ask(m.master_accept(), m.master_confirm_accept({ node }), () => act('acceptNode', { node }, m.master_done({ action: 'acceptNode', subject: node })))}
+								>{m.master_accept()}<span class="sr-only"> {node}</span></Button
+							>
+						{:else}
+							<Button
+								variant="outline"
+								class="border-destructive text-destructive"
+								onclick={() => ask(m.master_revoke(), m.master_confirm_revoke({ node }), () => act('revokeNode', { node }, m.master_done({ action: 'revokeNode', subject: node })), true)}
+								>{m.master_revoke()}<span class="sr-only"> {node}</span></Button
+							>
+						{/if}
+					</Card.Action>
+				</Card.Header>
+				<Card.Content class="grid gap-4">
+					{#if info.apps && Object.keys(info.apps).length > 0}
+						<Table.Root>
+							<Table.Caption class="sr-only">{m.master_apps_of({ node })}</Table.Caption>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>{m.master_app()}</Table.Head>
+									<Table.Head>{m.master_state()}</Table.Head>
+									<Table.Head>{m.master_version()}</Table.Head>
+									<Table.Head>{m.master_restarts()}</Table.Head>
+									<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each Object.entries(info.apps) as [app, a] (app)}
+									<Table.Row>
+										<Table.Head scope="row" class="font-semibold">{app}</Table.Head>
+										<Table.Cell>
+											<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', appDot(a.state)]} aria-hidden="true"></span>{appState(a.state)}</Badge>
+										</Table.Cell>
+										<Table.Cell>{a.version ?? '—'}</Table.Cell>
+										<Table.Cell class="tabular-nums">{a.restarts ?? 0}</Table.Cell>
+										<Table.Cell class="text-right whitespace-nowrap">
+											{#if a.state === 'stopped' || a.state === 'failed'}
+												<Button size="sm" variant="outline" onclick={() => act('startApp', { node, app }, m.master_done({ action: 'startApp', subject: app }))}
+													>{m.master_start()}<span class="sr-only"> {app}</span></Button
+												>
+											{:else}
+												<Button size="sm" variant="outline" onclick={() => act('stopApp', { node, app }, m.master_done({ action: 'stopApp', subject: app }))}
+													>{m.master_stop()}<span class="sr-only"> {app}</span></Button
+												>
+											{/if}
+											<Button size="sm" variant="ghost" onclick={() => openLog(node, app)}>{m.master_log()}<span class="sr-only"> {app}</span></Button>
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
 					{/if}
-				{/each}
-			{/if}
-		</article>
-	{:else}
-		<p class="muted">{m.thing_none()}</p>
-	{/each}
-</section>
-
-<section aria-labelledby="h-devices">
-	<h2 id="h-devices">{m.master_devices()}</h2>
-	{#each Object.entries(master.devices) as [id, d] (id)}
-		<article aria-labelledby="d-{id}">
-			<h3 id="d-{id}">{id} <span class="muted">— {d.status}{d.pending ? ` (${d.pending})` : ''}</span></h3>
-			<p class="muted">{d.address}{d.deployedVersion ? ` · ${m.master_firmware_version({ version: d.deployedVersion })}` : ''}{d.failedVersion ? ` · ${m.master_firmware_failed({ version: d.failedVersion })}` : ''}</p>
-			<div class="buttons">
-				{#if d.status === 'configured'}
-					<button type="button" onclick={() => deviceAction(id, 'acceptDevice', m.master_confirm_accept({ node: id }))}>{m.master_accept()}<span class="vh"> {id}</span></button>
-				{/if}
-				{#if d.status === 'failed'}
-					<button type="button" onclick={() => deviceAction(id, 'acknowledgeFailure', m.master_confirm_ack({ id }))}>{m.master_ack()}<span class="vh"> {id}</span></button>
-				{/if}
-				{#if d.deployedVersion}
-					<button type="button" class="danger" onclick={() => deviceAction(id, 'undeployDevice', m.master_confirm_undeploy({ id }))}>{m.master_undeploy()}<span class="vh"> {id}</span></button>
-				{/if}
-			</div>
-			{#if firmwareApps.length > 0}
-				<div class="buttons">
-					<label for="fw-{id}">{m.master_firmware()}</label>
-					<select id="fw-{id}" bind:value={firmware[id]}>
-						<option value="" disabled selected>{m.card_choose()}</option>
-						{#each firmwareApps as app (app)}<option value={app}>{app}</option>{/each}
-					</select>
-					<button type="button" disabled={!firmware[id]} onclick={() => deviceAction(id, 'deployDevice', m.master_confirm_deploy_device({ id, app: firmware[id] }), { app: firmware[id] })}
-						>{m.master_deploy_firmware()}<span class="vh"> {id}</span></button
-					>
-				</div>
-			{/if}
-			<form onsubmit={(e) => saveDeviceTags(e, id)}>
-				<label for="dtags-{id}">{m.master_tags()}</label>
-				<input id="dtags-{id}" value={deviceTags[id] ?? (d.tags ?? []).join(', ')} oninput={(e) => (deviceTags[id] = e.currentTarget.value)} autocomplete="off" />
-				<button type="submit">{m.master_tags_save()}<span class="vh"> {id}</span></button>
-			</form>
-		</article>
-	{:else}
-		<p class="muted">{m.thing_none()}</p>
-	{/each}
-</section>
-
-<section aria-labelledby="h-events">
-	<h2 id="h-events">{m.master_events()}</h2>
-	<ol class="events">
-		{#each master.events as ev, i (i)}
-			<li><time datetime={ev.time}>{new Date(ev.time).toLocaleString()}</time> — {ev.event} — {ev.subject}</li>
+					<form onsubmit={(e) => saveTags(e, node, info)} class="grid max-w-lg gap-2">
+						<Field.Field>
+							<Field.Label for="tags-{node}">{m.master_tags()}</Field.Label>
+							<Input
+								id="tags-{node}"
+								value={tagEdits[node] ?? (info.tags ?? []).filter((t) => !isAuto(t)).join(', ')}
+								oninput={(e) => (tagEdits[node] = e.currentTarget.value)}
+								autocomplete="off"
+								aria-describedby="tags-help-{node}"
+							/>
+							<Field.Description id="tags-help-{node}">{m.master_tags_help()}</Field.Description>
+						</Field.Field>
+						<Button type="submit" variant="outline" class="justify-self-start">{m.master_tags_save()}<span class="sr-only"> {node}</span></Button>
+					</form>
+				</Card.Content>
+			</Card.Root>
 		{:else}
-			<li class="muted">{m.thing_none()}</li>
+			<p class="text-muted-foreground">{m.thing_none()}</p>
 		{/each}
-	</ol>
-</section>
+	</Tabs.Content>
 
-<style>
-	h1 {
-		font-size: 1.75rem;
-		margin-block: 0.5rem 1rem;
-	}
-	h2 {
-		font-size: 1.25rem;
-		margin-block-start: 1.5rem;
-	}
-	h3 {
-		font-size: 1.0625rem;
-		margin: 0;
-	}
-	h4 {
-		font-size: 1rem;
-		margin: 0;
-	}
-	article {
-		display: grid;
-		gap: 0.5rem;
-		margin-block-end: 1rem;
-		padding: 0.75rem 1rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-	}
-	article p {
-		margin: 0;
-		overflow-wrap: anywhere;
-	}
-	form {
-		display: grid;
-		gap: 0.375rem;
-		max-inline-size: 32rem;
-	}
-	label {
-		font-weight: 600;
-	}
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.muted {
-		color: var(--eria-muted);
-		font-weight: 400;
-	}
-	.error {
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	table {
-		inline-size: 100%;
-		border-collapse: collapse;
-	}
-	caption {
-		text-align: start;
-		font-weight: 600;
-		padding-block: 0.5rem;
-	}
-	th,
-	td {
-		padding: 0.375rem 0.5rem;
-		border-block-end: 1px solid var(--eria-line);
-		text-align: start;
-		vertical-align: middle;
-	}
-	.log {
-		display: grid;
-		gap: 0.375rem;
-	}
-	/* No scrolling box: a long log stays reachable by the page's own scroll. */
-	pre {
-		margin: 0;
-		padding: 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-	}
-	.events {
-		padding-inline-start: 1.25rem;
-		overflow-wrap: anywhere;
-	}
-	button,
-	input,
-	select {
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-	}
-	button {
-		cursor: pointer;
-		justify-self: start;
-	}
-	.danger {
-		border-color: var(--eria-danger);
-		color: var(--eria-danger);
-	}
-</style>
+	<Tabs.Content value="devices" class="grid gap-4">
+		{#each Object.entries(master.devices) as [id, d] (id)}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title><h2 class="flex flex-wrap items-center gap-2 text-lg">
+						{id}
+						<Badge variant="outline">{d.status}{d.pending ? ` (${d.pending})` : ''}</Badge>
+						{#each d.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
+					</h2></Card.Title>
+					<Card.Description class="break-all">
+						{d.address}{d.deployedVersion ? ` · ${m.master_firmware_version({ version: d.deployedVersion })}` : ''}{d.failedVersion ? ` · ${m.master_firmware_failed({ version: d.failedVersion })}` : ''}
+					</Card.Description>
+				</Card.Header>
+				<Card.Content class="grid gap-4">
+					<div class="flex flex-wrap gap-2">
+						{#if d.status === 'configured'}
+							<Button onclick={() => ask(m.master_accept(), m.master_confirm_accept({ node: id }), () => act('acceptDevice', { id }, m.master_done({ action: 'acceptDevice', subject: id })))}
+								>{m.master_accept()}<span class="sr-only"> {id}</span></Button
+							>
+						{/if}
+						{#if d.status === 'failed'}
+							<Button variant="outline" onclick={() => ask(m.master_ack(), m.master_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, m.master_done({ action: 'acknowledgeFailure', subject: id })))}
+								>{m.master_ack()}<span class="sr-only"> {id}</span></Button
+							>
+						{/if}
+						{#if d.deployedVersion}
+							<Button
+								variant="outline"
+								class="border-destructive text-destructive"
+								onclick={() => ask(m.master_undeploy(), m.master_confirm_undeploy({ id }), () => act('undeployDevice', { id }, m.master_done({ action: 'undeployDevice', subject: id })), true)}
+								>{m.master_undeploy()}<span class="sr-only"> {id}</span></Button
+							>
+						{/if}
+					</div>
+					{#if firmwareApps.length > 0}
+						<div class="flex flex-wrap items-end gap-2">
+							<Field.Field class="w-auto">
+								<Field.Label for="fw-{id}">{m.master_firmware()}</Field.Label>
+								<NativeSelect.Root id="fw-{id}" bind:value={firmware[id]}>
+									<NativeSelect.Option value="" disabled selected>{m.card_choose()}</NativeSelect.Option>
+									{#each firmwareApps as app (app)}<NativeSelect.Option value={app}>{app}</NativeSelect.Option>{/each}
+								</NativeSelect.Root>
+							</Field.Field>
+							<Button
+								variant="outline"
+								disabled={!firmware[id]}
+								onclick={() => {
+									const app = firmware[id];
+									ask(m.master_deploy_firmware(), m.master_confirm_deploy_device({ id, app }), () => act('deployDevice', { id, app }, m.master_done({ action: 'deployDevice', subject: id })));
+								}}>{m.master_deploy_firmware()}<span class="sr-only"> {id}</span></Button
+							>
+						</div>
+					{/if}
+					<form onsubmit={(e) => saveDeviceTags(e, id)} class="grid max-w-lg gap-2">
+						<Field.Field>
+							<Field.Label for="dtags-{id}">{m.master_tags()}</Field.Label>
+							<Input id="dtags-{id}" value={deviceTags[id] ?? (d.tags ?? []).join(', ')} oninput={(e) => (deviceTags[id] = e.currentTarget.value)} autocomplete="off" />
+						</Field.Field>
+						<Button type="submit" variant="outline" class="justify-self-start">{m.master_tags_save()}<span class="sr-only"> {id}</span></Button>
+					</form>
+				</Card.Content>
+			</Card.Root>
+		{:else}
+			<p class="text-muted-foreground">{m.thing_none()}</p>
+		{/each}
+	</Tabs.Content>
+
+	<Tabs.Content value="events">
+		<Card.Root class="py-0">
+			<Table.Root>
+				<Table.Caption class="sr-only">{m.master_events()}</Table.Caption>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>{m.master_when()}</Table.Head>
+						<Table.Head>{m.master_event()}</Table.Head>
+						<Table.Head>{m.master_subject()}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each master.events as ev, i (i)}
+						<Table.Row>
+							<Table.Cell><time datetime={ev.time}>{new Date(ev.time).toLocaleString()}</time></Table.Cell>
+							<Table.Cell class="font-mono">{ev.event}</Table.Cell>
+							<Table.Cell class="break-all whitespace-normal">{ev.subject}</Table.Cell>
+						</Table.Row>
+					{:else}
+						<Table.Row><Table.Cell colspan={3} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</Card.Root>
+	</Tabs.Content>
+
+	<Tabs.Content value="access">
+		<Card.Root class="max-w-xl">
+			<Card.Header>
+				<Card.Title><h2 class="text-lg">{m.master_token()}</h2></Card.Title>
+				<Card.Description>{master.found ? m.master_found({ id: master.id }) : m.master_not_found({ id: master.id })}</Card.Description>
+			</Card.Header>
+			<Card.Content>
+				<form onsubmit={saveToken} class="grid gap-3">
+					<Field.Field>
+						<Field.Label for="token">{master.hasToken ? m.master_token_replace() : m.master_token_label()}</Field.Label>
+						<Input id="token" type="password" bind:value={tokenInput} autocomplete="off" aria-describedby="token-help" />
+						<Field.Description id="token-help">{m.master_token_help()}</Field.Description>
+					</Field.Field>
+					<Button type="submit" class="justify-self-start">{m.edit_save()}</Button>
+				</form>
+			</Card.Content>
+		</Card.Root>
+	</Tabs.Content>
+</Tabs.Root>
+
+<Sheet.Root open={log !== null} onOpenChange={(o) => !o && (log = null)}>
+	<Sheet.Content side="right" class="w-full overflow-y-auto sm:max-w-xl">
+		{#if log}
+			{@const shown = log.lines.filter((l) => !log!.filter || l.toLowerCase().includes(log!.filter.toLowerCase()))}
+			<Sheet.Header>
+				<Sheet.Title>{m.master_log_of({ app: log.app, time: log.at })}</Sheet.Title>
+				<Sheet.Description>{log.node}</Sheet.Description>
+			</Sheet.Header>
+			<div class="flex items-end gap-2 px-4">
+				<Field.Field class="flex-1">
+					<Field.Label for="log-filter">{m.master_filter()}</Field.Label>
+					<Input id="log-filter" bind:value={log.filter} autocomplete="off" />
+				</Field.Field>
+				<Button variant="outline" onclick={() => openLog(log!.node, log!.app)}>{m.refresh()}</Button>
+			</div>
+			<!-- The Sheet itself scrolls: no inner scroll box to reach by keyboard. -->
+			<pre class="mx-4 mb-4 rounded-md border bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">{shown.join('\n')}</pre>
+		{/if}
+	</Sheet.Content>
+</Sheet.Root>
+
+<AlertDialog.Root open={asking !== null} onOpenChange={(o) => !o && (asking = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{asking?.title}</AlertDialog.Title>
+			<AlertDialog.Description>{asking?.text}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant={asking?.destructive ? 'destructive' : 'default'}
+				onclick={() => {
+					const run = asking!.run;
+					asking = null;
+					run();
+				}}>{asking?.title}</AlertDialog.Action
+			>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

@@ -1,65 +1,87 @@
 <script lang="ts">
-	// A page in the Base theme (PLAN §5.00): its functions on a grid or in
-	// columns, and its edit mode. Editing works on a draft saved in one go;
-	// widgets are inert meanwhile.
-	import { onMount, tick } from 'svelte';
+	// A page (PLAN §5.000, design screens 4-5 of lot 21): drawn by its theme,
+	// or by Base on a grid or in columns; and its edit mode (level 0). Editing
+	// works on a draft saved in one go; widgets are inert meanwhile. Theme,
+	// aspect and layout are fixed at creation: shown, never edited here.
+	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import ArrowUpIcon from '@lucide/svelte/icons/arrow-up';
+	import ArrowDownIcon from '@lucide/svelte/icons/arrow-down';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import InfoIcon from '@lucide/svelte/icons/info';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as Command from '#lib/components/ui/command/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, OpError, type Element, type Page, type Service } from '#lib/client/eria.ts';
-	import { app } from '#lib/state.svelte.ts';
+	import { app, themeOf } from '#lib/state.svelte.ts';
 	import {
 		actionable,
 		baseOf,
 		elementName,
 		elementSpec,
 		multiReading,
-		serviceElement,
+		newId,
 		serviceOf,
 		sizeOf,
 		variantsOf,
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
+	import { accepts } from '#lib/theme.ts';
+	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ThemePage from '#lib/ThemePage.svelte';
+	import { widgetFor } from '../../../widgets';
 	import type { Variant } from '../../../widgets/base';
-	import { propertyName } from '../../../widgets/capabilities';
 
-	// The page from the terminal's resources, else asked to the server (a
-	// shared page the admin edits without it being on this terminal).
-	let fetched = $state<Page | null>(null);
-	let missing = $state(false);
-	const stored = $derived(app.pages.find((p) => p.id === page.params.id) ?? (fetched?.id === page.params.id ? fetched : undefined));
-	onMount(load);
-
-	async function load() {
-		missing = false;
-		if (app.pages.some((p) => p.id === page.params.id)) return;
-		try {
-			fetched = await client.page(page.params.id!);
-		} catch {
-			missing = true;
-		}
-	}
+	// Every page is in the resources; a saved one replaces it until the push.
+	let saved = $state<Page | null>(null);
+	const stored = $derived.by(() => {
+		const known = app.pages.find((p) => p.id === page.params.id);
+		return saved && saved.id === page.params.id && (!known || saved.version > known.version) ? saved : known;
+	});
+	const manifest = $derived(stored && themeOf(stored));
 
 	let draft = $state<Page | null>(null); // edit mode when set
+	let preview = $state(false); // another theme's page, previewed while editing
 	const editing = $derived(draft !== null);
 	const shown = $derived(draft ?? stored);
 	const elements = $derived((shown?.elements ?? []).filter((e) => editing || !e.hidden));
-	const columns = $derived((shown?.options?.base?.layout ?? 'grid') === 'columns');
+	const columns = $derived(shown?.layout === 'columns');
 	const dirty = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(stored));
-	const canEdit = $derived(app.me != null && (app.me.level ?? 9) < 9 && (!stored?.shared || app.me.level === 0));
+	const canEdit = $derived(app.me?.level === 0);
+	// Base draws the page: Base pages, and theme pages whose theme failed to load.
+	const inBase = $derived(!shown?.theme || !manifest);
 
 	let announce = $state(''); // polite live region
 	let error = $state('');
 	let conflict = $state(false);
-	let editButton = $state<HTMLButtonElement>();
+	let deleting = $state(false);
+	let showHidden = $state(false);
+	let editButton = $state<HTMLButtonElement | null>(null);
 	let editHeading = $state<HTMLHeadingElement>();
 
 	const variantName: Record<Variant, () => string> = { tile: m.variant_tile, full: m.variant_full, value: m.variant_value };
 	const capabilityName = (cap: string) => (m as unknown as Record<string, () => string>)[`cap_${cap}`]?.() ?? cap;
 	const name = (e: Element) => elementName(e, app.services);
 	const list = () => draft!.elements;
+	const aspectName = (p: Page) => aspects.find((a) => a.id === p.aspect)?.name() ?? manifest?.aspects?.find((a) => a.id === p.aspect)?.name ?? p.aspect;
+	const layoutName = (p: Page) => (p.theme ? p.layout : p.layout === 'columns' ? m.page_layout_columns() : m.page_layout_grid());
+
+	// Elements this page can't draw (Base view), for the summary above the grid.
+	const unshown = $derived(
+		inBase && !editing ? elements.filter((e) => e.type !== 'app' && !(serviceOf(e, app.services) && elementSpec(e, serviceOf(e, app.services)!))) : []
+	);
 
 	// Coming from "create a page": open the edit mode at once.
 	$effect(() => {
@@ -82,6 +104,8 @@
 
 	async function stopEdit(message: string) {
 		draft = null;
+		preview = false;
+		target = null;
 		error = '';
 		conflict = false;
 		announce = message;
@@ -95,7 +119,7 @@
 			return;
 		}
 		try {
-			fetched = await client.savePage($state.snapshot(draft!) as Page);
+			saved = await client.savePage($state.snapshot(draft!) as Page);
 			await stopEdit(m.edit_saved());
 		} catch (e) {
 			conflict = e instanceof OpError && e.message.includes('changed meanwhile');
@@ -104,12 +128,11 @@
 	}
 
 	async function reloadAfterConflict() {
-		fetched = await client.page(draft!.id);
+		saved = await client.page(draft!.id);
 		await stopEdit(m.edit_reloaded());
 	}
 
 	async function deletePage() {
-		if (!confirm(m.screen_confirm_delete({ title: stored!.title }))) return;
 		try {
 			await client.deletePage(stored!.id);
 			draft = null;
@@ -130,412 +153,345 @@
 		document.getElementById(`${delta < 0 ? 'up' : 'down'}-${all[j].id}`)?.focus();
 	}
 
-	async function remove(i: number) {
-		const all = list();
-		const [removed] = all.splice(i, 1);
-		announce = m.card_removed({ name: name(removed) });
-		await tick();
-		const next = all[Math.min(i, all.length - 1)];
-		(next ? document.getElementById(`set-${next.id}`) : document.getElementById('add-card'))?.focus();
-	}
-
 	beforeNavigate((nav) => {
 		if (!dirty) return;
 		if (nav.willUnload) nav.cancel(); // the window asks itself
 		else if (!confirm(m.edit_leave())) nav.cancel();
 	});
 
-	// --- element dialog: settings of an element, or a new one ---
+	// --- settings of an element, in a Sheet: changes apply live to the draft ---
 
-	let dialog = $state<HTMLDialogElement>();
-	let target = $state<number | null>(null); // index edited; null = new element
-	let form = $state<Element | null>(null);
-	let newService = $state('');
+	let target = $state<number | null>(null);
+	const setBase = (changes: BaseOptions) => {
+		const e = list()[target!];
+		list()[target!] = withBase(e, { ...baseOf(e), ...changes });
+	};
 
-	// showModal() after Svelte swapped the dialog content, or the element it
-	// focused would be replaced and the focus lost.
-	async function openSettings(i: number) {
-		target = i;
-		form = structuredClone($state.snapshot(list()[i])) as Element;
-		await tick();
-		dialog!.showModal();
+	function setVariant(variant: Variant) {
+		const service = serviceOf(list()[target!], app.services);
+		if (service) setBase({ variant, size: variantsOf(service)[variant]![0] });
 	}
 
-	// Esc or Cancel with unsaved settings: ask before losing them.
-	const dialogDirty = () =>
-		target !== null ? JSON.stringify($state.snapshot(form)) !== JSON.stringify($state.snapshot(list()[target])) : newService !== '';
-	function closeDialog(e?: Event) {
-		if (dialogDirty() && !confirm(m.card_discard())) {
-			e?.preventDefault(); // keeps the dialog open (Esc)
-			return;
-		}
-		dialog!.close();
-	}
-
-	async function openAdd() {
+	async function closeSettings() {
+		const id = target !== null ? list()[target]?.id : undefined;
 		target = null;
-		form = null;
-		newService = '';
 		await tick();
-		dialog!.showModal();
+		if (id) document.getElementById(`set-${id}`)?.focus();
 	}
 
-	async function applyDialog(e: SubmitEvent) {
-		e.preventDefault();
-		let element: Element;
-		if (target !== null) {
-			element = form!;
-			list()[target] = element;
-			announce = m.card_updated({ name: name(element) });
-		} else {
-			const service = app.services.find((s) => s.id === newService);
-			if (!service) return;
-			element = serviceElement(service);
-			list().push(element);
-			announce = m.card_added({ name: name(element) });
+	async function remove() {
+		const i = target!;
+		const all = list();
+		const [removed] = all.splice(i, 1);
+		target = null;
+		announce = m.card_removed({ name: name(removed) });
+		await tick();
+		const next = all[Math.min(i, all.length - 1)];
+		(next ? document.getElementById(`set-${next.id}`) : document.getElementById('add-card'))?.focus();
+	}
+
+	// --- "Add": every function the page's theme can show, per service ---
+
+	let adding = $state(false);
+
+	/** Whether the page can draw this element: a Base widget, or one of its theme's. */
+	function drawable(e: Element, service: Service) {
+		if (!draft?.theme) return e.type === 'service' ? widgetFor(service) !== undefined : elementSpec(e, service) !== undefined;
+		return (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, e, service)));
+	}
+
+	type Choice = { key: string; label: string; hint: string; element: Element };
+	const choices = $derived.by(() => {
+		if (!adding) return [];
+		return app.services
+			.map((s) => {
+				const options: Choice[] = [];
+				const add = (element: Element, label: string, hint = '') =>
+					drawable(element, s) && options.push({ key: `${s.id}/${options.length}`, label, hint, element });
+				add({ id: '', type: 'service', thing: s.thing, capability: s.capability }, m.add_whole(), capabilityName(s.capability));
+				for (const [p, schema] of Object.entries(s.properties)) add({ id: '', type: 'property', thing: s.thing, name: p }, m.add_property({ name: schema.title ?? p }), schema.unit ?? '');
+				for (const [a, action] of Object.entries(s.actions)) add({ id: '', type: 'action', thing: s.thing, name: a }, m.add_action({ name: action.title ?? a }));
+				for (const [ev, event] of Object.entries(s.events ?? {})) add({ id: '', type: 'event', thing: s.thing, name: ev }, m.add_event({ name: event.title ?? ev }), m.add_journal());
+				return { service: s, options };
+			})
+			.filter((g) => g.options.length > 0);
+	});
+
+	async function addElement(c: Choice, service: Service) {
+		let element: Element = { ...c.element, id: newId() };
+		if (element.type === 'service' && !draft!.theme) {
+			const variant = widgetFor(service)!.props.variant as Variant;
+			element = withBase(element, { variant, size: variantsOf(service)[variant]![0] });
 		}
-		dialog!.close();
+		list().push(element);
+		adding = false;
+		announce = m.card_added({ name: name(element) });
 		await tick();
 		document.getElementById(`set-${element.id}`)?.focus();
 	}
-
-	// Services grouped by capability for the "add" list.
-	const byCapability = $derived(
-		Object.entries(
-			app.services
-				.filter((s) => s.capability !== 'generic')
-				.reduce<Record<string, Service[]>>((groups, s) => {
-					(groups[s.capability] ??= []).push(s);
-					return groups;
-				}, {})
-		)
-	);
-
-	const setBase = (changes: BaseOptions) => form && (form = withBase(form, { ...baseOf(form), ...changes }));
-
-	function setVariant(variant: Variant) {
-		const service = form && serviceOf(form, app.services);
-		if (service) setBase({ variant, size: variantsOf(service)[variant]![0] });
-	}
 </script>
 
-{#if stored && app.themeManifest && !draft && !page.url.searchParams.has('edit')}
-	<!-- The terminal's theme draws the page; editing happens in Base. -->
-	<ThemePage page={stored} manifest={app.themeManifest} />
-{:else if !stored}
-	{#if missing}
-		<h1>{m.screen_not_found()}</h1>
-		<p><a href="/">{m.nav_home()}</a></p>
-	{/if}
-{:else}
-	<div class="head">
-		<h1>{shown!.title}</h1>
-		{#if canEdit && !editing}
-			<button bind:this={editButton} type="button" onclick={startEdit}>{m.edit_page()}</button>
-		{/if}
+{#snippet toolsOf(element: Element, i: number)}
+	<div class="flex gap-1">
+		<Button id="set-{element.id}" size="sm" variant="outline" class="flex-1" onclick={() => (target = i)}
+			>{m.card_settings()}<span class="sr-only"> {name(element)}</span></Button
+		>
+		<Button id="up-{element.id}" size="icon-sm" variant="outline" aria-disabled={i === 0} aria-label={m.card_up_named({ name: name(element) })} onclick={() => move(i, -1)}
+			><ArrowUpIcon /></Button
+		>
+		<Button
+			id="down-{element.id}"
+			size="icon-sm"
+			variant="outline"
+			aria-disabled={i === elements.length - 1}
+			aria-label={m.card_down_named({ name: name(element) })}
+			onclick={() => move(i, 1)}><ArrowDownIcon /></Button
+		>
 	</div>
+{/snippet}
 
-	<p class="vh" role="status">{announce}</p>
+{#if stored && manifest && (!draft || preview)}
+	<!-- The page's theme draws it (and the draft, in preview). -->
+	<ThemePage page={draft ?? stored} {manifest} />
+	{#if preview}
+		<Button class="fixed right-4 bottom-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
+	{/if}
+{:else if !stored}
+	{#if app.pages.length > 0}
+		<h1 class="text-2xl font-bold">{m.screen_not_found()}</h1>
+		<p><a class="underline" href="/">{m.nav_home()}</a></p>
+	{/if}
+{:else if shown}
+	<p class="sr-only" role="status">{announce}</p>
 
 	{#if editing && draft}
-		<section class="editbar" aria-labelledby="edit-heading">
-			<h2 id="edit-heading" tabindex="-1" bind:this={editHeading}>{m.edit_heading()}</h2>
-			<div class="fields">
-				<label>{m.screen_title()} <input bind:value={draft.title} required autocomplete="off" /></label>
-				<label
-					>{m.page_layout()}
-					<select
-						value={draft.options?.base?.layout ?? 'grid'}
-						onchange={(e) => (draft!.options = { ...draft!.options, base: { ...draft!.options?.base, layout: e.currentTarget.value } })}
-					>
-						<option value="grid">{m.page_layout_grid()}</option>
-						<option value="columns">{m.page_layout_columns()}</option>
-					</select>
-				</label>
+		<section aria-labelledby="edit-heading" class="sticky top-2 z-10 grid gap-3 rounded-lg border bg-card p-3 shadow-sm">
+			<div class="flex flex-wrap items-center gap-2">
+				<h2 id="edit-heading" tabindex="-1" bind:this={editHeading} class="mr-auto text-lg font-semibold">{m.edit_heading()}</h2>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} variant="ghost"><EllipsisIcon />{m.more()}</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end">
+						<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = true)}>{m.screen_delete()}</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				{#if draft.theme}
+					<Button variant="outline" onclick={() => (preview = true)}>{m.preview()}</Button>
+				{/if}
+				<Button variant="outline" onclick={() => stopEdit(m.edit_cancelled())}>{m.edit_cancel()}</Button>
+				<Button onclick={save}>{m.edit_save()}</Button>
 			</div>
-			<div class="buttons">
-				<button id="add-card" type="button" onclick={openAdd}>{m.card_add()}</button>
-				<button type="button" class="primary" onclick={save}>{m.edit_save()}</button>
-				<button type="button" onclick={() => stopEdit(m.edit_cancelled())}>{m.edit_cancel()}</button>
-				<button type="button" class="danger" onclick={deletePage}>{m.screen_delete()}</button>
+			<div class="flex flex-wrap items-end gap-3">
+				<Field.Field class="w-auto min-w-64">
+					<Field.Label for="page-title">{m.screen_title()}</Field.Label>
+					<Input id="page-title" bind:value={draft.title} required autocomplete="off" />
+				</Field.Field>
+				<ul class="flex flex-wrap gap-1.5 pb-2" aria-label={m.page_fixed()}>
+					<li><Badge variant="secondary">{manifest?.name ?? (draft.theme || 'Base')}</Badge></li>
+					<li><Badge variant="secondary">{aspectName(draft)}</Badge></li>
+					<li><Badge variant="secondary">{layoutName(draft)}</Badge></li>
+				</ul>
 			</div>
 			<div role="alert">
 				{#if error}
-					<p class="error">
+					<p class="font-semibold text-destructive">
 						{error}
-						{#if conflict}
-							<button type="button" onclick={reloadAfterConflict}>{m.edit_reload()}</button>
-						{/if}
+						{#if conflict}<Button variant="outline" size="sm" onclick={reloadAfterConflict}>{m.edit_reload()}</Button>{/if}
 					</p>
 				{/if}
 			</div>
 		</section>
+	{:else}
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h1 class="text-2xl font-bold">{shown.title}</h1>
+			{#if canEdit}<Button bind:ref={editButton} variant="outline" onclick={startEdit}>{m.edit_page()}</Button>{/if}
+		</div>
+	{/if}
+
+	{#if unshown.length > 0}
+		<Alert.Root>
+			<InfoIcon />
+			<Alert.Title>{m.page_unshown({ count: unshown.length })}</Alert.Title>
+			{#if showHidden}
+				<Alert.Description>
+					<ul class="list-disc ps-5">{#each unshown as e (e.id)}<li>{name(e)}</li>{/each}</ul>
+				</Alert.Description>
+			{/if}
+			<Alert.Action>
+				<Button size="sm" variant="outline" aria-expanded={showHidden} onclick={() => (showHidden = !showHidden)}>{showHidden ? m.hide() : m.see()}</Button>
+			</Alert.Action>
+		</Alert.Root>
 	{/if}
 
 	{#if elements.length === 0}
-		<p class="empty">{canEdit ? m.screen_empty_editable() : m.screen_empty()}</p>
+		<p class="text-muted-foreground">{canEdit ? m.screen_empty_editable() : m.screen_empty()}</p>
 	{/if}
 
-	<ul class={columns ? 'columns' : 'card-grid'}>
-		{#each elements as element, i (element.id)}
-			{@const service = serviceOf(element, app.services)}
-			{@const spec = service ? elementSpec(element, service) : undefined}
-			{@const [w, h] = sizeOf(element)}
-			<li class:editing style:grid-column={columns ? undefined : `span ${w}`} style:grid-row={columns ? undefined : `span ${h}`}>
-				<div class="cell" inert={editing}>
-					{#if element.type === 'app' && element.name === 'navigation'}
-						<nav class="nav-widget" aria-label={name(element)}>
-							<ul>
-								{#each app.pages as p (p.id)}<li><a href="/page/{p.id}">{p.title}</a></li>{/each}
-							</ul>
-						</nav>
-					{:else if spec}
-						<svelte:element this={spec.tag} {...spec.props}></svelte:element>
-					{:else}
-						<!-- Gone from the network, or not shown by this theme. -->
-						<div class="unavailable">
-							<span class="label">{name(element)}</span>
-							<span>{service || element.type === 'app' || element.type === 'event' ? m.element_unsupported() : m.card_unavailable()}</span>
-						</div>
-					{/if}
-				</div>
-				{#if editing}
-					<div class="toolbar">
-						<button id="set-{element.id}" type="button" onclick={() => openSettings(i)}
-							>{m.card_settings()}<span class="vh"> {name(element)}</span></button
-						>
-						<button id="up-{element.id}" type="button" aria-disabled={i === 0} onclick={() => move(i, -1)}
-							>{m.card_up()}<span class="vh"> {name(element)}</span></button
-						>
-						<button id="down-{element.id}" type="button" aria-disabled={i === elements.length - 1} onclick={() => move(i, 1)}
-							>{m.card_down()}<span class="vh"> {name(element)}</span></button
-						>
-						<button type="button" onclick={() => remove(i)}>{m.card_remove()}<span class="vh"> {name(element)}</span></button>
+	{#if editing && !inBase}
+		<!-- Another theme: its look is in the preview; here, the ordered list. -->
+		<ol class="grid gap-2">
+			{#each elements as element, i (element.id)}
+				<li class="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
+					<span class="w-6 text-right text-muted-foreground tabular-nums" aria-hidden="true">{i + 1}</span>
+					<span class="mr-auto font-semibold">{name(element)}{#if element.hidden}<span class="font-normal text-muted-foreground"> · {m.element_is_hidden()}</span>{/if}</span>
+					{@render toolsOf(element, i)}
+				</li>
+			{/each}
+		</ol>
+	{:else}
+		<ul class={columns ? 'columns' : 'card-grid'}>
+			{#each elements as element, i (element.id)}
+				{@const service = serviceOf(element, app.services)}
+				{@const spec = service ? elementSpec(element, service) : undefined}
+				{@const [w, h] = sizeOf(element)}
+				<li class="flex flex-col gap-1.5" style:grid-column={columns ? undefined : `span ${w}`} style:grid-row={columns ? undefined : `span ${h}`}>
+					<div class={['cell min-h-0 flex-1', editing && 'rounded-(--radius) outline-2 outline-offset-2 outline-input outline-dashed']} inert={editing}>
+						{#if element.type === 'app' && element.name === 'navigation'}
+							<nav class="nav-widget" aria-label={name(element)}>
+								<ul>
+									{#each app.pages as p (p.id)}<li><a href="/page/{p.id}">{p.title}</a></li>{/each}
+								</ul>
+							</nav>
+						{:else if spec}
+							<svelte:element this={spec.tag} {...spec.props}></svelte:element>
+						{:else}
+							<!-- Gone from the network, or not shown by Base. -->
+							<div class="flex h-full flex-col justify-between rounded-(--radius) border border-dashed border-input p-3 text-muted-foreground">
+								<span class="font-semibold text-foreground">{name(element)}</span>
+								<span>{service || element.type === 'app' ? m.element_unsupported() : m.card_unavailable()}</span>
+							</div>
+						{/if}
 					</div>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+					{#if editing}{@render toolsOf(element, i)}{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
 
-	<!-- Esc handled on keydown: a second `cancel` in a row is not cancelable in Chromium. -->
-	<dialog
-		bind:this={dialog}
-		aria-labelledby="card-dialog-title"
-		oncancel={closeDialog}
-		onkeydown={(e) => {
-			if (e.key === 'Escape') {
-				e.preventDefault();
-				closeDialog();
-			}
-		}}
-	>
-		<form onsubmit={applyDialog}>
-			{#if target !== null && form}
-				{@const service = serviceOf(form, app.services)}
-				{@const base = baseOf(form)}
-				<h2 id="card-dialog-title">{m.card_settings_of({ name: name(form) })}</h2>
-				<label
-					>{m.card_label()}
-					<input bind:value={form.label} placeholder={service?.label} autocomplete="off" aria-describedby="label-help" />
-				</label>
-				<p id="label-help" class="help">{m.card_label_help()}</p>
-				<label class="check"><input type="checkbox" bind:checked={form.hidden} /> {m.element_hidden()}</label>
-				{#if service && form.type === 'service'}
+	{#if editing}
+		<Button id="add-card" variant="outline" class="justify-self-start border-dashed" onclick={() => (adding = true)}><PlusIcon />{m.card_add()}</Button>
+	{/if}
+{/if}
+
+<Command.Dialog bind:open={adding} title={m.card_add()} description={m.add_help()}>
+	<Command.Input placeholder={m.add_search()} />
+	<Command.List>
+		<Command.Empty>{m.add_none()}</Command.Empty>
+		{#each choices as group (group.service.id)}
+			<Command.Group heading={group.service.label}>
+				{#each group.options as c (c.key)}
+					<Command.Item value={`${group.service.label} ${c.label} ${c.key}`} onSelect={() => addElement(c, group.service)}>
+						{c.label}
+						{#if c.hint}<span class="ms-auto text-muted-foreground">{c.hint}</span>{/if}
+					</Command.Item>
+				{/each}
+			</Command.Group>
+		{/each}
+	</Command.List>
+</Command.Dialog>
+
+<Sheet.Root open={target !== null} onOpenChange={(o) => !o && closeSettings()}>
+	<Sheet.Content side="right" class="overflow-y-auto">
+		{#if draft && target !== null && draft.elements[target]}
+			{@const el = draft.elements[target]}
+			{@const service = serviceOf(el, app.services)}
+			{@const base = baseOf(el)}
+			<Sheet.Header>
+				<Sheet.Title>{m.card_settings_of({ name: name(el) })}</Sheet.Title>
+				<Sheet.Description>{m.settings_live()}</Sheet.Description>
+			</Sheet.Header>
+			<Field.Group class="px-4">
+				<Field.Field>
+					<Field.Label for="el-label">{m.card_label()}</Field.Label>
+					<Input id="el-label" bind:value={draft.elements[target].label} placeholder={service?.label} autocomplete="off" aria-describedby="el-label-help" />
+					<Field.Description id="el-label-help">{m.card_label_help()}</Field.Description>
+				</Field.Field>
+				<Field.Field orientation="horizontal">
+					<Checkbox id="el-hidden" bind:checked={() => draft!.elements[target!].hidden ?? false, (v) => (draft!.elements[target!].hidden = v)} />
+					<Field.Label for="el-hidden">{m.element_hidden()}</Field.Label>
+				</Field.Field>
+				{#if service && el.type === 'service' && !draft.theme}
 					{@const variants = variantsOf(service)}
 					{@const variant = base.variant ?? (Object.keys(variants)[0] as Variant)}
-					{@const [w, h] = sizeOf(form)}
-					<label
-						>{m.card_variant()}
-						<select value={variant} onchange={(e) => setVariant(e.currentTarget.value as Variant)}>
-							{#each Object.keys(variants) as v (v)}<option value={v}>{variantName[v as Variant]()}</option>{/each}
-						</select>
-					</label>
-					<label
-						>{m.card_size()}
-						<select
+					{@const [w, h] = sizeOf(el)}
+					<Field.Field>
+						<Field.Label for="el-variant">{m.card_variant()}</Field.Label>
+						<NativeSelect.Root id="el-variant" class="w-full" value={variant} onchange={(e) => setVariant(e.currentTarget.value as Variant)}>
+							{#each Object.keys(variants) as v (v)}<NativeSelect.Option value={v}>{variantName[v as Variant]()}</NativeSelect.Option>{/each}
+						</NativeSelect.Root>
+					</Field.Field>
+					<Field.Field>
+						<Field.Label for="el-size">{m.card_size()}</Field.Label>
+						<NativeSelect.Root
+							id="el-size"
+							class="w-full"
 							value={`${w}x${h}`}
 							onchange={(e) => setBase({ size: e.currentTarget.value.split('x').map(Number) as [number, number] })}
 						>
 							{#each variants[variant] ?? [] as [vw, vh] (`${vw}x${vh}`)}
-								<option value={`${vw}x${vh}`}>{m.card_size_value({ w: vw, h: vh })}</option>
+								<NativeSelect.Option value={`${vw}x${vh}`}>{m.card_size_value({ w: vw, h: vh })}</NativeSelect.Option>
 							{/each}
-						</select>
-					</label>
+						</NativeSelect.Root>
+					</Field.Field>
 					{#if multiReading(service)}
-						<fieldset>
-							<legend>{m.card_props()}</legend>
+						<Field.Set>
+							<Field.Legend variant="label">{m.card_props()}</Field.Legend>
 							{#each Object.keys(service.properties) as p (p)}
-								<label class="check">
-									<input
-										type="checkbox"
+								<Field.Field orientation="horizontal">
+									<Checkbox
+										id="el-prop-{p}"
 										checked={!base.props?.length || base.props.includes(p)}
-										onchange={(e) => {
+										onCheckedChange={(checked) => {
 											const all = Object.keys(service.properties);
 											const current = base.props?.length ? base.props : all;
-											const next = e.currentTarget.checked ? [...current, p] : current.filter((x) => x !== p);
+											const next = checked ? [...current, p] : current.filter((x) => x !== p);
 											setBase({ props: all.filter((x) => next.includes(x)) });
 										}}
 									/>
-									{propertyName(p)}
-								</label>
+									<Field.Label for="el-prop-{p}">{service.properties[p].title ?? p}</Field.Label>
+								</Field.Field>
 							{/each}
-						</fieldset>
+						</Field.Set>
 					{/if}
 					{#if actionable.has(service.capability)}
-						<label class="check">
-							<input
-								type="checkbox"
+						<Field.Field orientation="horizontal">
+							<Checkbox
+								id="el-confirm"
 								checked={base.confirm ?? service.capability === 'GarageDoor'}
-								onchange={(e) => setBase({ confirm: e.currentTarget.checked })}
+								onCheckedChange={(checked) => setBase({ confirm: checked })}
 							/>
-							{m.card_confirm()}
-						</label>
+							<Field.Label for="el-confirm">{m.card_confirm()}</Field.Label>
+						</Field.Field>
 					{/if}
 				{/if}
-				<div class="buttons">
-					<button type="submit" class="primary">{m.card_apply()}</button>
-					<button type="button" onclick={() => closeDialog()}>{m.edit_cancel()}</button>
-				</div>
-			{:else}
-				<h2 id="card-dialog-title">{m.card_add()}</h2>
-				<label
-					>{m.card_service()}
-					<select bind:value={newService} required>
-						<option value="" disabled>{m.card_choose()}</option>
-						{#each byCapability as [cap, services] (cap)}
-							<optgroup label={capabilityName(cap)}>
-								{#each services as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
-							</optgroup>
-						{/each}
-					</select>
-				</label>
-				<div class="buttons">
-					<button type="submit" class="primary">{m.card_add()}</button>
-					<button type="button" onclick={() => closeDialog()}>{m.edit_cancel()}</button>
-				</div>
-			{/if}
-		</form>
-	</dialog>
-{/if}
+			</Field.Group>
+			<Sheet.Footer class="flex-row justify-between">
+				<Button variant="outline" class="border-destructive text-destructive" onclick={remove}>{m.card_remove()}</Button>
+				<Button onclick={closeSettings}>{m.close_dialog()}</Button>
+			</Sheet.Footer>
+		{/if}
+	</Sheet.Content>
+</Sheet.Root>
+
+<AlertDialog.Root bind:open={deleting}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.screen_delete()}</AlertDialog.Title>
+			<AlertDialog.Description>{m.screen_confirm_delete({ title: stored?.title ?? '' })}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" onclick={deletePage}>{m.screen_delete()}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
 
 <style>
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-block: 0.5rem 1.25rem;
-	}
-	h1 {
-		font-size: 1.75rem;
-		margin: 0;
-	}
-	button,
-	input,
-	select {
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-	}
-	button {
-		cursor: pointer;
-	}
-	button[aria-disabled='true'] {
-		cursor: not-allowed;
-		color: var(--eria-muted);
-	}
-	.primary {
-		background: var(--eria-ink);
-		color: var(--eria-surface);
-		border-color: transparent;
-	}
-	.danger {
-		border-color: var(--eria-danger);
-		color: var(--eria-danger);
-	}
-	.editbar {
-		margin-block-end: 1.25rem;
-		padding: 1rem;
-		border: 2px dashed var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-	}
-	.editbar h2 {
-		font-size: 1.125rem;
-		margin-block-end: 0.75rem;
-	}
-	.fields,
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-		align-items: end;
-	}
-	.buttons {
-		margin-block-start: 0.75rem;
-	}
-	label {
-		display: grid;
-		gap: 0.25rem;
-		font-weight: 600;
-	}
-	label.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-block-size: 2.75rem;
-	}
-	label.check input {
-		min-block-size: auto;
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-	}
-	input,
-	select {
-		font-weight: 400;
-	}
-	.error {
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	.empty,
-	.help {
-		color: var(--eria-muted);
-	}
-	.help {
-		margin: 0;
-	}
-	li {
-		display: flex;
-		flex-direction: column;
-		gap: 0.375rem;
-	}
-	.cell {
-		flex: 1;
-		min-block-size: 0;
-	}
 	.cell > :global(*) {
 		block-size: 100%;
-	}
-	li.editing .cell {
-		outline: 2px dashed var(--eria-line);
-		outline-offset: 2px;
-		border-radius: var(--eria-radius);
-	}
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-	}
-	.toolbar button {
-		flex: 1 1 auto;
-		padding-inline: 0.5rem;
-		font-size: 0.875rem;
 	}
 	.columns {
 		columns: 18rem;
@@ -553,56 +509,15 @@
 		gap: 0.25rem;
 		margin: 0;
 		padding: 0.625rem 0.875rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
+		border: 1px solid var(--input);
+		border-radius: var(--radius);
+		background: var(--card);
 		list-style: none;
 	}
 	.nav-widget a {
 		display: block;
 		min-block-size: 2.75rem;
 		padding-block: 0.625rem;
-		color: var(--eria-ink);
 		font-weight: 600;
-	}
-	.unavailable {
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		padding: 0.625rem 0.875rem;
-		border: 1px dashed var(--eria-line);
-		border-radius: var(--eria-radius);
-		color: var(--eria-muted);
-	}
-	.unavailable .label {
-		font-weight: 600;
-		color: var(--eria-ink);
-	}
-	dialog {
-		inline-size: min(30rem, calc(100vw - 2rem));
-		padding: 1.25rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-	}
-	dialog::backdrop {
-		background: rgb(0 0 0 / 0.55);
-	}
-	dialog form {
-		display: grid;
-		gap: 0.75rem;
-	}
-	dialog h2 {
-		font-size: 1.25rem;
-	}
-	fieldset {
-		border: 0;
-		margin: 0;
-		padding: 0;
-	}
-	legend {
-		font-weight: 600;
-		margin-block-end: 0.25rem;
 	}
 </style>

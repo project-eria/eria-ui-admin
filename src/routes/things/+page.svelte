@@ -1,15 +1,50 @@
 <script lang="ts">
-	// Things explorer (admin, lot 20a): every Thing the server knows, hidden
-	// ones included, and adding one that no mDNS announces.
-	import { onMount } from 'svelte';
+	// Devices (admin, lot 20a, design screen 9 of lot 21): every Thing the
+	// server knows, hidden ones included; a summary, search and filters, and
+	// adding one that no mDNS announces.
+	import { onMount, tick } from 'svelte';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, type ThingInfo } from '#lib/client/eria.ts';
+	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let things = $state<ThingInfo[]>([]);
 	let address = $state('');
 	let error = $state('');
+	let addError = $state('');
 	let status = $state('');
 	let busy = $state(false);
+	let adding = $state(false);
+	let search = $state('');
+	let filter = $state('all');
+
+	const online = $derived(things.filter((t) => t.online).length);
+	const manual = $derived(things.filter((t) => t.manual).length);
+	const shown = $derived(
+		things.filter(
+			(t) =>
+				(filter === 'all' || (filter === 'offline' && !t.online) || (filter === 'hidden' && t.hidden) || (filter === 'manual' && t.manual)) &&
+				(!search || `${t.title} ${t.id}`.toLowerCase().includes(search.toLowerCase()))
+		)
+	);
+	const capabilityName = (cap: string) => (m as unknown as Record<string, () => string>)[`cap_${cap}`]?.() ?? cap;
+	/** Capabilities of a Thing, "Lumière variable ×3" when repeated. */
+	function capabilities(id: string) {
+		const counts = new Map<string, number>();
+		for (const s of app.services) if (s.thing === id && s.capability !== 'generic') counts.set(s.capability, (counts.get(s.capability) ?? 0) + 1);
+		return [...counts].map(([c, n]) => (n > 1 ? `${capabilityName(c)} ×${n}` : capabilityName(c))).join(', ');
+	}
 
 	onMount(load);
 
@@ -25,129 +60,119 @@
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
 		if (!address.trim()) {
-			error = m.thing_address_required();
+			addError = m.thing_address_required();
+			await tick();
+			document.getElementById('address')?.focus();
 			return;
 		}
 		busy = true;
 		try {
 			const { id } = await client.addThing(address);
 			address = '';
+			adding = false;
 			await load();
 			status = m.thing_added({ id });
 		} catch (err) {
-			error = m.edit_failed({ detail: err instanceof Error ? err.message : String(err) });
+			addError = m.edit_failed({ detail: err instanceof Error ? err.message : String(err) });
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-<div class="head">
-	<h1>{m.nav_things()}</h1>
-	<button type="button" onclick={load}>{m.refresh()}</button>
+<div class="flex flex-wrap items-end gap-2">
+	<div class="mr-auto grid gap-1">
+		<h1 class="text-2xl font-bold">{m.nav_things()}</h1>
+		<p class="text-muted-foreground">{m.things_intro()}</p>
+	</div>
+	<Button variant="outline" onclick={load}><RefreshCwIcon />{m.refresh()}</Button>
+	<Button
+		onclick={() => {
+			addError = '';
+			adding = true;
+		}}><PlusIcon />{m.thing_add()}</Button
+	>
 </div>
-<p class="vh" role="status">{status}</p>
-<div role="alert">{#if error}<p class="error">{error}</p>{/if}</div>
+<p class="sr-only" role="status">{status}</p>
+<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-<ul class="things">
-	{#each things as t (t.id)}
-		<li>
-			<a href="/things/{encodeURIComponent(t.id)}">{t.title}</a>
-			<span class="id">{t.id}</span>
-			<span class="tags">
-				<span>{t.online ? m.thing_online() : m.thing_offline()}</span>
-				{#if t.hidden}<span>{m.thing_hidden()}</span>{/if}
-				{#if t.manual}<span>{m.thing_manual()}</span>{/if}
-			</span>
-		</li>
-	{/each}
+<ul class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={m.master_summary()}>
+	<li>
+		<Card.Root class="h-full py-4"><Card.Content class="grid gap-0.5 px-4"><span class="text-muted-foreground">{m.things_online()}</span><b class="text-2xl tabular-nums">{online}</b></Card.Content></Card.Root>
+	</li>
+	<li>
+		<Card.Root class={['h-full py-4', things.length - online > 0 && 'border-destructive']}>
+			<Card.Content class="grid gap-0.5 px-4">
+				<span class="text-muted-foreground">{m.things_offline()}</span>
+				<b class={['text-2xl tabular-nums', things.length - online > 0 && 'text-destructive']}>{things.length - online}</b>
+			</Card.Content>
+		</Card.Root>
+	</li>
+	<li>
+		<Card.Root class="h-full py-4"><Card.Content class="grid gap-0.5 px-4"><span class="text-muted-foreground">{m.things_manual()}</span><b class="text-2xl tabular-nums">{manual}</b></Card.Content></Card.Root>
+	</li>
 </ul>
 
-<h2>{m.thing_add()}</h2>
-<form onsubmit={add}>
-	<label for="address">{m.thing_address()}</label>
-	<input id="address" bind:value={address} autocomplete="off" spellcheck="false" aria-describedby="address-help" />
-	<p id="address-help" class="help">{m.thing_address_help()}</p>
-	<button type="submit" disabled={busy}>{m.thing_add()}</button>
-</form>
+<div class="flex flex-wrap items-center gap-2">
+	<InputGroup.Root class="w-full sm:w-72">
+		<InputGroup.Addon><SearchIcon /></InputGroup.Addon>
+		<InputGroup.Input type="search" bind:value={search} aria-label={m.things_search()} placeholder={m.things_search()} />
+	</InputGroup.Root>
+	<ToggleGroup.Root type="single" variant="outline" value={filter} onValueChange={(v) => (filter = v || 'all')} aria-label={m.things_filter()}>
+		<ToggleGroup.Item value="all">{m.filter_all()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="offline">{m.things_offline()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="hidden">{m.things_hidden()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="manual">{m.things_manual_short()}</ToggleGroup.Item>
+	</ToggleGroup.Root>
+</div>
 
-<style>
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-block: 0.5rem 1rem;
-	}
-	h1 {
-		font-size: 1.75rem;
-		margin: 0;
-	}
-	h2 {
-		font-size: 1.25rem;
-	}
-	.things {
-		display: grid;
-		gap: 0.5rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.things li {
-		display: grid;
-		gap: 0.125rem;
-		padding: 0.625rem 0.875rem;
-		border: 1px solid var(--eria-line);
-		border-radius: var(--eria-radius);
-		background: var(--eria-surface);
-		overflow-wrap: anywhere;
-	}
-	.things a {
-		font-weight: 600;
-		color: var(--eria-ink);
-	}
-	.id,
-	.help {
-		color: var(--eria-muted);
-	}
-	.tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-	.tags span {
-		padding-inline: 0.5rem;
-		border: 1px solid var(--eria-line);
-		border-radius: 1rem;
-	}
-	form {
-		display: grid;
-		gap: 0.375rem;
-		max-inline-size: 32rem;
-	}
-	label {
-		font-weight: 600;
-	}
-	.help {
-		margin: 0;
-	}
-	.error {
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	button,
-	input {
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-	}
-	button {
-		cursor: pointer;
-		justify-self: start;
-	}
-</style>
+<div class="overflow-hidden rounded-lg border bg-card">
+	<Table.Root>
+		<Table.Caption class="sr-only">{m.things_count({ count: shown.length })}</Table.Caption>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{m.thing_col()}</Table.Head>
+				<Table.Head>{m.thing_capabilities()}</Table.Head>
+				<Table.Head>{m.terminal_state()}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
+			{#each shown as t (t.id)}
+				<Table.Row>
+					<Table.Head scope="row" class="whitespace-normal">
+						<a href="/things/{encodeURIComponent(t.id)}" class="font-semibold underline-offset-4 hover:underline">{t.title}</a>
+						<span class="block font-mono text-xs font-normal break-all text-muted-foreground">{t.id}</span>
+					</Table.Head>
+					<Table.Cell class="whitespace-normal">{capabilities(t.id) || '—'}</Table.Cell>
+					<Table.Cell>
+						<span class="flex flex-wrap gap-1.5">
+							<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', t.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{t.online ? m.thing_online() : m.thing_offline()}</Badge>
+							{#if t.hidden}<Badge variant="secondary">{m.thing_hidden()}</Badge>{/if}
+							{#if t.manual}<Badge variant="secondary">{m.thing_manual()}</Badge>{/if}
+						</span>
+					</Table.Cell>
+				</Table.Row>
+			{:else}
+				<Table.Row><Table.Cell colspan={3} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+			{/each}
+		</Table.Body>
+	</Table.Root>
+</div>
+
+<Dialog.Root bind:open={adding}>
+	<Dialog.Content class="sm:max-w-md">
+		<form onsubmit={add} class="grid gap-4">
+			<Dialog.Header><Dialog.Title>{m.thing_add()}</Dialog.Title></Dialog.Header>
+			<Field.Field data-invalid={addError ? true : undefined}>
+				<Field.Label for="address">{m.thing_address()}</Field.Label>
+				<Input id="address" bind:value={address} autocomplete="off" spellcheck="false" aria-describedby="address-help" aria-invalid={addError ? 'true' : undefined} />
+				<Field.Description id="address-help">{m.thing_address_help()}</Field.Description>
+			</Field.Field>
+			<div role="alert">{#if addError}<p class="font-semibold text-destructive">{addError}</p>{/if}</div>
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (adding = false)}>{m.edit_cancel()}</Button>
+				<Button type="submit" disabled={busy}>{m.thing_add()}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

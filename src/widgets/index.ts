@@ -5,6 +5,7 @@ import { resolve } from './catalog';
 import { EriaGarage, EriaLight, EriaSensor, EriaShutter, EriaTrigger } from './capabilities';
 import { EriaButton, EriaNumber, EriaSwitch, EriaValue } from './generic';
 import { EriaContexts, type Context } from './contexts';
+import { EriaJournal } from './journal';
 import { m } from '../lib/paraglide/messages';
 
 const elements = {
@@ -17,7 +18,8 @@ const elements = {
 	'eria-switch': EriaSwitch,
 	'eria-number': EriaNumber,
 	'eria-value': EriaValue,
-	'eria-button': EriaButton
+	'eria-button': EriaButton,
+	'eria-journal': EriaJournal
 };
 for (const [tag, element] of Object.entries(elements)) {
 	if (!customElements.get(tag)) customElements.define(tag, element);
@@ -98,4 +100,15 @@ export function widgetsFor(service: Service): WidgetSpec[] {
 		...Object.keys(service.properties).map((p) => propertySpec(service, p)),
 		...Object.keys(service.actions).map((a) => actionSpec(service, a))
 	].filter((spec) => spec !== undefined);
+}
+
+/** Journal of one event: its latest occurrences. */
+export function eventSpec(service: Service, name: string): WidgetSpec | undefined {
+	const event = service.events?.[name];
+	if (!event) return undefined;
+	return {
+		key: `e:${service.thing}:${name}`,
+		tag: 'eria-journal',
+		props: { thing: client.thing(service.thing), event: name, label: event.title ?? name, online: service.online }
+	};
 }

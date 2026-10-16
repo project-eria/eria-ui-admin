@@ -1,30 +1,29 @@
 <script lang="ts">
-	// Start: the first page of the terminal, or a notice when it has none
-	// (PLAN §5.0: the admin assigns pages to each terminal).
+	// Start: the first page of the house; before any page exists (first start,
+	// PLAN §5.000), a notice that sends the admin to Pages.
 	import { goto } from '$app/navigation';
+	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	$effect(() => {
 		if (app.pages.length > 0) void goto(`/page/${app.pages[0].id}`, { replaceState: true });
+		else if (app.me?.level === 0) void goto('/pages', { replaceState: true });
 	});
 </script>
 
-{#if app.pages.length === 0}
-	<h1>{m.not_configured_heading()}</h1>
-	<p>{m.not_configured_text()}</p>
-	{#if app.terminal}
-		<p class="code">{m.terminal_code()} <strong>{app.terminal.code}</strong></p>
-	{/if}
+{#if app.pages.length === 0 && app.me?.level !== 0}
+	<Empty.Root>
+		<Empty.Header>
+			<Empty.Media variant="icon"><LayoutGridIcon /></Empty.Media>
+			<Empty.Title><h1 class="text-2xl font-bold">{m.no_page_heading()}</h1></Empty.Title>
+			<Empty.Description>{m.no_page_text()}</Empty.Description>
+		</Empty.Header>
+		<Empty.Content>
+			<Button href="/login">{m.sign_in()}</Button>
+			{#if app.terminal}<p class="font-mono text-muted-foreground">{m.this_terminal({ code: app.terminal.code })}</p>{/if}
+		</Empty.Content>
+	</Empty.Root>
 {/if}
-
-<style>
-	h1 {
-		font-size: 1.75rem;
-		margin-block: 0.5rem 1.25rem;
-	}
-	.code strong {
-		font-size: 1.5rem;
-		letter-spacing: 0.15em;
-	}
-</style>

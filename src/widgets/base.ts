@@ -285,6 +285,14 @@ export const widgetStyles = css`
 	.muted {
 		color: var(--eria-muted, GrayText);
 	}
+	.journal {
+		display: grid;
+		gap: 0.125rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-variant-numeric: tabular-nums;
+	}
 	.unit {
 		font-size: 0.6em;
 	}

@@ -81,13 +81,18 @@ pub fn run() {
             let data = app.path().app_data_dir()?;
             let store = Arc::new(Store::open(data.clone()));
             let themes = Arc::new(Themes::new(data.join("cache")));
-            // The theme of the last session, checked again, so it shows at once.
-            if let Some(r) = store.read_cache("resources")
-                && let (Some(id), Some(hash)) = (r["theme"].as_str(), r["themeHash"].as_str())
-                && !id.is_empty()
-                && let Err(e) = themes.load_cached(id, hash)
+            // The themes of the last session, checked again, so pages show at once.
+            if let Some(refs) = store
+                .read_cache("resources")
+                .and_then(|r| r["themeRefs"].as_array().cloned())
             {
-                log::warn!("cached theme {id} refused: {e}");
+                for r in refs {
+                    if let (Some(id), Some(hash)) = (r["id"].as_str(), r["hash"].as_str())
+                        && let Err(e) = themes.load_cached(id, hash)
+                    {
+                        log::warn!("cached theme {id} refused: {e}");
+                    }
+                }
             }
             let channel = Channel::new(app.handle().clone(), store.clone(), themes.clone());
             let discovery = Arc::new(Discovery::default());

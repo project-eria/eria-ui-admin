@@ -252,14 +252,13 @@ impl Channel {
                 log::warn!("page {id} not loaded: {}", reply["error"]);
             }
         }
-        let (theme, theme_manifest, theme_error) = self.sync_theme(&manifest).await;
+        let (themes, errors) = self.sync_themes(&manifest).await;
         let resources = json!({
-            "theme": theme,
-            "themeHash": manifest["themeHash"],
-            "themeManifest": theme_manifest,
-            "themeError": theme_error,
-            "aspect": manifest["aspect"],
             "pages": pages,
+            // id + hash, to check the local copies again at the next start
+            "themeRefs": manifest["themes"],
+            "themes": themes,
+            "themeErrors": errors,
         });
         self.store.write_cache("resources", &resources);
         if let Err(e) = self.app.emit("eria://resources", resources) {
@@ -267,42 +266,48 @@ impl Channel {
         }
     }
 
-    /// The terminal's theme, checked: (id, manifest, error). On any failure
-    /// the id is empty: the interface shows Base, with the reason.
-    async fn sync_theme(&self, manifest: &Value) -> (String, Value, Value) {
-        let id = manifest["theme"].as_str().unwrap_or_default();
-        let hash = manifest["themeHash"].as_str().unwrap_or_default();
-        if id.is_empty() || hash.is_empty() {
-            self.themes.clear();
-            let error = if id.is_empty() {
-                Value::Null
+    /// The themes the pages use, checked: their manifests, and why some were
+    /// refused (their pages then show with Base).
+    async fn sync_themes(&self, manifest: &Value) -> (Value, Value) {
+        let mut themes = serde_json::Map::new();
+        let mut errors = serde_json::Map::new();
+        let refs = manifest["themes"].as_array().cloned().unwrap_or_default();
+        for r in &refs {
+            let id = r["id"].as_str().unwrap_or_default();
+            let hash = r["hash"].as_str().unwrap_or_default();
+            if id.is_empty() {
+                continue;
+            }
+            let loaded = if hash.is_empty() {
+                Err("theme missing on the server".to_string())
+            } else if let Some(m) = self.themes.manifest(id, hash) {
+                Ok(m)
             } else {
-                json!("theme missing on the server")
+                match self.themes.load_cached(id, hash) {
+                    Ok(m) => Ok(m),
+                    Err(_) => {
+                        let reply = self.request(json!({"op": "theme", "value": id})).await;
+                        let r = &reply["result"];
+                        match (r["archive"].as_str(), r["signature"].as_str()) {
+                            (Some(archive), Some(sig)) => self.themes.load(id, hash, archive, sig),
+                            _ => Err(format!("not received: {}", reply["error"])),
+                        }
+                    }
+                }
             };
-            return (String::new(), Value::Null, error);
-        }
-        if let Some(m) = self.themes.manifest(id, hash) {
-            return (id.into(), m, Value::Null);
-        }
-        let loaded = match self.themes.load_cached(id, hash) {
-            Ok(m) => Ok(m),
-            Err(_) => {
-                let reply = self.request(json!({"op": "theme", "value": id})).await;
-                let r = &reply["result"];
-                match (r["archive"].as_str(), r["signature"].as_str()) {
-                    (Some(archive), Some(sig)) => self.themes.load(id, hash, archive, sig),
-                    _ => Err(format!("not received: {}", reply["error"])),
+            match loaded {
+                Ok(m) => {
+                    themes.insert(id.into(), m);
+                }
+                Err(e) => {
+                    log::warn!("theme {id} refused: {e}");
+                    errors.insert(id.into(), json!(e));
                 }
             }
-        };
-        match loaded {
-            Ok(m) => (id.into(), m, Value::Null),
-            Err(e) => {
-                log::warn!("theme {id} refused: {e}");
-                self.themes.clear();
-                (String::new(), Value::Null, json!(e))
-            }
         }
+        let used: Vec<&str> = themes.keys().map(String::as_str).collect();
+        self.themes.retain(&used);
+        (Value::Object(themes), Value::Object(errors))
     }
 
     fn set_connected(&self, connected: bool) {

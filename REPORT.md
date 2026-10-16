@@ -19,7 +19,7 @@ This report compiles the compliance evidence for a given *Feature*, ensuring its
 - **Standard version:** 2.2.0
 - **Compliance Status:** ⚠️ CONDITIONAL — automated, keyboard and layout checks pass; the human assistive-technology checkpoints below are open.
 - **Verification Independence:** fresh-context — *who verified: Claude Code general-purpose subagent (Opus 5.5), new context over the repository, 2026-10-06: static gate, contrast-check.py, source review, pnpm check/test, go test, axe-core 4.11.0 on the 9 screens (light + dark, edit mode, dialogs), keyboard-driven dialog focus/Esc checks (initial run + re-verification after fixes); no assistive technology, no sign-in. Reflow 320 px, 200 % text, text spacing and sign-in states were checked by the generating session only; the current-page underline color (CSS only) was changed after the re-verification.*
-- **Static gate (`verify-a11y.py`):** PASS (0 error(s), 2 warning(s)) — *run on: 2026-10-16 (Python 3.13 via nix; current script from the A11Y.md repository). Warnings: guide coverage not named in §3 for the sign-in button and the profile `<details>` (scenarios still to run by a person).*
+- **Static gate (`verify-a11y.py`):** PASS (0 error(s), 0 warning(s)) — *run on: 2026-10-16 after lot 21 (Python 3.13 via nix; current script from the A11Y.md repository). The first lot-21 run failed (clickable `div` in the search addon, `outline-none` on 16 shadcn components, two blended colors measured): fixed before this run.*
 
 **Profile:** Standard (AA), with 44 × 44 px targets (wall tablet, touch) — PLAN.md §4.
 **Guides loaded:** guide-form-controls, guide-forms, guide-cognitive, guide-modals, guide-navigation, guide-toasts-notifications, guide-drag-drop, guide-responsive-mobile, guide-visual-perception.
@@ -41,7 +41,7 @@ Critical functional paths and Screen Reader validation.
 - [ ] **Screen Reader Test:** not run — needs a person with assistive technology. **To run by Cédric:** VoiceOver + Safari (macOS) and VoiceOver + Safari (iOS), on the wall-tablet-like layout too.
   - Pair(s) used: —
   - Who ran it and when: —
-  - Scenarios run: *Expected behavior* of guide-form-controls (switch, slider, radio group), guide-modals, guide-navigation (skip link, landmarks, route change), guide-forms + guide-cognitive (sign-in, profile form), guide-toasts-notifications (command error alert), guide-drag-drop (Move up / Move down announcements).
+  - Scenarios run: *Expected behavior* of guide-form-controls (switch, slider, radio group), guide-modals, guide-navigation (skip link, landmarks, route change), guide-forms + guide-cognitive (sign-in, profile form), guide-toasts-notifications (command error alert), guide-drag-drop (Move up / Move down announcements); since lot 21 also guide-buttons.md (row « ⋯ » menus, bottom bar « Plus », keypad), guide-tables.md (Terminals, Profiles, Devices, Device properties, Orchestrator apps and events), guide-modals.md for Sheet / Dialog / AlertDialog / Command palette.
 - [~] **Voice Control:** accessible names checked against visible labels by axe `label-content-name-mismatch` (0 violations) and by reading: repeated commands carry the visible verb first ("Ouvrir Volet Séjour"). Not run with a voice-control tool — **to run by Cédric** with macOS/iOS Voice Control.
   - Tool or method: axe rule + reading accessible names against visible labels.
 - [x] **Interactive states inventoried:**
@@ -61,7 +61,7 @@ Critical functional paths and Screen Reader validation.
 
 ## 4. Visual Perception and Comprehension
 Tests validating contrast and visual structure (color-independent).
-- [x] **Text & UI Contrast:** computed with `tools/contrast-check.py` (A11Y.md repository, 2026-10-06). Two themes ship with the UI (lot 11): **Ardoise** (Standard AA) and **Contraste** (text ≥ 7:1, Shield profile, 4 px focus), each light and dark; rows prefixed "Contraste" belong to it, the others to Ardoise.
+- [x] **Text & UI Contrast:** computed with `tools/contrast-check.py` (A11Y.md repository, 2026-10-06; rows from success to the end added in lot 21, 2026-10-16, with the same WCAG formula). Since lot 21 the values are the shadcn variables of `src/app.css` (`--foreground`, `--card`, `--input`, `--ring`…); `--border` (separators, cards) carries no information and is not measured. Two themes ship with the UI (lot 11): **Ardoise** (Standard AA) and **Contraste** (text ≥ 7:1, Shield profile, 4 px focus), each light and dark; rows prefixed "Contraste" belong to it, the others to Ardoise.
   | Pair | Foreground | Background | Ratio | Floor | Result |
   | :--- | :--- | :--- | ---: | ---: | :--- |
   | Body text on card (light) | #1c2730 | #ffffff | 15.19:1 | 4.5:1 | ✅ |
@@ -110,6 +110,23 @@ Tests validating contrast and visual structure (color-independent).
   | Contraste — control border on page (dark) | #a3a3a3 | #000000 | 8.33:1 | 3:1 | ✅ |
   | Contraste — focus ring on page (dark) | #9cc3ff | #000000 | 11.66:1 | 3:1 | ✅ |
   | Contraste — primary button text (dark) | #141414 | #ffffff | 18.42:1 | 7:1 | ✅ |
+  | Success text/dot on card (light) | #1f6b3a | #ffffff | 6.52:1 | 4.5:1 | ✅ |
+  | Warning text/dot on card (light) | #8a5a00 | #ffffff | 5.93:1 | 4.5:1 | ✅ |
+  | Warning text on page (light) | #8a5a00 | #e6eaed | 4.90:1 | 4.5:1 | ✅ |
+  | Secondary text on muted surface (light) | #4f5d68 | #edf0f2 | 5.92:1 | 4.5:1 | ✅ |
+  | Body text on muted surface (light) | #1c2730 | #edf0f2 | 13.27:1 | 4.5:1 | ✅ |
+  | Body text on secondary badge (light) | #1c2730 | #e3e8eb | 12.30:1 | 4.5:1 | ✅ |
+  | Body text on current sidebar item (light) | #1c2730 | #e9edf0 | 12.90:1 | 4.5:1 | ✅ |
+  | Success text/dot on card (dark) | #8fd6a5 | #1a2229 | 9.45:1 | 4.5:1 | ✅ |
+  | Warning text/dot on card (dark) | #f3c66b | #1a2229 | 10.04:1 | 4.5:1 | ✅ |
+  | Secondary text on muted surface (dark) | #a3b0b9 | #1f2830 | 6.74:1 | 4.5:1 | ✅ |
+  | Body text on secondary badge (dark) | #e3e9ed | #26313a | 10.83:1 | 4.5:1 | ✅ |
+  | Contraste — success text on card (light) | #0b5a1f | #ffffff | 8.41:1 | 7:1 | ✅ |
+  | Contraste — warning text on card (light) | #6b4400 | #ffffff | 8.56:1 | 7:1 | ✅ |
+  | Contraste — secondary text on muted surface (light) | #2e2e2e | #f0f0f0 | 11.92:1 | 7:1 | ✅ |
+  | Contraste — success text on card (dark) | #9be3ae | #141414 | 12.28:1 | 7:1 | ✅ |
+  | Contraste — warning text on card (dark) | #ffd27a | #141414 | 12.94:1 | 7:1 | ✅ |
+  | Contraste — secondary text on muted surface (dark) | #d4d4d4 | #1a1a1a | 11.74:1 | 7:1 | ✅ |
 - [x] **Redundancy:** "on" is amber **and** a text state ("Allumée", "Activé") **and** `aria-checked`; offline is a text badge "Hors ligne"; errors are text with a 2 px border.
 - [x] **Scale / Zoom:** root font size 200 % at 1280 px: no horizontal scroll, no widget content outside its card, all screens (2026-10-06). Reflow at 320 CSS px: no two-dimensional scrolling on the 9 screens (one fix made: long raw values now wrap). Side rail scrolls vertically when it outgrows the screen.
 
@@ -132,7 +149,7 @@ N/A — no time-based media. The only motion is the 0.2 s glow of a lit tile, di
 - **Note 1 — open human checkpoints:** screen reader (VoiceOver + Safari on macOS and iOS), voice control, and forced colors / Windows high contrast (the widgets have `forced-colors` rules — `Highlight` for "on" — never seen rendered). Until they are run the status stays CONDITIONAL.
 - **Note 2 — fixed during this verification:** card settings dialog lost unsaved settings on Esc (now asks, on every Esc); focus lost when switching card dialogs; Details dialog focused the lamp switch first (now its heading); unknown on/off state announced "off" (switch now disabled until known); `/services` loading/error regions inserted on the fly (now always present); current-page underline in amber at 1.86:1 (now ink); long raw values widened the page at 320 px (now wrap); names were truncated in narrow cards (now wrap, rows grow); side rail could hide links at 200 % (now scrolls); `outline: none` on the skip target (removed).
 - **Note 3 — out of the product:** `/demo` (widget showcase, not in the navigation) uses fixed-height cells on purpose and can overflow at large text sizes.
-- **Note 4 — no EXCEPTIONS.md:** no deviation was accepted.
+- **Note 4 — EXCEPTIONS.md:** E1, 36 px controls on computers (lot 21); touch terminals and widgets keep 44 px.
 - **Note 6 — themes (lot 11):** axe 0 violations on 6 screens for each of the 4 theme × scheme combinations (24 runs, 2026-10-06, generating session only). A custom screen's theme applies to the whole page while it is shown; the last theme is remembered locally and applied before the first paint (no flash of another theme).
 - **Note 7 — after lot 11 (2026-10-06):** long screen titles now wrap in the side rail (no sideways scrolling); the profile's pack is loaded before the first widget render (no visible Standard → pack swap). Example pack Pastille added with its own REPORT.md (axe 0 on 20 runs).
 - **Note 8 — renames (2026-10-08):** ui-user split into eria-ui-app (this interface, unchanged) and eria-ui-server (no longer serves it); "Modes" renamed "Contexts" (label, heading, route `/contexts`), same widget and semantics. No interface change: the checks above still apply; the next interface change is the Tauri app (lot 15).
@@ -141,4 +158,5 @@ N/A — no time-based media. The only motion is the 0.2 s glow of a lit tile, di
 - **Note 11 — admin explorer (lot 20a, 2026-10-16):** *Devices* list (state as text badges, not color only; add-by-address form with label, help and an always-present alert) and *Device* page: properties (read, follow as a toggle button with `aria-pressed`, write through a schema field), actions (schema-driven inputs: native fields per simple type, labelled JSON text area with its error tied by `aria-describedby`), events (follow toggle, plain list — pushed values not announced, A11Y-DECISIONS), raw TD in a `<details>`. Command results in `role="status"`. Over theme pages, an app-owned *App menu* link (fixed colors, 16:1, visible focus) leads back to the Base screens. **Not verified rendered** (Tauri window): axe, keyboard and VoiceOver runs to do on these screens.
 - **Note 12 — master console (lot 20b, 2026-10-16):** *Orchestrator* page: master token in a password field with help (kept by the Rust side, never shown), nodes as titled articles (accept / revoke after a native confirm, tags field with help, detected tags read-only as text), apps in a captioned table with row headers and per-app Start/Stop/Log buttons (name in a visually hidden suffix), logs and raw TD without scrolling boxes (reachable by the page scroll), action results in `role="status"`, errors in `role="alert"`, master data polled every 5 s without announcement. **Not verified rendered.**
 - **Note 13 — catalog and managed devices (lot 20c, 2026-10-16):** *Catalog* page (each app a titled article, state as text, *Manage the deployment* disclosure button with `aria-expanded` / `aria-controls`), deploy panel ported from ui-admin (version select, placement radio group in a fieldset, possible nodes listed with the reason in text, configuration text area whose `<to fill>` markers block sending and are named in its description, native confirmation before version / placement / config / removal), managed devices on the *Orchestrator* page (accept, deploy firmware, undeploy, acknowledge a failure, tags). **Not verified rendered.**
+- **Note 14 — Base with shadcn-svelte (lot 21, 2026-10-16):** frame, navigation, forms, editor, dialogs and every administration screen rebuilt with shadcn-svelte / bits-ui after the validated design « Refonte de Base » v20 (patterns in A11Y-DECISIONS.md: Sheet, Dialog, AlertDialog, row DropdownMenu, NativeSelect, RadioGroup cards, ToggleGroup filters, Command palette, InputOTP PIN with keypad); focus rings of the shadcn components set to full opacity (they used `ring/50`, under 3:1), their `outline-none` replaced by `focus-visible:outline-hidden` (a transparent outline on focus, which forced-colors mode turns visible), the clickable `div` of the search addon removed, outline buttons given the `--input` border, alert descriptions at full destructive color; new Lit widget *Journal*; new contrast pairs measured (§4); 36 px controls on computers recorded as EXCEPTIONS.md E1. **Not verified rendered** (Tauri window): axe, keyboard, reflow, zoom, text spacing, forced colors and VoiceOver to run on every screen — the InputOTP PIN in particular (paste, password manager, VoiceOver reading), with `input type=password` as the agreed fallback.
 - **Note 5 — widget packs (lot 10):** a pack is third-party code with its own accessibility; the app guarantees the fallback (Standard always selectable, broken pack → Standard + status message, tested) and labels packs without report as unverified. The lot-10 additions (Preferences page, pack selector) were checked by the generating session only.
