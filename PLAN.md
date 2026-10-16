@@ -942,6 +942,35 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 - Reste (Cédric) : créer `project-eria/eria-ui-server` et `project-eria/eria-ui-app` sur
   GitHub et y pousser `main`.
 
+### Lot 14 — fait (2026-10-16), essai réel sur le banc à faire
+
+Dans eria-ui-server (protocole détaillé dans son README) :
+- **Canal unique `/api/ws`** : poignée de main avec `X-Eria-Terminal` (secret généré par
+  l'app, obligatoire) et `Authorization: Bearer` ; requêtes `{id, op, …}` → une réponse
+  `{id, result}` ou `{id, error: {type, message}}` (types `offline`, `refused`, `timeout`,
+  `invalid`, **`failed`** — ajouté pour un Thing qui répond en erreur 5xx) ; jusqu'à 16
+  requêtes en parallèle par connexion. Poussés : `welcome`, `value`, `event`, `online`,
+  `things-changed`, `contexts-changed`, `terminal`.
+- **Commandes** (`read`, `write`, `invoke`), **observations** et **événements WoT**
+  (`subscribe`, multiplexés comme les propriétés, jamais rejoués) ; routes HTTP des Things,
+  `/api/services` et `/api/contexts` supprimées.
+- **Jeton porteur** : connexion par PIN dans le canal (`login` → jeton, renvoyé à la
+  reconnexion), plus de cookie ni de garde CSRF ; les routes HTTP restantes (profils, écrans,
+  préférences) prennent le même jeton. **Niveaux provisoires** dérivés des rôles : admin 0,
+  membre 1, invité 9 (= non connecté) ; non connecté ou niveau 9 : lecture seule.
+- **Terminaux** : table `terminals` (id public, hash du secret, nom, type, type détecté,
+  thème, aspect, pages), code court = 6 premiers caractères de l'id public ; enregistrement à
+  la première connexion ; `reportType`, et pour le niveau 0 `terminals`,
+  `configureTerminal` (le terminal concerné reçoit `terminal`), `forgetTerminal`
+  (déconnecte le terminal).
+- **Contextes et Things masqués en SQLite**, copiés de `config.yml` au premier démarrage ;
+  `setContexts`, `setHidden` (le registre oublie aussitôt les Things masqués).
+- Vérifié : `go vet`, `go test -race` (5 passages) — canal, terminaux, connexion, erreurs
+  typées, observation partagée, événements, administration, déconnexion d'un terminal oublié.
+- **Non vérifié** : pilotage d'une vraie lumière du banc par le canal (mDNS bloqué depuis
+  l'environnement de Claude, écriture sur le Pi refusée). **L'interface actuelle d'eria-ui-app
+  ne fonctionne plus avec ce serveur** (HTTP et cookie) jusqu'aux lots 16-17.
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).
