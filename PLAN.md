@@ -971,6 +971,25 @@ Dans eria-ui-server (protocole détaillé dans son README) :
   l'environnement de Claude, écriture sur le Pi refusée). **L'interface actuelle d'eria-ui-app
   ne fonctionne plus avec ce serveur** (HTTP et cookie) jusqu'aux lots 16-17.
 
+### Lot 15 — fait (2026-10-16)
+
+Dans eria-ui-server :
+- **Pages** (remplacent les écrans, table `screens` supprimée) : `{id, title, shared, version,
+  elements, options}`, éléments typés validés (`service`, `property`, `action`, `event`,
+  `app` ; ids uniques ; options = objets). Pages **partagées** faites par le niveau 0 et
+  attribuées aux terminaux (seules attribuables) ; pages **personnelles** de chaque profil
+  (niveau < 9), qui le suivent partout. Conflit de version refusé. Supprimer une page la
+  retire des terminaux. Opérations `page`, `pages`, `savePage`, `deletePage`.
+- **Manifeste de ressources** poussé (`resources {theme, aspect, pages: [{id, version}]}`) :
+  après `welcome`, à la connexion / déconnexion d'un profil, à chaque page enregistrée ou
+  supprimée et à chaque configuration du terminal. Pages du terminal d'abord, puis celles du
+  profil.
+- **`can` par service** et par connexion (`read`, `write`, `invoke`), provisoire : lecture
+  pour tous, commandes en dessous du niveau 9.
+- Vérifié : `go vet`, `go test -race` (3 passages) — validation, visibilité, droits
+  d'édition, versions, nettoyage des terminaux, manifeste, poussée au terminal concerné,
+  `can` selon le niveau.
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).
