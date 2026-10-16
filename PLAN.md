@@ -692,7 +692,9 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 17 | **Thème Base** — SDK 2 (poignée via Rust, `accepts`, options à trois niveaux, événements) ; Base = widgets Standard + aspects Ardoise / Contraste + dispositions configurables ; pages rendues depuis leur configuration, widget navigation, page « terminal non configuré » ; édition des pages et attribution aux terminaux (admin) ; retrait des écrans prédéfinis, préférences de profil et packs ; REPORT.md | L'admin crée une page, l'attribue à un terminal, elle s'affiche dans Base ; gate a11y PASS |
 | 18 | **Thèmes signés** — archive signée (clé de mise à jour), vérifiée en Rust, repli sur Base ; manifeste et options ; Hex premier thème servi ; Contour et Pastille retirés | Hex signé se charge sur un terminal ; archive modifiée refusée avec repli sur Base |
 | 19 | **Intégration `auth`** (quand `auth` existe) — vrais jetons, `can` par `authz`, confirmation biométrique native, enrôlement des terminaux, propriétaire | Une action à confirmation demande la biométrie ; un refus d'`auth` grise le contrôle |
-| 20 | **Administration** — reprise d'ui-admin dans eria-ui-app (mode admin d'AUTH-DESIGN), à planifier | — |
+| 20a | **Explorateur de Things** (repris d'ui-admin, style Base, niveau 0) : tous les Things découverts, **masqués compris** (le masquage ne vaut que pour les services montrés aux personnes) ; ajout par adresse ; propriétés (lire, écrire), actions (formulaire tiré du schéma), événements, TD brute — le tout par le canal | L'admin invoque une action et suit un événement d'un Thing masqué depuis l'app |
+| 20b | **Console du maître** : nœuds (accepter, révoquer, étiquettes), apps par nœud (démarrer, arrêter, journaux), événements du maître ; le jeton du maître reste côté Rust, eria-ui-server le relaie sans le garder | L'admin lit le journal d'une app du banc depuis l'app |
+| 20c | **Catalogue et déploiement** : catalogue, déployer / version / placement / configuration / retirer une app, appareils gérés et firmware ; puis **retrait d'ui-admin** | Une app du catalogue se déploie depuis eria-ui-app ; ui-admin supprimé |
 
 ### Lot 1 — fait (2026-10-05)
 
@@ -1090,6 +1092,19 @@ Dans eria-ui-server :
   `accepts`, éléments) ; `pnpm check`, build.
 - **Essayé par Cédric le 2026-10-16** dans l'app : thème « Minimal » choisi pour un terminal et
   affiché ; archive altérée → refus et retour à Base. Ça fonctionne.
+
+### Lot 20 — planifié (2026-10-16)
+
+Reprise d'ui-admin (explorateur de Things, console du maître, catalogue et déploiement ;
+terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH-DESIGN**
+(poste admin enrôlé, biométrie, tunnel vers le maître — lot 19) :
+- **Tout passe par eria-ui-server** (canal unique), opérations réservées au niveau 0 ; le
+  **jeton du maître reste côté Rust** et le serveur le relaie sans le garder.
+- **Things masqués visibles pour l'admin** dans l'explorateur.
+- **Interface réécrite dans le style de Base** (pas de shadcn-svelte) ; logique reprise
+  (catalogue et semver, formulaire tiré d'un schéma).
+- **Sous-lots** 20a (explorateur), 20b (console du maître), 20c (catalogue, déploiement,
+  firmware, retrait d'ui-admin).
 
 ## 9. Hors périmètre / dépendances externes
 
