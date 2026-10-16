@@ -131,6 +131,7 @@ type Push =
 	| { push: 'welcome'; profile: Profile | null; terminal: Terminal }
 	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
+	| { push: 'event'; thing: string; event: string; value: unknown }
 	| { push: 'online'; thing: string; online: boolean }
 	| { push: 'things-changed' | 'contexts-changed' }
 	| { push: string };
@@ -159,10 +160,21 @@ const tauri: Transport = {
 	on: (event, handler) => void listen(event, (e) => handler(e.payload as never))
 };
 
+/** A Thing as the explorer lists it. */
+export interface ThingInfo {
+	id: string;
+	title: string;
+	url: string;
+	online: boolean;
+	hidden: boolean;
+	manual: boolean;
+}
+
 const key = (thing: string, property: string) => `${thing}\n${property}`;
 
 export class EriaClient {
 	#listeners = new Map<string, Set<Listener>>();
+	#eventListeners = new Map<string, Set<Listener>>();
 	#values = new Map<string, unknown>();
 	#handles = new Map<string, ThingHandle>();
 	#started = false;
@@ -279,6 +291,22 @@ export class EriaClient {
 		await this.#request('deletePage', { value: id });
 	}
 
+	/** Every Thing the server knows, hidden ones included (level 0). */
+	things(): Promise<ThingInfo[]> {
+		return this.#request('things');
+	}
+	/** A Thing's Thing Description as received (level 0). */
+	td(thing: string): Promise<Record<string, unknown>> {
+		return this.#request('td', { thing });
+	}
+	/** Adds a Thing by its TD address or host (level 0). */
+	addThing(address: string): Promise<{ id: string; url: string }> {
+		return this.#request('addThing', { value: address });
+	}
+	async forgetThing(thing: string) {
+		await this.#request('forgetThing', { thing });
+	}
+
 	/** Themes installed on the server (level 0). */
 	themes(): Promise<{ id: string; name: string; version: string; report: boolean; aspects: { id: string; name: string }[]; error?: string }[]> {
 		return this.#request('themes');
@@ -337,7 +365,26 @@ export class EriaClient {
 		};
 	}
 
-	#follow(op: 'observe' | 'unobserve', thing: string, name: string) {
+	/** Calls back with each occurrence of a Thing's event; returns the unsubscribe. */
+	subscribe(thing: string, event: string, listener: Listener): () => void {
+		const k = key(thing, event);
+		let set = this.#eventListeners.get(k);
+		if (!set) {
+			set = new Set();
+			this.#eventListeners.set(k, set);
+			this.#follow('subscribe', thing, event);
+		}
+		set.add(listener);
+		return () => {
+			set.delete(listener);
+			if (set.size === 0 && this.#eventListeners.get(k) === set) {
+				this.#eventListeners.delete(k);
+				this.#follow('unsubscribe', thing, event);
+			}
+		};
+	}
+
+	#follow(op: 'observe' | 'unobserve' | 'subscribe' | 'unsubscribe', thing: string, name: string) {
 		// Offline: sent again by #observeAll at the next connection.
 		this.#request(op, { thing, name }).catch((e: OpError) => {
 			if (e.type !== 'offline') console.warn('[eria]', op, thing, name, e.message);
@@ -348,6 +395,10 @@ export class EriaClient {
 		for (const k of this.#listeners.keys()) {
 			const [thing, property] = k.split('\n');
 			this.#follow('observe', thing, property);
+		}
+		for (const k of this.#eventListeners.keys()) {
+			const [thing, event] = k.split('\n');
+			this.#follow('subscribe', thing, event);
 		}
 	}
 
@@ -367,6 +418,11 @@ export class EriaClient {
 				const k = key(thing, property);
 				this.#values.set(k, value);
 				this.#listeners.get(k)?.forEach((l) => l(value));
+				break;
+			}
+			case 'event': {
+				const { thing, event, value } = msg as { thing: string; event: string; value: unknown };
+				this.#eventListeners.get(key(thing, event))?.forEach((l) => l(value));
 				break;
 			}
 			case 'online': {

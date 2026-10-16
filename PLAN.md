@@ -1106,6 +1106,24 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
 - **Sous-lots** 20a (explorateur), 20b (console du maître), 20c (catalogue, déploiement,
   firmware, retrait d'ui-admin).
 
+### Lot 20a — fait (2026-10-16)
+
+- **eria-ui-server** : le registre **garde les Things masqués** (exclus des services ; toute
+  opération sur eux réservée au niveau 0) ; **Things ajoutés par adresse** (URL du TD, ou hôte
+  puis `/.well-known/wot`), gardés en SQLite et relus toutes les 10 s ; ops `things`, `td`,
+  `addThing`, `forgetThing` (niveau 0) ; l'admin écrit toute propriété que le TD permet
+  d'écrire (les personnes, seulement ce que les services montrent).
+- **eria-ui-app** : *Appareils* (niveau 0) — liste (état en clair : en ligne, masqué, ajouté par
+  adresse), ajout par adresse ; page d'un appareil : propriétés (lire, suivre, écrire), actions
+  (entrée tirée du schéma : champs natifs, JSON sinon), événements (suivre, journal), TD brute.
+  Client : `subscribe` aux événements, renvoyé à chaque reconnexion.
+- Vérifié : `go test -race` (Things masqués, explorateur, ajout / oubli par adresse) ; `pnpm check`,
+  13 tests, build.
+- **Essayé par Cédric le 2026-10-16** : ça fonctionne. L'essai a révélé un enfermement : sur un
+  terminal en thème, rien ne menait plus à l'administration → bouton **« Menu de l'app »**,
+  propre à l'app et toujours présent sur une page de thème pour une personne connectée (vers
+  Pages, en Base) ; ajouté au contrat (THEMES.md).
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).

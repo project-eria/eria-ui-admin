@@ -92,6 +92,8 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 It dispatches (bubbling, composed) `eria-navigate {page}` to open a page and
 `eria-signin` to open the sign-in screen. The sign-in screen, the administration and the
 native confirmations always belong to the app: a theme is never loaded there.
+Over a theme page, a signed-in person always gets the app's own **App menu** button (pages,
+administration, sign-out): a theme can never lock anyone out of the app.
 
 ### A widget receives
 

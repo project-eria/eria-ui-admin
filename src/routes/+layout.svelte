@@ -21,6 +21,7 @@
 		...(app.me?.level === 0
 			? [
 					{ href: '/terminals', label: m.nav_terminals },
+					{ href: '/things', label: m.nav_things },
 					{ href: '/profiles', label: m.nav_profiles }
 				]
 			: [])
@@ -70,6 +71,9 @@
 		<button type="button" onclick={changeServer}>{m.server_change()}</button>
 	</main>
 {:else if app.fullscreen}
+	<!-- A theme page draws the window; the way back to the app (pages,
+	     administration, sign-out) belongs to the app, never to the theme. -->
+	{#if signedIn}<a class="app-menu" href="/pages">{m.app_menu()}</a>{/if}
 	<main id="content">{@render children()}</main>
 {:else if app.server}
 <a class="skip" href="#content">{m.skip_to_content()}</a>
@@ -112,6 +116,26 @@
 {/if}
 
 <style>
+	.app-menu {
+		position: fixed;
+		inset-block-end: 1rem;
+		inset-inline-end: 1rem;
+		z-index: 10;
+		display: inline-flex;
+		align-items: center;
+		min-block-size: 2.75rem;
+		padding-inline: 1rem;
+		border: 2px solid #1d1d1d;
+		border-radius: 1.5rem;
+		background: #ffffff;
+		color: #1d1d1d;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.app-menu:focus-visible {
+		outline: 3px solid #1d1d1d;
+		outline-offset: 3px;
+	}
 	.connecting {
 		max-inline-size: 32rem;
 		margin-inline: auto;
