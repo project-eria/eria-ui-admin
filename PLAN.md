@@ -695,6 +695,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 20a | **Explorateur de Things** (repris d'ui-admin, style Base, niveau 0) : tous les Things découverts, **masqués compris** (le masquage ne vaut que pour les services montrés aux personnes) ; ajout par adresse ; propriétés (lire, écrire), actions (formulaire tiré du schéma), événements, TD brute — le tout par le canal | L'admin invoque une action et suit un événement d'un Thing masqué depuis l'app |
 | 20b | **Console du maître** : nœuds (accepter, révoquer, étiquettes), apps par nœud (démarrer, arrêter, journaux), événements du maître ; le jeton du maître reste côté Rust, eria-ui-server le relaie sans le garder | L'admin lit le journal d'une app du banc depuis l'app |
 | 20c | **Catalogue et déploiement** : catalogue, déployer / version / placement / configuration / retirer une app, appareils gérés et firmware ; puis **retrait d'ui-admin** | Une app du catalogue se déploie depuis eria-ui-app ; ui-admin supprimé |
+| 21 | **Base avec shadcn-svelte** (décidé le 2026-10-16, après validation du design) : Tailwind + shadcn-svelte pour le cadre, la navigation, les formulaires, l'éditeur, les dialogues et l'administration ; widgets Lit gardés, habillés par les variables de shadcn ; aspects Ardoise / Contraste en thèmes de couleurs shadcn (clair, sombre, auto) | Écrans migrés selon le design validé ; widgets inchangés pour le SDK ; gate a11y PASS, axe 0 violation |
 
 ### Lot 1 — fait (2026-10-05)
 
@@ -1157,6 +1158,23 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   lockfile, `pnpm-workspace.yaml`), tout son historique (14 commits, sans remote) sauvegardé
   et vérifié dans `v3/archives/ui-admin-2026-10-16.bundle` (`git clone <bundle>` pour le
   retrouver), puis `src/ui-admin` supprimé.
+
+### Lot 21 — décidé (2026-10-16), en attente du design
+
+**Retour sur la décision du lot 20** (« style de Base, sans shadcn-svelte ») : Base passe à
+**shadcn-svelte**.
+- **Portée** : cadre, navigation, formulaires, éditeur de page, dialogues et écrans
+  d'administration. Les **widgets restent en Lit** (shadow DOM, que Tailwind n'atteint pas)
+  et prennent les couleurs, rayons et typographie de shadcn par ses **variables CSS** : le SDK
+  et les thèmes signés ne changent pas.
+- **Aspects** : Ardoise et Contraste deviennent des **thèmes de couleurs shadcn** (variables
+  `background`, `foreground`, `primary`… en clair et en sombre, réglage auto) ; Contraste reste
+  l'aspect à fort contraste ; l'ambre reste réservé à « allumé ».
+- **Démarche** : **design d'abord** — propositions de la session « Propositions design UI
+  général » (artefact « Refonte de Base »), validées par Cédric écran par écran — puis le lot
+  technique. Aucune maquette ni code sans l'accord de Cédric.
+- Accessibilité : les composants shadcn / bits-ui restent soumis à A11Y.md (vérifier focus,
+  noms accessibles, contrastes de chaque aspect, `forced-colors`).
 
 ## 9. Hors périmètre / dépendances externes
 
