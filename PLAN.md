@@ -1207,7 +1207,21 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
      seuls) et **widget Lit « Journal »** (événements) dans le lot 21 ;
   6. ordre : variables des aspects et cadre → Terminaux et Orchestrateur → page et éditeur →
      écrans avant connexion → Appareils, Catalogue, Profils.
-  Validation écran par écran encore à faire avant le code.
+- **Design validé par Cédric le 2026-10-16** : les 13 écrans de l'artefact « Refonte de Base »
+  (version 20), tels que dessinés, avec §5.000. Précisions :
+  - connexion : bouton « Valider » gardé (pas de validation au dernier chiffre), dernier profil
+    non présélectionné ;
+  - « Terminal non configuré » devient **« Aucune page »** (premier démarrage) ; le code du
+    terminal reste lisible sans connexion (pied de la barre latérale en Base, Menu de l'app
+    sur un autre thème) ;
+  - Terminaux : Sheet avec le nom et le type seulement ;
+  - **Profils : niveaux 0 à 9** au lieu des rôles (seuls 0, 5 et 9 sont nommés pour l'instant),
+    Dialog central ; le dernier niveau 0 ne peut être ni supprimé ni rétrogradé — change le
+    serveur (rôles provisoires → niveau stocké) ;
+  - éditeur : thème, aspect et layout en badges non modifiables, palette limitée au thème, liste
+    ordonnée avec aperçu pour une page dans un autre thème ;
+  - Pages : dans Administration, assistant Thème → Aspect → Layout → Titre.
+  **Démarrage du lot technique : en attente de l'accord de Cédric.**
 
 ## 9. Hors périmètre / dépendances externes
 
