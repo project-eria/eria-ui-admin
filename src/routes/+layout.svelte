@@ -22,6 +22,7 @@
 			? [
 					{ href: '/terminals', label: m.nav_terminals },
 					{ href: '/things', label: m.nav_things },
+					{ href: '/master', label: m.nav_master },
 					{ href: '/profiles', label: m.nav_profiles }
 				]
 			: [])

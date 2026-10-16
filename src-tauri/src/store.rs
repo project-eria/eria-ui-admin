@@ -16,6 +16,10 @@ struct Settings {
     secret: String,
     /// Session of the signed-in profile (never shown to the interface).
     token: Option<String>,
+    /// Admin token of the eria-manager master, added to `masterAction`
+    /// requests (never shown to the interface).
+    #[serde(default)]
+    master_token: Option<String>,
 }
 
 // ponytail: secret and token live in a file only the user can read; they
@@ -69,6 +73,15 @@ impl Store {
 
     pub fn set_token(&self, token: Option<String>) {
         self.settings.lock().unwrap().token = token;
+        self.save();
+    }
+
+    pub fn master_token(&self) -> Option<String> {
+        self.settings.lock().unwrap().master_token.clone()
+    }
+
+    pub fn set_master_token(&self, token: Option<String>) {
+        self.settings.lock().unwrap().master_token = token;
         self.save();
     }
 

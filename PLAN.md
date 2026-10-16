@@ -1124,6 +1124,21 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   propre à l'app et toujours présent sur une page de thème pour une personne connectée (vers
   Pages, en Base) ; ajouté au contrat (THEMES.md).
 
+### Lot 20b — fait (2026-10-16)
+
+- **eria-ui-server** : op `masterAction {name, value, token}` (niveau 0) — action du maître
+  (`master:` dans la config, défaut `urn:eria:manager:1`) avec le jeton **ajouté à l'entrée et
+  jamais gardé** ; op `master` (id, trouvé, en ligne). Les propriétés du maître se lisent par
+  `read` (Thing masqué, niveau 0).
+- **App (Rust)** : jeton du maître gardé côté Rust (`set_master_token`, `has_master_token`),
+  ajouté aux requêtes `masterAction` ; l'interface ne le voit jamais.
+- **Interface** : *Orchestrateur* (niveau 0) — jeton, nœuds (accepter, révoquer, étiquettes ;
+  `os:` / `arch:` en lecture), apps par nœud (démarrer, arrêter, journal filtrable),
+  événements du maître ; relu toutes les 5 s.
+- Vérifié : `go test -race` (relais avec jeton, sans jeton refusé, action inconnue), clippy,
+  `pnpm check`, 13 tests, build. **Essayé par Cédric le 2026-10-16** contre le maître du banc :
+  ça fonctionne.
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).

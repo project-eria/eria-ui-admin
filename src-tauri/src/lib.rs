@@ -56,6 +56,18 @@ fn cached(store: State<'_, Arc<Store>>) -> Value {
     })
 }
 
+/// Stores the master's admin token (empty = forget it).
+#[tauri::command]
+fn set_master_token(token: String, store: State<'_, Arc<Store>>) {
+    let token = token.trim();
+    store.set_master_token((!token.is_empty()).then(|| token.to_string()));
+}
+
+#[tauri::command]
+fn has_master_token(store: State<'_, Arc<Store>>) -> bool {
+    store.master_token().is_some()
+}
+
 #[tauri::command]
 fn connected(channel: State<'_, Arc<Channel>>) -> bool {
     channel.connected()
@@ -102,7 +114,14 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            request, server, set_server, servers, cached, connected
+            request,
+            server,
+            set_server,
+            servers,
+            cached,
+            connected,
+            set_master_token,
+            has_master_token
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ERIA app");

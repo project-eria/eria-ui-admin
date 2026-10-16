@@ -307,6 +307,22 @@ export class EriaClient {
 		await this.#request('forgetThing', { thing });
 	}
 
+	/** The eria-manager master as the server sees it (level 0). */
+	master(): Promise<{ id: string; found: boolean; online: boolean }> {
+		return this.#request('master');
+	}
+	/** Invokes a master action; the Rust side adds the master token (level 0). */
+	masterAction(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
+		return this.#request('masterAction', { name, value });
+	}
+	/** Stores the master token on the Rust side (empty = forget it). */
+	async setMasterToken(token: string) {
+		await this.transport.call('set_master_token', { token });
+	}
+	hasMasterToken(): Promise<boolean> {
+		return this.transport.call('has_master_token');
+	}
+
 	/** Themes installed on the server (level 0). */
 	themes(): Promise<{ id: string; name: string; version: string; report: boolean; aspects: { id: string; name: string }[]; error?: string }[]> {
 		return this.#request('themes');

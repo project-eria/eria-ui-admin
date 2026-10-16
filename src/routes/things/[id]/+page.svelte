@@ -253,9 +253,8 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
+	/* No scrolling box: keyboard users reach it with the page's scroll. */
 	pre {
-		overflow: auto;
-		max-block-size: 30rem;
 		padding: 0.75rem;
 		border: 1px solid var(--eria-line);
 		border-radius: calc(var(--eria-radius) - 0.25rem);
