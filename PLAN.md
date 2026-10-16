@@ -1062,9 +1062,11 @@ Dans eria-ui-server :
   (signature minisign de `tauri signer`, clé de mise à jour). Contrat : [THEMES.md](THEMES.md)
   (remplace PACKS.md).
 - **Clés** (`src-tauri/keys/`) : **clé de test** sans mot de passe, versionnée, acceptée par
-  les builds de développement seulement ; `themes.key.pub` vide en attendant la **clé de mise à
-  jour, à générer par Cédric** (`pnpm tauri signer generate`) — les builds publiés n'acceptent
-  qu'elle.
+  les builds de développement seulement ; **clé de mise à jour** générée par Cédric le 2026-10-16
+  (`pnpm tauri signer generate -w ~/.tauri/eria.key`, id `1A35D5889AD48DDA`) : privée dans
+  `~/.tauri/eria.key` sur son Mac (jamais dans un dépôt, copie au coffre), publique copiée dans
+  `src-tauri/keys/themes.key.pub` — les builds publiés n'acceptent qu'elle
+  (`src-tauri/keys/README.md`).
 - **eria-ui-server** : dossier `themes` (`ERIA_UI_SERVER_THEMES`, `{data}/themes`) ; ops
   `themes` (niveau 0 : id, nom, version, aspects, rapport ou non, erreur) et `theme`
   (archive + signature, pour tous) ; le manifeste de ressources donne le `themeHash` de

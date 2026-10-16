@@ -18,8 +18,10 @@ It writes `<out>/<id>.tar` and `<out>/<id>.tar.sig`. Drop both in the server's t
 folder (`themes:` in `config.yml`, or `{data}/themes` when deployed by the orchestrator).
 The server only serves them; **the app checks the signature in Rust before loading
 anything** and refuses a theme whose archive or manifest does not pass (the terminal then
-shows Base, with the reason). The key defaults to the **test key** (`src-tauri/keys/`),
-accepted by development builds only; release builds accept the update key only.
+shows Base, with the reason). The key defaults to the **test key**, accepted by development
+builds only; release builds accept the **update key** only — private key in
+`~/.tauri/eria.key` on Cédric's Mac, public key built into the app. How they were made and
+where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 
 ## Contents
 
