@@ -195,6 +195,25 @@ WebSocket `/api/ws` (enveloppe JSON) :
 
 ## 5. Écrans
 
+### 5.000 Simplification (décidée le 2026-10-16, prime sur §5.0, §5.00 et §5.5)
+
+Pour l'instant :
+- **Toutes les pages sont disponibles sur tous les terminaux.** Plus d'attribution de pages par
+  terminal, **plus de pages personnelles** : uniquement des pages partagées, créées par l'admin
+  (niveau 0). La personne connectée voit les mêmes pages ; ses droits (`can`) font varier les
+  contrôles.
+- **Le thème se choisit par page** : à la création d'une page, on choisit son **thème**, son
+  **aspect** (couleurs, clair / sombre / auto) et son **layout** (page type du thème, ou
+  disposition de Base). Ce choix **définit les contrôles proposés** dans l'éditeur (widgets du
+  thème dont `accepts` correspond, pour ce layout). Thème, aspect et layout sont **fixés à la
+  création** : pour en changer, on crée une autre page.
+- **Terminal** : ne garde que son **nom** et son **type** (le type choisit la version la plus
+  proche d'une page type). L'écran Terminaux sert à les identifier, les nommer et les oublier.
+- Conséquences sur le code déjà fait (lots 15, 17, 18) : attribution des pages et thème/aspect
+  par terminal, pages personnelles et propriétaire de page à retirer ; la page porte
+  `theme`, `aspect`, `layout` ; le manifeste de ressources liste toutes les pages et les
+  thèmes qu'elles utilisent. À faire avec le lot 21.
+
 ### 5.00 Thèmes, pages et fonctionnalités (décidé le 2026-10-09, prime sur §5.0, §5.2, §5.3)
 
 Simplification : **packs, thèmes et familles de modèles fusionnent en « thèmes »**.
@@ -1175,6 +1194,20 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   technique. Aucune maquette ni code sans l'accord de Cédric.
 - Accessibilité : les composants shadcn / bits-ui restent soumis à A11Y.md (vérifier focus,
   noms accessibles, contrastes de chaque aspect, `forced-colors`).
+- **Décisions de design** (Cédric, 2026-10-16, via la session « Propositions design UI
+  général », artefact « Refonte de Base » v3-v5) :
+  1. police **Atkinson Hyperlegible Next** conservée ;
+  2. contrôles de **36 px sur ordinateur**, 44 px sur tablette et tablette murale — écart au
+     profil Standard du projet (cibles de 44 × 44 px, REPORT.md) : **à consigner dans
+     `EXCEPTIONS.md`** au moment du lot (WCAG 2.2 AA 2.5.8 n'exige que 24 px) ;
+  3. détail d'un terminal dans un **panneau qui glisse par-dessus le tableau (Sheet)** ;
+  4. PIN en **InputOTP masqué** avec pavé sur tablette, sous réserve des tests a11y (repli :
+     champ mot de passe) ;
+  5. **palette de commandes** dans l'éditeur (ajouter une propriété, une action ou un événement
+     seuls) et **widget Lit « Journal »** (événements) dans le lot 21 ;
+  6. ordre : variables des aspects et cadre → Terminaux et Orchestrateur → page et éditeur →
+     écrans avant connexion → Appareils, Catalogue, Profils.
+  Validation écran par écran encore à faire avant le code.
 
 ## 9. Hors périmètre / dépendances externes
 
