@@ -208,8 +208,8 @@ Simplification : **packs, thèmes et familles de modèles fusionnent en « thèm
 - **Un seul thème par terminal**, avec **son aspect**, choisis par l'admin (§5.0 : admin
   responsable des terminaux). Plus de choix par profil ni par page.
 - **Thème « Base »** : par défaut, **accessible** (WCAG 2.2 AA, l'actuel pack Standard + aspects
-  Ardoise / Contraste), **intégré à l'app** ; c'est la **version accessible** vers laquelle
-  pointent les autres thèmes (§5.4). **Base seul propose les dispositions configurables**
+  Ardoise / Contraste), **intégré à l'app** ; c'est le thème à attribuer à un terminal qui
+  doit être accessible (pas de lien depuis les autres thèmes, 2026-10-16). **Base seul propose les dispositions configurables**
   (grille, colonnes…) ; les autres thèmes n'ont que des pages types.
 - **Autres thèmes servis par eria-ui-server, signés** avec la clé de mise à jour de l'app
   (AUTH-DESIGN §3.4), ajoutables sans recompiler ; jamais chargés sur l'écran du PIN ni en mode
@@ -254,11 +254,40 @@ Simplification : **packs, thèmes et familles de modèles fusionnent en « thèm
   - **Textes** : le thème peut apporter **ses propres traductions**, en plus de celles du SDK.
   - **Accessibilité** : statut tiré du seul `REPORT.md` (sans rapport ou en échec → « non
     vérifié » ; pas de champ `accessible` dans le manifeste). Toute page d'un thème autre que
-    Base porte le lien vers Base et respecte la non-interférence (§5.4). Le focus visible et
+    Base respecte la non-interférence (§5.4) ; **pas de lien vers Base** (2026-10-16). Le focus visible et
     les contrastes ne sont plus garantis par l'app : à vérifier dans le `REPORT.md`.
   - **Restrictions** : jamais chargé sur l'écran du PIN ni en mode admin ; ni `fetch` ni
     `eval` (CSP de l'app).
   - **Base** suit le même contrat, intégré à l'app ; il sert de référence.
+- **Contrat d'exécution thème ↔ app** (2026-10-16) :
+  - **Chargement** : signature vérifiée, `theme.json` lu, `index.js` importé ; il définit les
+    éléments déclarés. Balise manquante ou import en échec → thème refusé, repli sur Base.
+  - **L'app donne à une page type** : `page` (configuration), `elements` (résolus : cible,
+    poignée, schémas, `can`, état `ok` / `offline` / `missing`, libellé, options de l'élément
+    pour ce thème), `options` (de page, défauts appliqués), `themeOptions` (du terminal),
+    `terminal` (type), `session` (connecté, nom, niveau), `pages` (du terminal + du profil,
+    pour le widget navigation).
+  - **Choix du widget** : `widgetFor(element)` (SDK) prend le premier widget du thème dont
+    `accepts` correspond ; `null` → élément masqué avec avertissement. **L'élément ou la page
+    type peut forcer un widget.**
+  - **Le widget reçoit** : `target`, `thing`, `schemas`, `can`, `status`, `label`, `options`.
+  - **Le thème renvoie** (événements) : `eria-navigate {page}`, `eria-signin`,
+    `eria-error {type, message}`, `eria-warning {element, reason}`.
+  - **Toujours à l'app** : écran du PIN, mode admin, confirmations natives, page « terminal
+    non configuré », chargement de l'aspect (CSS de l'aspect + options de thème en variables).
+- **Contrat du contenu d'une page** (2026-10-16) : `id`, `title`, `version` (incrémentée à
+  chaque enregistrement), `elements`, `options` (`options.<thème>`).
+  - **Liste plate** d'éléments, ordonnée (indication que chaque thème interprète), **chaque
+    élément typé** : `{ id, type, …, label?, hidden?, widget?, options? }` avec `type` ∈
+    `service` (`thing`, `capability`), `property` (`thing`, `name`), `action` (`thing`,
+    `name`, `input?`), `event` (`thing`, `name`), `app` (`name` : `navigation`, `contexts`…) ;
+    `group` plus tard. `widget` = widget forcé.
+  - `id` d'élément stable dans la page (options gardées quand on réordonne).
+  - Options communes : `label`, `hidden` ; options propres sous `options.<thème>`, validées
+    d'après le manifeste si le thème est installé, gardées telles quelles sinon.
+  - **Que des fonctions** (2026-10-16) : pas de type structurel (`title`, `separator`) ; le
+    regroupement et les titres sont l'affaire de chaque thème. La carte « titre » des écrans
+    personnalisés actuels disparaît.
 
 ### 5.0 Types de pages (décidé le 2026-10-08, remplace la suite de cette section)
 
@@ -495,17 +524,16 @@ modèles, ex. `hex-*`).
   Ordre des types : montre < téléphone < tablette < tablette murale < ordinateur <
   téléviseur ; à égale distance, la version plus grande. Terminal non configuré : type
   déduit de la taille d'écran.
-- **Accessibilité** : une page statique n'est pas tenue d'être conforme si une **version
-  accessible** existe (WCAG « version alternative conforme »). Restent obligatoires sur chaque
-  page statique, connexion comprise :
-  - un **lien visible et atteignable au clavier vers la version accessible** ;
+- **Accessibilité** : **plus de lien vers une version accessible** (retiré le 2026-10-16) :
+  un thème autre que Base n'est donc couvert par la conformité WCAG que si son `REPORT.md`
+  l'établit ; sinon il sort du périmètre déclaré conforme (à consigner dans
+  `EXCEPTIONS.md` d'A11Y.md), et l'accessibilité d'un terminal passe par l'attribution de
+  Base par l'admin. Restent obligatoires sur chaque page, connexion comprise :
   - les exigences de non-interférence de WCAG, qui s'appliquent même à une page non
     conforme : aucun clignotement > 3 Hz (2.3.1), aucun piège clavier (2.1.2), son coupé
     par défaut et réglable (1.4.2), animations longues arrêtables ou limitées par
     `prefers-reduced-motion` (2.2.2).
-  **Tranché le 2026-10-09 : la version accessible est une page générée** par eria-ui-app :
-  page configurable avec les mêmes cibles, le pack Standard et un thème accessible ; rien à
-  maintenir.
+  ~~Version accessible générée~~ (2026-10-09, sans objet depuis le retrait du lien).
 - **Pas de maquette ni de code sans l'accord de Cédric.**
 
 ### 5.5 Terminaux (lot 12, décidé le 2026-10-07 avec la session ui-admin)
@@ -558,8 +586,7 @@ extérieur ; alternance plein / contour ; fond anthracite uni, une seule teinte 
 
 Décidé le 2026-10-08 :
 - **Famille de modèles statiques** (§5.0, §5.4) : ses propres modèles et éléments `hex-*` (Lit),
-  pages attribuées par terminal (§5.5) ; mêmes garde-fous (lien vers la version accessible,
-  aucun clignotement > 3 Hz, pas de piège clavier, `prefers-reduced-motion`).
+  pages attribuées par terminal (§5.5) ; mêmes garde-fous (aucun clignotement > 3 Hz, pas de piège clavier, `prefers-reduced-motion`).
 - **Page principale dynamique et animée** : hexagones au centre, indicateurs autour.
 - **Trois modes** sur la même page : **non connecté**, **connecté**, **admin**.
 - **Contenu d'un hexagone : mixte, configurable** — section, pièce ou service, au choix ;
@@ -662,7 +689,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 14 | **Serveur : canal et terminaux** — WebSocket unique (commandes, observations, événements, ressources ; erreurs typées, état « en cours ») ; jeton porteur au lieu du cookie (comptes provisoires, niveau 0-9) ; table `terminals` (identité fournie par l'app, type, thème, aspect, pages) ; contextes et Things masqués en SQLite | Un client de test pilote une lumière et reçoit ses valeurs par la seule WebSocket ; un terminal inconnu est enregistré |
 | 15 | **Serveur : pages et ressources** — configurations de pages indépendantes du thème, attribuées au terminal ou au profil (remplacent les écrans) ; manifeste de ressources versionné, poussé en cours de session ; `can` par service, provisoire d'après le niveau du profil (en attendant `authz`) | Une page modifiée est poussée au terminal concerné ; `can` change avec le niveau |
 | 16 | **App Tauri** — Tauri 2 (bureau puis Android) ; client réseau en Rust (WebSocket, jeton, copie locale) ; découverte du serveur (mDNS + saisie) ; HTTP en développement seulement | L'app de bureau puis Android pilote une lumière du banc ; au redémarrage, l'interface s'affiche depuis la copie locale |
-| 17 | **Thème Base** — SDK 2 (poignée via Rust, `accepts`, options à trois niveaux, événements) ; Base = widgets Standard + aspects Ardoise / Contraste + dispositions configurables ; pages rendues depuis leur configuration, widget navigation, page « terminal non configuré », page accessible générée ; édition des pages et attribution aux terminaux (admin) ; retrait des écrans prédéfinis, préférences de profil et packs ; REPORT.md | L'admin crée une page, l'attribue à un terminal, elle s'affiche dans Base ; gate a11y PASS |
+| 17 | **Thème Base** — SDK 2 (poignée via Rust, `accepts`, options à trois niveaux, événements) ; Base = widgets Standard + aspects Ardoise / Contraste + dispositions configurables ; pages rendues depuis leur configuration, widget navigation, page « terminal non configuré » ; édition des pages et attribution aux terminaux (admin) ; retrait des écrans prédéfinis, préférences de profil et packs ; REPORT.md | L'admin crée une page, l'attribue à un terminal, elle s'affiche dans Base ; gate a11y PASS |
 | 18 | **Thèmes signés** — archive signée (clé de mise à jour), vérifiée en Rust, repli sur Base ; manifeste et options ; Hex premier thème servi ; Contour et Pastille retirés | Hex signé se charge sur un terminal ; archive modifiée refusée avec repli sur Base |
 | 19 | **Intégration `auth`** (quand `auth` existe) — vrais jetons, `can` par `authz`, confirmation biométrique native, enrôlement des terminaux, propriétaire | Une action à confirmation demande la biométrie ; un refus d'`auth` grise le contrôle |
 | 20 | **Administration** — reprise d'ui-admin dans eria-ui-app (mode admin d'AUTH-DESIGN), à planifier | — |
