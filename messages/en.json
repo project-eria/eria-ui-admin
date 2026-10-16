@@ -240,5 +240,9 @@
 	"terminal_saved": "Terminal “{name}” saved.",
 	"terminal_forget": "Forget this terminal",
 	"terminal_confirm_forget": "Forget the terminal “{name}”? It will be unconfigured at its next connection.",
-	"terminal_forgotten": "Terminal “{name}” forgotten."
+	"terminal_forgotten": "Terminal “{name}” forgotten.",
+	"terminal_theme": "Theme",
+	"theme_base": "Base (accessible)",
+	"theme_broken": "{name} (unreadable)",
+	"theme_refused": "This terminal's theme is refused ({detail}): shown with Base."
 }

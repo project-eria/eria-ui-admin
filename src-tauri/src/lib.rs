@@ -5,6 +5,7 @@
 mod channel;
 mod discovery;
 mod store;
+mod themes;
 
 use channel::Channel;
 use discovery::{Discovery, Found};
@@ -12,6 +13,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use store::Store;
 use tauri::{Manager, State};
+use themes::Themes;
 
 /// Sends one request on the channel; answers {result} or {error: {type, message}}.
 #[tauri::command]
@@ -64,15 +66,40 @@ pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     tauri::Builder::default()
         .setup(|app| {
-            let store = Arc::new(Store::open(app.path().app_data_dir()?));
-            let channel = Channel::new(app.handle().clone(), store.clone());
+            let data = app.path().app_data_dir()?;
+            let store = Arc::new(Store::open(data.clone()));
+            let themes = Arc::new(Themes::new(data.join("cache")));
+            // The theme of the last session, checked again, so it shows at once.
+            if let Some(r) = store.read_cache("resources")
+                && let (Some(id), Some(hash)) = (r["theme"].as_str(), r["themeHash"].as_str())
+                && !id.is_empty()
+                && let Err(e) = themes.load_cached(id, hash)
+            {
+                log::warn!("cached theme {id} refused: {e}");
+            }
+            let channel = Channel::new(app.handle().clone(), store.clone(), themes.clone());
             let discovery = Arc::new(Discovery::default());
             app.manage(store);
             app.manage(channel.clone());
             app.manage(discovery.clone());
+            app.manage(themes);
             channel.start();
             discovery.start(app.handle().clone());
             Ok(())
+        })
+        // Files of the checked theme, and the SDK it imports.
+        .register_uri_scheme_protocol("theme", |ctx, request| {
+            let path = request.uri().path().to_string();
+            let themes = ctx.app_handle().state::<Arc<Themes>>();
+            let builder =
+                tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+            match themes.file(&path) {
+                Some(body) => builder
+                    .header("Content-Type", themes::mime(&path))
+                    .body(body)
+                    .unwrap(),
+                None => builder.status(404).body(vec![]).unwrap(),
+            }
         })
         .invoke_handler(tauri::generate_handler![
             request, server, set_server, servers, cached, connected

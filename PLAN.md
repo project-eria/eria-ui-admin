@@ -1056,6 +1056,39 @@ Dans eria-ui-server :
   interrupteur sans `fade`) ; l'éditeur n'ajoute que des services (pas encore de propriété,
   d'action ou d'événement seuls) ; les événements ne sont pas affichés par Base.
 
+### Lot 18 — fait (2026-10-16)
+
+- **Thème = archive signée** : `scripts/pack-theme.sh` produit `<id>.tar` + `<id>.tar.sig`
+  (signature minisign de `tauri signer`, clé de mise à jour). Contrat : [THEMES.md](THEMES.md)
+  (remplace PACKS.md).
+- **Clés** (`src-tauri/keys/`) : **clé de test** sans mot de passe, versionnée, acceptée par
+  les builds de développement seulement ; `themes.key.pub` vide en attendant la **clé de mise à
+  jour, à générer par Cédric** (`pnpm tauri signer generate`) — les builds publiés n'acceptent
+  qu'elle.
+- **eria-ui-server** : dossier `themes` (`ERIA_UI_SERVER_THEMES`, `{data}/themes`) ; ops
+  `themes` (niveau 0 : id, nom, version, aspects, rapport ou non, erreur) et `theme`
+  (archive + signature, pour tous) ; le manifeste de ressources donne le `themeHash` de
+  l'archive ; un terminal ne peut recevoir qu'un thème lisible.
+- **App (Rust, `themes.rs`)** : vérifie la signature (clés acceptées selon le build),
+  décompresse en mémoire (chemins sûrs, 16 Mo max), vérifie `theme.json` (id, `sdk` 2, entrée,
+  balises préfixées, CSS des aspects) ; copie locale **revérifiée à chaque chargement** ; sert
+  les fichiers et le SDK (embarqué dans le binaire) par le protocole **`theme://`** ; refus → Base
+  + raison (`themeError`).
+- **Interface** : import du module du thème, aspect (`<link>`), **page type au plus près du type
+  de terminal**, widget de chaque élément d'après `accepts` (ou forcé), options avec valeurs par
+  défaut, événements `eria-navigate` / `eria-signin` ; la page du thème occupe toute la fenêtre ;
+  l'édition, la connexion et l'administration restent en Base. *Terminaux* : choix du thème
+  (Base, thèmes du serveur, « non vérifié » sans REPORT, illisible désactivé) et de ses aspects.
+  CSP ouverte au seul protocole `theme:` pour scripts, styles, images et polices.
+- **SDK 2** : `widget(element)`, widgets génériques exportés, `sdkVersion` 2.
+- **Thème technique `minimal`** (`themes-examples/minimal/`) : test du contrat, pas un design.
+  **Hex** viendra après ses séances de design. **Contour et Pastille supprimés**.
+- Vérifié : `go test -race` ; `cargo test` (thème signé accepté, archive altérée / id faux /
+  signature fausse refusés, copie locale revérifiée), clippy ; 13 tests Vitest (version de page,
+  `accepts`, éléments) ; `pnpm check`, build.
+- **Essayé par Cédric le 2026-10-16** dans l'app : thème « Minimal » choisi pour un terminal et
+  affiché ; archive altérée → refus et retour à Base. Ça fonctionne.
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).

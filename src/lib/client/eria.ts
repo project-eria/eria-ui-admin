@@ -36,6 +36,7 @@ export interface Service {
 	online: boolean;
 	properties: Record<string, Property>;
 	actions: Record<string, Action>;
+	events?: Record<string, { title?: string }>;
 	can?: Can;
 }
 
@@ -80,7 +81,12 @@ export interface Page {
 
 /** What the terminal shows: its theme, aspect and pages (pushed by the server). */
 export interface Resources {
+	/** Checked theme ("" = Base). */
 	theme: string;
+	/** Its theme.json, once the Rust side has checked the archive. */
+	themeManifest: import('../theme').ThemeManifest | null;
+	/** Why the terminal's theme was refused (Base is shown instead). */
+	themeError: string | null;
 	aspect: string;
 	pages: Page[];
 }
@@ -271,6 +277,11 @@ export class EriaClient {
 	}
 	async deletePage(id: string) {
 		await this.#request('deletePage', { value: id });
+	}
+
+	/** Themes installed on the server (level 0). */
+	themes(): Promise<{ id: string; name: string; version: string; report: boolean; aspects: { id: string; name: string }[]; error?: string }[]> {
+		return this.#request('themes');
 	}
 
 	/** Terminals and their settings (level 0). */

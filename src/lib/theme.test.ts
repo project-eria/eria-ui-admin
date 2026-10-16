@@ -1,0 +1,60 @@
+import { expect, test, vi } from 'vitest';
+vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (p: string, s: string) => `${s}://localhost/${p}`, invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
+import type { Service } from './client/eria';
+import { accepts, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+
+const manifest: ThemeManifest = {
+	id: 'hex',
+	name: 'Hex',
+	pages: [
+		{ tag: 'hex-wall', terminals: ['wall-tablet'] },
+		{ tag: 'hex-phone', terminals: ['phone'] }
+	],
+	widgets: [
+		{ tag: 'hex-light', accepts: [{ service: 'LightDimmer' }] },
+		{ tag: 'hex-number', accepts: [{ property: 'number' }] },
+		{ tag: 'hex-nav', accepts: [{ app: 'navigation' }] }
+	],
+	options: { theme: {}, page: {}, element: { color: { default: 'teal' }, glow: {} } }
+};
+
+test('closest page version, the larger on a tie', () => {
+	expect(pageTag(manifest, 'wall-tablet')).toBe('hex-wall');
+	expect(pageTag(manifest, 'watch')).toBe('hex-phone');
+	expect(pageTag(manifest, 'tablet')).toBe('hex-wall'); // phone and wall-tablet both 1 away
+	expect(pageTag(manifest, 'tv')).toBe('hex-wall');
+	expect(pageTag({ id: 'x', name: 'x', pages: [{ tag: 'x-any' }] }, 'desktop')).toBe('x-any');
+});
+
+const lamp: Service = { id: 'urn:l#LightDimmer', thing: 'urn:l', capability: 'LightDimmer', label: 'Salon', online: false, properties: {}, actions: {} };
+const meter: Service = {
+	id: 'urn:m#generic',
+	thing: 'urn:m',
+	capability: 'generic',
+	label: 'Compteur',
+	online: true,
+	properties: { liters: { type: 'number', readOnly: true, observable: true } },
+	actions: {},
+	events: { ring: {} }
+};
+
+test('accepts matches by capability, property type, action or app name', () => {
+	expect(accepts({ service: 'LightDimmer' }, { id: 'a', type: 'service', thing: 'urn:l', capability: 'LightDimmer' }, lamp)).toBe(true);
+	expect(accepts({ service: 'LightBasic' }, { id: 'a', type: 'service', thing: 'urn:l', capability: 'LightDimmer' }, lamp)).toBe(false);
+	expect(accepts({ property: 'number' }, { id: 'b', type: 'property', thing: 'urn:m', name: 'liters' }, meter)).toBe(true);
+	expect(accepts({ property: '*' }, { id: 'b', type: 'property', thing: 'urn:m', name: 'liters' }, meter)).toBe(true);
+	expect(accepts({ app: 'navigation' }, { id: 'c', type: 'app', name: 'navigation' }, undefined)).toBe(true);
+	expect(accepts({ service: '*' }, { id: 'c', type: 'app', name: 'navigation' }, undefined)).toBe(false);
+});
+
+test("elements get the theme's widget, its options with defaults, or why not", () => {
+	const light = themeElement(manifest, { id: 'a', type: 'service', thing: 'urn:l', capability: 'LightDimmer', options: { hex: { glow: true } } }, [lamp, meter]);
+	expect(light).toMatchObject({ status: 'offline', name: 'Salon', options: { color: 'teal', glow: true }, spec: { tag: 'hex-light' } });
+	expect(themeElement(manifest, { id: 'b', type: 'service', thing: 'urn:gone', capability: 'LightDimmer' }, [lamp])).toMatchObject({
+		status: 'missing',
+		reason: 'missing'
+	});
+	expect(themeElement(manifest, { id: 'c', type: 'event', thing: 'urn:m', name: 'ring' }, [meter]).reason).toBe('unsupported');
+	expect(withDefaults(manifest, 'page', undefined)).toEqual({});
+});

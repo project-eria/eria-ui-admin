@@ -1,0 +1,16 @@
+{
+	"id": "minimal",
+	"name": "Minimal (test technique)",
+	"version": "0.1.0",
+	"sdk": 2,
+	"entry": "index.js",
+	"aspects": [{ "id": "clair", "name": "Clair", "css": "aspects/clair.css", "scheme": "light" }],
+	"pages": [{ "tag": "minimal-page", "terminals": ["desktop"] }],
+	"widgets": [
+		{ "tag": "minimal-light", "accepts": [{ "service": "LightBasic" }, { "service": "LightDimmer" }] },
+		{ "tag": "minimal-value", "accepts": [{ "property": "*" }] }
+	],
+	"options": {
+		"page": { "subtitle": { "type": "string", "default": "" } }
+	}
+}

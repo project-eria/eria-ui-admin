@@ -1,0 +1,110 @@
+# Themes
+
+A **theme** gives the ERIA app its look and its page types: page types, widgets and
+**aspects** (colors, fonts, light/dark). Each terminal shows one theme, chosen by the admin
+in *Terminals*; **Base**, built into the app, is the accessible default. A page is a list of
+functions, independent of any theme: the theme of the terminal lays it out. Design:
+[PLAN.md §5.00](PLAN.md).
+
+## Packaging and signature
+
+A theme is **one tar archive signed with the app update key**:
+
+```sh
+scripts/pack-theme.sh <theme-folder> <out-folder> [private-key]
+```
+
+It writes `<out>/<id>.tar` and `<out>/<id>.tar.sig`. Drop both in the server's themes
+folder (`themes:` in `config.yml`, or `{data}/themes` when deployed by the orchestrator).
+The server only serves them; **the app checks the signature in Rust before loading
+anything** and refuses a theme whose archive or manifest does not pass (the terminal then
+shows Base, with the reason). The key defaults to the **test key** (`src-tauri/keys/`),
+accepted by development builds only; release builds accept the update key only.
+
+## Contents
+
+| File | Role |
+|---|---|
+| `theme.json` | manifest (below) |
+| `index.js` | ES module defining the page types and widgets |
+| `aspects/*.css` | one stylesheet per aspect; free CSS variables |
+| `messages/<lang>.json` | the theme's own texts (optional) |
+| fonts, icons | anything the theme needs |
+| `REPORT.md` | accessibility report (A11Y.md template); without it the theme is shown as *unverified* |
+
+## `theme.json`
+
+```json
+{
+	"id": "minimal",
+	"name": "Minimal",
+	"version": "0.1.0",
+	"sdk": 2,
+	"entry": "index.js",
+	"aspects": [{ "id": "clair", "name": "Clair", "css": "aspects/clair.css", "scheme": "light" }],
+	"pages": [{ "tag": "minimal-page", "terminals": ["desktop"] }],
+	"widgets": [
+		{ "tag": "minimal-light", "accepts": [{ "service": "LightBasic" }, { "service": "LightDimmer" }] },
+		{ "tag": "minimal-value", "accepts": [{ "property": "*" }] }
+	],
+	"options": { "theme": {}, "page": { "subtitle": { "type": "string", "default": "" } }, "element": {} }
+}
+```
+
+| Key | Rule |
+|---|---|
+| `id` | = archive name; `a-z`, digits, `-`; `base` reserved. **Every tag starts with `<id>-`** |
+| `sdk` | `2`; any other value is refused |
+| `aspects` | `css` must exist in the archive; the first one is the default |
+| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the app picks the closest, the larger on a tie |
+| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`; `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
+| `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements) |
+
+## SDK — `/_sdk/eria-widgets.js`
+
+Import everything from this absolute path (served by the app with the theme's files);
+never ship your own Lit.
+
+```js
+import { LitElement, html, css, EriaLight, widget, messages as m } from '/_sdk/eria-widgets.js';
+```
+
+Exports: everything from `lit`; `EriaWidget` (follows properties, sends commands, confirms,
+reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `EriaGarage`,
+`EriaTrigger`, `EriaSensor`, `EriaContexts`, `EriaSwitch`, `EriaNumber`, `EriaValue`,
+`EriaButton`); `widget(element)`, which builds the widget the app picked for an element;
+`formatValue`, `formatParts`, `propertyName`, `compass`; `messages`, `getLocale`;
+`sdkVersion` (`2`).
+
+### A page type receives
+
+| Property | Content |
+|---|---|
+| `page` | `{id, title, …}` |
+| `elements` | `[{id, type, name, status (ok · offline · missing), options, spec?, reason?}]` — `spec` is the widget picked for it; without one, `reason` says why (`missing`, `unsupported`): show the element as such |
+| `options`, `themeOptions` | this page's and the terminal's options, defaults applied |
+| `terminal` | the terminal type |
+| `session` | `{signedIn, name, level}` |
+| `pages` | `[{id, title}]` of the terminal and the profile, for the navigation |
+
+It dispatches (bubbling, composed) `eria-navigate {page}` to open a page and
+`eria-signin` to open the sign-in screen. The sign-in screen, the administration and the
+native confirmations always belong to the app: a theme is never loaded there.
+
+### A widget receives
+
+The props of the matching Base widget (`thing`, `schemas`, `label`, `online`, `viewonly`,
+`variant`, `confirm`…), plus `can` (`{read, write, invoke}` for the person) and `options`
+(its element options). Commands go through `this.act()` / the `thing` handle only: a theme
+has no network access (the app's CSP allows `connect-src ipc:` only).
+
+## Accessibility
+
+Base is the accessible theme: a terminal that must be accessible shows Base. Another theme
+is covered by the accessibility claim only through its own `REPORT.md`; without one it is
+*unverified*. Every theme must still meet WCAG's non-interference requirements: nothing
+flashing more than 3 times a second, no keyboard trap, sound off by default,
+`prefers-reduced-motion` respected.
+
+Example: [`themes-examples/minimal/`](themes-examples/minimal/) — a technical test of this
+contract, not a design.

@@ -1,16 +1,40 @@
-// Public SDK of the ERIA app for widget packs, served by the app at
-// /sdk/eria-widgets.js (see PACKS.md). Packs import everything from here, so
-// they share the app's behavior (following properties, commands, confirmation,
-// errors) and only write their own rendering.
+// SDK of the ERIA app for themes (PLAN §5.00), built into the app and served
+// to themes at /_sdk/eria-widgets.js (theme:// protocol). Themes import
+// everything from here, so their widgets share the app's behavior (following
+// properties, commands, confirmation, errors) and only write their rendering.
 export * from 'lit';
 export { EriaWidget, widgetStyles, type Variant, type WidgetErrorDetail } from '../widgets/base';
 export { formatValue, formatParts } from '../widgets/format';
-// Standard widgets, to extend when a pack changes only part of one.
+// Base widgets, to extend when a theme changes only part of one.
 export { EriaLight, EriaShutter, EriaGarage, EriaTrigger, EriaSensor, propertyName, compass } from '../widgets/capabilities';
+export { EriaButton, EriaNumber, EriaSwitch, EriaValue } from '../widgets/generic';
 export { EriaContexts } from '../widgets/contexts';
-// The app's localized texts (FR/EN), so packs say "Allumée" like the rest of the UI.
+// The app's localized texts (FR/EN), so themes say "Allumée" like the rest of the app.
 export { m as messages } from '../lib/paraglide/messages';
 export { getLocale } from '../lib/paraglide/runtime';
 
-/** Contract version: a pack declares the one it was written for ("sdk" in pack.json). */
-export const sdkVersion = 1;
+/** Contract version: a theme declares the one it was written for ("sdk" in theme.json). */
+export const sdkVersion = 2;
+
+/** An element of a page as the app gives it to a page type. */
+export interface ThemeElement {
+	id: string;
+	type: string;
+	/** Name to show. */
+	name: string;
+	status: 'ok' | 'offline' | 'missing';
+	/** This theme's options of the element. */
+	options: Record<string, unknown>;
+	/** Widget picked by the app (theme.json `accepts`, or forced); absent when none fits. */
+	spec?: { tag: string; props: Record<string, unknown> };
+	/** Why it is not shown, when `spec` is absent. */
+	reason?: string;
+}
+
+/** The widget of an element, ready to insert; undefined when none fits. */
+export function widget(e: ThemeElement): HTMLElement | undefined {
+	if (!e.spec) return undefined;
+	const el = document.createElement(e.spec.tag);
+	Object.assign(el, e.spec.props);
+	return el;
+}

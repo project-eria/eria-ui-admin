@@ -2,6 +2,7 @@
 import { client, OpError, type Found, type Page, type Profile, type Resources, type Service, type Terminal } from './client/eria';
 import { setWidgetOptions } from '../widgets';
 import { applyAspect } from './themes';
+import { applyThemeAspect, importTheme, pageTag, type ThemeManifest } from './theme';
 
 export const app = $state({
 	/** undefined: not known yet; null: nobody signed in. */
@@ -18,6 +19,12 @@ export const app = $state({
 	aspect: '',
 	/** This terminal, as the server knows it (short code, settings). */
 	terminal: null as Terminal | null,
+	/** The terminal's theme once checked and imported; null = Base. */
+	themeManifest: null as ThemeManifest | null,
+	/** Why the terminal's theme is not shown (Base instead). */
+	themeError: '',
+	/** A theme page draws the whole window: no Base frame around it. */
+	fullscreen: false,
 	loading: true,
 	error: '',
 	connected: false,
@@ -95,8 +102,32 @@ function useResources(r: Resources) {
 	app.pages = r.pages;
 	app.theme = r.theme;
 	app.aspect = r.aspect;
-	applyAspect(r.aspect);
+	app.themeError = r.themeError ?? '';
+	const manifest = r.theme ? r.themeManifest : null;
+	if (!manifest) {
+		app.themeManifest = null;
+		applyThemeAspect(null, '');
+		applyAspect(r.aspect);
+		return;
+	}
+	applyThemeAspect(manifest, r.aspect);
+	importTheme(manifest)
+		.then(() => {
+			const missing = [...(manifest.pages ?? []), ...(manifest.widgets ?? [])].filter((x) => !customElements.get(x.tag));
+			if (missing.length) throw new Error(`undefined tags: ${missing.map((x) => x.tag).join(', ')}`);
+			if (!pageTag(manifest, terminalType())) throw new Error('no page type');
+			app.themeManifest = manifest;
+		})
+		.catch((e: unknown) => {
+			app.themeManifest = null;
+			app.themeError = e instanceof Error ? e.message : String(e);
+			applyThemeAspect(null, '');
+			applyAspect('');
+		});
 }
+
+/** The terminal's type: set by the admin, else deduced from the screen. */
+export const terminalType = () => app.terminal?.type || detectedType();
 
 export async function start() {
 	app.server = await client.server();

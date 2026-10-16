@@ -9,6 +9,8 @@
 	const types = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
 	const typeName = (t: string) => (m as unknown as Record<string, () => string>)[`type_${t.replace('-', '_')}`]?.() ?? t;
 
+	type ThemeInfo = Awaited<ReturnType<typeof client.themes>>[number];
+	let themes = $state<ThemeInfo[]>([]);
 	let terminals = $state<Terminal[]>([]);
 	let shared = $state<Page[]>([]);
 	let status = $state('');
@@ -18,7 +20,11 @@
 
 	async function load() {
 		try {
-			[terminals, shared] = await Promise.all([client.terminals(), client.pages().then((l) => l.filter((p) => p.shared))]);
+			[terminals, shared, themes] = await Promise.all([
+				client.terminals(),
+				client.pages().then((l) => l.filter((p) => p.shared)),
+				client.themes()
+			]);
 		} catch (e) {
 			error = m.load_error({ detail: e instanceof Error ? e.message : String(e) });
 		}
@@ -37,14 +43,18 @@
 		document.getElementById(`${delta < 0 ? 'up' : 'down'}-${t.id}-${t.pages[j]}`)?.focus();
 	}
 
+	// Aspects of the chosen theme: Base's, or those of its theme.json.
+	const aspectsOf = (theme: string) =>
+		theme ? (themes.find((t) => t.id === theme)?.aspects ?? []).map((a) => ({ id: a.id, name: () => a.name })) : aspects;
+
 	const titleOf = (id: string) => shared.find((p) => p.id === id)?.title ?? id;
 
 	async function save(e: SubmitEvent, t: Terminal) {
 		e.preventDefault();
 		error = '';
 		try {
-			const { id, name, type, aspect, pages } = $state.snapshot(t);
-			Object.assign(t, await client.configureTerminal({ id, name, type, aspect, pages }));
+			const { id, name, type, theme, aspect, pages } = $state.snapshot(t);
+			Object.assign(t, await client.configureTerminal({ id, name, type, theme, aspect, pages }));
 			status = m.terminal_saved({ name: t.name || t.code });
 		} catch (err) {
 			error = m.edit_failed({ detail: err instanceof Error ? err.message : String(err) });
@@ -82,9 +92,20 @@
 					</select>
 				</label>
 				<label
+					>{m.terminal_theme()}
+					<select bind:value={t.theme} onchange={() => (t.aspect = '')}>
+						<option value="">{m.theme_base()}</option>
+						{#each themes as th (th.id)}
+							<option value={th.id} disabled={!!th.error}
+								>{th.error ? m.theme_broken({ name: th.id }) : th.report ? th.name : m.pack_unverified({ name: th.name })}</option
+							>
+						{/each}
+					</select>
+				</label>
+				<label
 					>{m.terminal_aspect()}
 					<select bind:value={t.aspect}>
-						{#each aspects as a (a.id)}<option value={a.id === 'ardoise' ? '' : a.id}>{a.name()}</option>{/each}
+						{#each aspectsOf(t.theme) as a, i (a.id)}<option value={i === 0 ? '' : a.id}>{a.name()}</option>{/each}
 					</select>
 				</label>
 			</div>

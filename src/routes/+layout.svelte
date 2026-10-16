@@ -69,6 +69,8 @@
 		<p class="refused" role="alert">{app.refused ? m.server_incompatible({ status: app.refused }) : ''}</p>
 		<button type="button" onclick={changeServer}>{m.server_change()}</button>
 	</main>
+{:else if app.fullscreen}
+	<main id="content">{@render children()}</main>
 {:else if app.server}
 <a class="skip" href="#content">{m.skip_to_content()}</a>
 
@@ -101,6 +103,7 @@
 		</div>
 		<div role="status">
 			{#if !app.connected}<p class="notice">{m.reconnecting()}</p>{/if}
+			{#if app.themeError}<p class="notice">{m.theme_refused({ detail: app.themeError })}</p>{/if}
 		</div>
 
 		{@render children()}

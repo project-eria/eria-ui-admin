@@ -21,6 +21,7 @@
 		type BaseOptions
 	} from '#lib/elements.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ThemePage from '#lib/ThemePage.svelte';
 	import type { Variant } from '../../../widgets/base';
 	import { propertyName } from '../../../widgets/capabilities';
 
@@ -218,7 +219,10 @@
 	}
 </script>
 
-{#if !stored}
+{#if stored && app.themeManifest && !draft && !page.url.searchParams.has('edit')}
+	<!-- The terminal's theme draws the page; editing happens in Base. -->
+	<ThemePage page={stored} manifest={app.themeManifest} />
+{:else if !stored}
 	{#if missing}
 		<h1>{m.screen_not_found()}</h1>
 		<p><a href="/">{m.nav_home()}</a></p>

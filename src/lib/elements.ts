@@ -29,6 +29,8 @@ export function serviceOf(e: Element, services: Service[]): Service | undefined 
 			return services.find((s) => s.thing === e.thing && e.name in s.properties);
 		case 'action':
 			return services.find((s) => s.thing === e.thing && e.name in s.actions);
+		case 'event':
+			return services.find((s) => s.thing === e.thing && e.name in (s.events ?? {}));
 		default:
 			return undefined;
 	}

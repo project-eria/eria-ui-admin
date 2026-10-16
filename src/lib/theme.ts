@@ -1,0 +1,126 @@
+// Running a signed theme (PLAN §5.00): the Rust side has checked it and serves
+// its files at theme://; here the app imports it, applies its aspect, picks
+// the page type for the terminal and the widget of each element.
+import { convertFileSrc } from '@tauri-apps/api/core';
+import type { Element, Page, Service } from './client/eria';
+import type { ThemeElement } from '../sdk';
+import { actionSpec, propertySpec, widgetFor } from '../widgets';
+import { elementName, serviceOf } from './elements';
+
+/** What a theme declares (theme.json), as far as the app reads it. */
+export interface ThemeManifest {
+	id: string;
+	name: string;
+	entry?: string;
+	aspects?: { id: string; name: string; css: string; scheme?: string }[];
+	pages?: { tag: string; terminals?: string[] }[];
+	widgets?: { tag: string; accepts: Accept[] }[];
+	options?: Record<'theme' | 'page' | 'element', Record<string, { default?: unknown }>>;
+}
+
+export type Accept = { service?: string; property?: string; action?: boolean | string; event?: boolean | string; app?: string };
+
+/** Terminal types, smallest to largest (PLAN §5.4). */
+const order = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
+
+/** The page type for a terminal type: the closest version, the larger on a tie. */
+export function pageTag(manifest: ThemeManifest, terminal: string): string | undefined {
+	const want = Math.max(0, order.indexOf(terminal));
+	let best: { tag: string; distance: number; size: number } | undefined;
+	for (const page of manifest.pages ?? []) {
+		for (const t of page.terminals?.length ? page.terminals : [terminal]) {
+			const size = order.indexOf(t);
+			if (size < 0) continue;
+			const distance = Math.abs(size - want);
+			if (!best || distance < best.distance || (distance === best.distance && size > best.size)) {
+				best = { tag: page.tag, distance, size };
+			}
+		}
+	}
+	return best?.tag;
+}
+
+/** Whether a widget's `accepts` entry takes this element. */
+export function accepts(a: Accept, e: Element, service: Service | undefined): boolean {
+	const any = (v: unknown, x: unknown) => v === '*' || v === true || v === x;
+	switch (e.type) {
+		case 'service':
+			return a.service !== undefined && any(a.service, e.capability);
+		case 'property':
+			return a.property !== undefined && any(a.property, service?.properties[e.name]?.type);
+		case 'action':
+			return a.action !== undefined && any(a.action, e.name);
+		case 'event':
+			return a.event !== undefined && any(a.event, e.name);
+		case 'app':
+			return a.app !== undefined && any(a.app, e.name);
+	}
+}
+
+/** Options of one level, declared defaults first, then the given values. */
+export function withDefaults(manifest: ThemeManifest, level: 'theme' | 'page' | 'element', given: unknown): Record<string, unknown> {
+	const declared = manifest.options?.[level] ?? {};
+	const defaults = Object.fromEntries(Object.entries(declared).map(([k, o]) => [k, o.default]));
+	return { ...defaults, ...(given as Record<string, unknown> | undefined) };
+}
+
+/** An element as given to the theme's page type, with its widget when one fits. */
+export function themeElement(manifest: ThemeManifest, e: Element, services: Service[]): ThemeElement {
+	const service = serviceOf(e, services);
+	const base: ThemeElement = {
+		id: e.id,
+		type: e.type,
+		name: elementName(e, services),
+		status: e.type === 'app' ? 'ok' : !service ? 'missing' : service.online ? 'ok' : 'offline',
+		options: withDefaults(manifest, 'element', e.options?.[manifest.id])
+	};
+	if (e.type !== 'app' && !service) return { ...base, reason: 'missing' };
+	const widgets = manifest.widgets ?? [];
+	const tag = (e.widget && widgets.some((w) => w.tag === e.widget) ? e.widget : undefined) ??
+		widgets.find((w) => w.accepts.some((a) => accepts(a, e, service)))?.tag;
+	if (!tag) return { ...base, reason: 'unsupported' };
+	// The props of the matching Base widget: the theme's widgets extend them.
+	const props =
+		(service && e.type === 'service'
+			? widgetFor(service)?.props
+			: service && e.type === 'property'
+				? propertySpec(service, e.name)?.props
+				: service && e.type === 'action'
+					? actionSpec(service, e.name)?.props
+					: undefined) ?? {};
+	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options } } };
+}
+
+/** Base URL of the theme protocol (differs per platform). */
+export const themeBase = () => convertFileSrc('', 'theme');
+
+/** Imports a checked theme once; rejects when its module fails. */
+const imported = new Map<string, Promise<unknown>>();
+export function importTheme(manifest: ThemeManifest): Promise<unknown> {
+	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}`;
+	let done = imported.get(url);
+	if (!done) {
+		done = import(/* @vite-ignore */ url);
+		imported.set(url, done);
+	}
+	return done;
+}
+
+/** Applies a theme's aspect (its first one when unknown); none = remove it. */
+export function applyThemeAspect(manifest: ThemeManifest | null, aspect: string) {
+	let link = document.getElementById('theme-aspect') as HTMLLinkElement | null;
+	const chosen = manifest?.aspects?.find((a) => a.id === aspect) ?? manifest?.aspects?.[0];
+	if (!manifest || !chosen) {
+		link?.remove();
+		return;
+	}
+	if (!link) {
+		link = document.createElement('link');
+		link.id = 'theme-aspect';
+		link.rel = 'stylesheet';
+		document.head.append(link);
+	}
+	link.href = `${themeBase()}${manifest.id}/${chosen.css}`;
+}
+
+export type { Page };

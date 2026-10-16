@@ -2,7 +2,7 @@
 
 The ERIA app (Tauri 2): controls the services of the house (lights, shutters, contexts…)
 through [eria-ui-server](https://github.com/project-eria/eria-ui-server). SvelteKit SPA + Lit
-widgets in the window, Rust for the network. Design and plan: [PLAN.md](PLAN.md).
+widgets in the window, Rust for the network. Design and plan: [PLAN.md](PLAN.md). Themes: [THEMES.md](THEMES.md).
 Accessibility: [REPORT.md](REPORT.md).
 
 ## Develop

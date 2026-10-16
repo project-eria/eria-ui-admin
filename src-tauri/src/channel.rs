@@ -4,6 +4,7 @@
 //! pushes as events; this side keeps the token and the local copy.
 
 use crate::store::Store;
+use crate::themes::Themes;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -21,6 +22,7 @@ const RETRY_MAX: Duration = Duration::from_secs(30);
 pub struct Channel {
     app: AppHandle,
     store: Arc<Store>,
+    themes: Arc<Themes>,
     out: Mutex<Option<mpsc::UnboundedSender<String>>>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
     next_id: AtomicU64,
@@ -30,10 +32,11 @@ pub struct Channel {
 }
 
 impl Channel {
-    pub fn new(app: AppHandle, store: Arc<Store>) -> Arc<Channel> {
+    pub fn new(app: AppHandle, store: Arc<Store>, themes: Arc<Themes>) -> Arc<Channel> {
         Arc::new(Channel {
             app,
             store,
+            themes,
             out: Mutex::new(None),
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
@@ -244,11 +247,56 @@ impl Channel {
                 log::warn!("page {id} not loaded: {}", reply["error"]);
             }
         }
-        let resources =
-            json!({"theme": manifest["theme"], "aspect": manifest["aspect"], "pages": pages});
+        let (theme, theme_manifest, theme_error) = self.sync_theme(&manifest).await;
+        let resources = json!({
+            "theme": theme,
+            "themeHash": manifest["themeHash"],
+            "themeManifest": theme_manifest,
+            "themeError": theme_error,
+            "aspect": manifest["aspect"],
+            "pages": pages,
+        });
         self.store.write_cache("resources", &resources);
         if let Err(e) = self.app.emit("eria://resources", resources) {
             log::warn!("can't pass the resources to the interface: {e}");
+        }
+    }
+
+    /// The terminal's theme, checked: (id, manifest, error). On any failure
+    /// the id is empty: the interface shows Base, with the reason.
+    async fn sync_theme(&self, manifest: &Value) -> (String, Value, Value) {
+        let id = manifest["theme"].as_str().unwrap_or_default();
+        let hash = manifest["themeHash"].as_str().unwrap_or_default();
+        if id.is_empty() || hash.is_empty() {
+            self.themes.clear();
+            let error = if id.is_empty() {
+                Value::Null
+            } else {
+                json!("theme missing on the server")
+            };
+            return (String::new(), Value::Null, error);
+        }
+        if let Some(m) = self.themes.manifest(id, hash) {
+            return (id.into(), m, Value::Null);
+        }
+        let loaded = match self.themes.load_cached(id, hash) {
+            Ok(m) => Ok(m),
+            Err(_) => {
+                let reply = self.request(json!({"op": "theme", "value": id})).await;
+                let r = &reply["result"];
+                match (r["archive"].as_str(), r["signature"].as_str()) {
+                    (Some(archive), Some(sig)) => self.themes.load(id, hash, archive, sig),
+                    _ => Err(format!("not received: {}", reply["error"])),
+                }
+            }
+        };
+        match loaded {
+            Ok(m) => (id.into(), m, Value::Null),
+            Err(e) => {
+                log::warn!("theme {id} refused: {e}");
+                self.themes.clear();
+                (String::new(), Value::Null, json!(e))
+            }
         }
     }
 
