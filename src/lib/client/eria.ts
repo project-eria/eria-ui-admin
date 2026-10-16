@@ -1,6 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { PackInfo } from '../../widgets/catalog';
 // Client of eria-ui-server. Everything goes through the single channel held
 // by the Rust side of the app (PLAN §2.2), which keeps the session token: the
 // interface sends requests and receives pushes, never touches the network.
@@ -50,28 +49,52 @@ export interface Profile {
 	role?: Role;
 	/** Access level 0-9 (lower = more rights, 9 = not signed in). */
 	level?: number;
-	/** Widget pack chosen by the profile; empty = Standard. */
-	pack?: string;
-	/** Theme and color scheme (auto | light | dark); empty = defaults. */
-	theme?: string;
-	scheme?: string;
 }
 
-export interface ScreenData {
-	id: number;
+/** One function of a page (PLAN §5.00); its fields depend on its type. */
+export type Element = {
+	id: string;
+	label?: string;
+	hidden?: boolean;
+	/** Forced widget tag. */
+	widget?: string;
+	/** Options per theme: {base: {…}, hex: {…}}. */
+	options?: Record<string, Record<string, unknown>>;
+} & (
+	| { type: 'service'; thing: string; capability: string }
+	| { type: 'property' | 'event'; thing: string; name: string }
+	| { type: 'action'; thing: string; name: string; input?: unknown }
+	| { type: 'app'; name: string }
+);
+
+/** A page: a list of functions, independent of any theme. */
+export interface Page {
+	id: string;
 	title: string;
+	/** Made by the admin and assigned to terminals; else personal. */
 	shared: boolean;
-	/** Shared screens: minimum role to edit them. */
-	editRole?: 'admin' | 'member';
-	position: number;
 	version: number;
-	canEdit: boolean;
-	/** Widget pack, theme and color scheme of the screen; empty = the profile's. */
-	pack: string;
+	elements: Element[];
+	options: Record<string, Record<string, unknown>>;
+}
+
+/** What the terminal shows: its theme, aspect and pages (pushed by the server). */
+export interface Resources {
 	theme: string;
-	scheme: string;
-	/** Cards, see #lib/cards.ts. */
-	layout: unknown[];
+	aspect: string;
+	pages: Page[];
+}
+
+export interface Terminal {
+	id: string;
+	code: string;
+	name: string;
+	type: string;
+	detectedType: string;
+	theme: string;
+	aspect: string;
+	pages: string[];
+	lastSeen: number;
 }
 
 /** A failed request: its type (offline, refused, timeout, invalid, failed),
@@ -99,7 +122,8 @@ export interface ThingHandle {
 type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
 
 type Push =
-	| { push: 'welcome'; profile: Profile | null }
+	| { push: 'welcome'; profile: Profile | null; terminal: Terminal }
+	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
 	| { push: 'online'; thing: string; online: boolean }
 	| { push: 'things-changed' | 'contexts-changed' }
@@ -108,8 +132,9 @@ type Push =
 /** The local copy kept by the Rust side, shown before the server answers. */
 export interface Cached {
 	services: Service[] | null;
-	resources: unknown;
+	resources: Resources | null;
 	profile: Profile | null;
+	terminal: Terminal | null;
 }
 
 export interface Found {
@@ -127,8 +152,6 @@ const tauri: Transport = {
 	call: (command, args) => invoke(command, args),
 	on: (event, handler) => void listen(event, (e) => handler(e.payload as never))
 };
-
-const screensGone = new OpError('custom screens are replaced by pages (lot 17)', 'invalid');
 
 const key = (thing: string, property: string) => `${thing}\n${property}`;
 
@@ -150,6 +173,10 @@ export class EriaClient {
 	onServers: (servers: Found[]) => void = () => {};
 	/** The server refused the channel (HTTP status): not an eria-ui-server. */
 	onRefused: (status: number) => void = () => {};
+	/** Theme, aspect and pages of the terminal, after each change. */
+	onResources: (resources: Resources) => void = () => {};
+	/** This terminal, at each connection and when the admin changes it. */
+	onTerminal: (terminal: Terminal) => void = () => {};
 
 	constructor(private transport: Transport = tauri) {}
 
@@ -166,6 +193,7 @@ export class EriaClient {
 			});
 			on<Found[]>('eria://servers', (servers) => this.onServers(servers));
 			on<number>('eria://refused', (status) => this.onRefused(status));
+			on<Resources>('eria://resources', (resources) => this.onResources(resources));
 		}
 		const [cached, connected] = await Promise.all([
 			this.transport.call<Cached>('cached'),
@@ -229,25 +257,35 @@ export class EriaClient {
 		await this.#request('deleteProfile', { value: id });
 	}
 
-	// ponytail: packs, per-profile preferences and custom screens are not
-	// relayed by the channel; they are replaced by themes and pages (lots 17-18).
-	async packs(): Promise<PackInfo[]> {
-		return [];
+	/** One page: shared, or the profile's own. */
+	page(id: string): Promise<Page> {
+		return this.#request('page', { value: id });
 	}
-	async savePreferences(_prefs: { pack?: string; theme?: string; scheme?: string }) {
-		throw new OpError('preferences are replaced by the terminal theme (lot 17)', 'invalid');
+	/** Pages the profile may edit: all for the admin, else its own. */
+	pages(): Promise<Page[]> {
+		return this.#request('pages');
 	}
-	async screens(): Promise<ScreenData[]> {
-		return [];
+	/** Creates (no id) or updates a page; rejects when it changed meanwhile. */
+	savePage(page: Omit<Page, 'id' | 'version'> & { id?: string; version?: number }): Promise<Page> {
+		return this.#request('savePage', { value: page });
 	}
-	async createScreen(_title: string, _shared: boolean): Promise<{ id: number }> {
-		throw screensGone;
+	async deletePage(id: string) {
+		await this.#request('deletePage', { value: id });
 	}
-	async saveScreen(_s: ScreenData) {
-		throw screensGone;
+
+	/** Terminals and their settings (level 0). */
+	terminals(): Promise<Terminal[]> {
+		return this.#request('terminals');
 	}
-	async deleteScreen(_id: number) {
-		throw screensGone;
+	configureTerminal(change: Partial<Omit<Terminal, 'code' | 'lastSeen' | 'detectedType'>> & { id: string }): Promise<Terminal> {
+		return this.#request('configureTerminal', { value: change });
+	}
+	async forgetTerminal(id: string) {
+		await this.#request('forgetTerminal', { value: id });
+	}
+	/** Type deduced from the screen, shown to the admin as "auto". */
+	async reportType(type: string) {
+		await this.#request('reportType', { value: type });
 	}
 
 	/** Same handle for the same Thing, so widgets don't resubscribe on re-render. */
@@ -304,8 +342,14 @@ export class EriaClient {
 
 	#receive(msg: Push) {
 		switch (msg.push) {
-			case 'welcome':
-				this.onProfile((msg as { profile: Profile | null }).profile);
+			case 'welcome': {
+				const { profile, terminal } = msg as { profile: Profile | null; terminal: Terminal };
+				this.onTerminal(terminal);
+				this.onProfile(profile);
+				break;
+			}
+			case 'terminal':
+				this.onTerminal((msg as { terminal: Terminal }).terminal);
 				break;
 			case 'value': {
 				const { thing, property, value } = msg as { thing: string; property: string; value: unknown };

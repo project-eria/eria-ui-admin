@@ -1,25 +1,40 @@
 <script lang="ts">
-	// Custom screens: shared ones, then one's own; and creating a new one.
+	// Pages one may edit: every page for the admin (shared ones are assigned
+	// to terminals in Terminals), one's own otherwise; and creating a new one.
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { client } from '#lib/client/eria.ts';
-	import { app, loadScreens } from '#lib/state.svelte.ts';
+	import { client, type Page } from '#lib/client/eria.ts';
+	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
+	let pages = $state<Page[]>([]);
 	let title = $state('');
 	let shared = $state(false);
 	let error = $state('');
+	const isAdmin = $derived(app.me?.level === 0);
 
 	const groups = $derived([
-		{ heading: m.screens_shared(), list: app.screens.filter((s) => s.shared) },
-		{ heading: m.screens_mine(), list: app.screens.filter((s) => !s.shared) }
+		...(isAdmin ? [{ heading: m.screens_shared(), list: pages.filter((p) => p.shared) }] : []),
+		{ heading: m.screens_mine(), list: pages.filter((p) => !p.shared) }
 	]);
+
+	onMount(async () => {
+		try {
+			pages = await client.pages();
+		} catch (err) {
+			error = m.load_error({ detail: err instanceof Error ? err.message : String(err) });
+		}
+	});
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
+		if (!title.trim()) {
+			error = m.edit_title_required();
+			return;
+		}
 		try {
-			const { id } = await client.createScreen(title, shared);
-			await loadScreens();
-			await goto(`/screens/${id}`);
+			const page = await client.savePage({ title, shared, elements: [], options: {} });
+			await goto(`/page/${page.id}?edit`);
 		} catch (err) {
 			error = m.edit_failed({ detail: err instanceof Error ? err.message : String(err) });
 		}
@@ -35,7 +50,7 @@
 	{:else}
 		<ul>
 			{#each group.list as s (s.id)}
-				<li><a href="/screens/{s.id}">{s.title}</a></li>
+				<li><a href="/page/{s.id}">{s.title}</a></li>
 			{/each}
 		</ul>
 	{/if}
@@ -44,7 +59,7 @@
 <h2>{m.screen_new()}</h2>
 <form onsubmit={create}>
 	<label>{m.screen_title()} <input bind:value={title} required autocomplete="off" /></label>
-	{#if app.me?.role === 'admin'}
+	{#if isAdmin}
 		<label class="check"><input type="checkbox" bind:checked={shared} /> {m.screen_shared()}</label>
 	{/if}
 	<p class="error" role="alert">{error}</p>

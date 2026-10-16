@@ -1,7 +1,7 @@
 // App-wide reactive state, fed by the backend client.
-import { client, OpError, type Found, type Profile, type ScreenData, type Service } from './client/eria';
-import { setWidgetOptions, type PackInfo } from '../widgets';
-import { ensurePack, loadPacks } from './packs';
+import { client, OpError, type Found, type Page, type Profile, type Resources, type Service, type Terminal } from './client/eria';
+import { setWidgetOptions } from '../widgets';
+import { applyAspect } from './themes';
 
 export const app = $state({
 	/** undefined: not known yet; null: nobody signed in. */
@@ -11,11 +11,13 @@ export const app = $state({
 	/** Servers found on the LAN. */
 	servers: [] as Found[],
 	services: [] as Service[],
-	screens: [] as ScreenData[],
-	/** Widget packs installed on the server, those loaded, and why some failed. */
-	packs: [] as PackInfo[],
-	loadedPacks: [] as string[],
-	packErrors: {} as Record<string, string>,
+	/** Pages shown on this terminal: its own, then the signed-in profile's. */
+	pages: [] as Page[],
+	/** Theme and aspect of the terminal (only Base exists before lot 18). */
+	theme: '',
+	aspect: '',
+	/** This terminal, as the server knows it (short code, settings). */
+	terminal: null as Terminal | null,
 	loading: true,
 	error: '',
 	connected: false,
@@ -40,19 +42,31 @@ export async function loadServices() {
 client.onProfile = (profile) => {
 	const changed = profile?.id !== app.me?.id || profile?.level !== app.me?.level;
 	app.me = profile;
-	if (!profile) app.services = [];
-	else if (changed) void loadServices(); // rights depend on who is signed in
+	if (changed && app.connected) void loadServices(); // rights depend on who is signed in
 };
 client.onThingsChanged = loadServices;
 client.onRefused = (status) => (app.refused = status);
+/** Terminal type deduced from the screen, shown to the admin as "automatic". */
+export function detectedType(width = screen.width, coarse = matchMedia('(pointer: coarse)').matches): string {
+	if (width < 300) return 'watch';
+	if (width < 600) return 'phone';
+	if (coarse && width <= 1366) return 'tablet';
+	return 'desktop';
+}
+
 client.onConnection = (connected) => {
 	app.connected = connected;
-	if (connected) app.refused = null;
-	if (connected && app.me) void loadServices();
+	if (connected) {
+		app.refused = null;
+		client.reportType(detectedType()).catch(() => {});
+	}
+	if (connected) void loadServices(); // pages show before sign-in too (read only)
 };
 client.onStatus = (thing, online) => {
 	for (const s of app.services) if (s.thing === thing) s.online = online;
 };
+client.onResources = useResources;
+client.onTerminal = (terminal) => (app.terminal = terminal);
 client.onServers = (servers) => {
 	app.servers = servers;
 	void autoChoose();
@@ -77,21 +91,28 @@ export function changeServer() {
 
 /** Shows the local copy at once (last services and profile), then follows
  * the server: the first message of each connection says who is signed in. */
+function useResources(r: Resources) {
+	app.pages = r.pages;
+	app.theme = r.theme;
+	app.aspect = r.aspect;
+	applyAspect(r.aspect);
+}
+
 export async function start() {
 	app.server = await client.server();
 	app.servers = await client.servers();
 	await autoChoose();
 	const { cached, connected } = await client.start();
-	if (cached.profile && cached.services) {
+	if (cached.resources) useResources(cached.resources);
+	if (cached.terminal) app.terminal ??= cached.terminal;
+	if (cached.services) {
 		app.services = cached.services;
 		app.loading = false;
 	}
 	// Connected already: the cache holds the latest answer. Offline: assume
 	// the last profile until the server says otherwise.
 	if (connected || cached.profile) app.me ??= cached.profile;
-	// ponytail: packs stay on Standard in the app (lot 18 brings signed themes).
-	await loadPacks();
-	await ensurePack(app.me?.pack);
+	if (connected) void loadServices();
 }
 
 export async function chooseServer(url: string) {
@@ -101,13 +122,7 @@ export async function chooseServer(url: string) {
 	app.services = [];
 }
 
-export async function loadScreens() {
-	app.screens = await client.screens();
-}
-
 export async function signOut() {
 	await client.logout().catch(() => {});
 	app.me = null;
-	app.services = [];
-	app.screens = [];
 }

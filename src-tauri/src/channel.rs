@@ -152,6 +152,11 @@ impl Channel {
                     self.store.set_token(None); // the session expired or was revoked
                 }
                 self.store.write_cache("profile", &msg["profile"]);
+                self.store.write_cache("terminal", &msg["terminal"]);
+                self.emit_push(msg);
+            }
+            Some("terminal") => {
+                self.store.write_cache("terminal", &msg["terminal"]);
                 self.emit_push(msg);
             }
             _ => self.emit_push(msg),

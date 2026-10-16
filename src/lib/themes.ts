@@ -1,32 +1,45 @@
-// Themes shipped with the UI (PLAN §5.3) and how the active one is chosen.
-// Their values live in app.css; this only names them and picks one.
+// Aspects of the Base theme (PLAN §5.00): colors and fonts, chosen per
+// terminal by the admin. Their values live in app.css; an aspect id is
+// "<palette>" (follows the system's light/dark) or "<palette>-light|dark".
 import { m } from './paraglide/messages.js';
 
-export const themes = [
+const palettes = [
 	{ id: 'ardoise', name: m.theme_ardoise },
 	{ id: 'contraste', name: m.theme_contraste }
 ];
 
-export const schemes = [
-	{ id: 'auto', name: m.scheme_auto },
+const schemes = [
+	{ id: '', name: m.scheme_auto },
 	{ id: 'light', name: m.scheme_light },
 	{ id: 'dark', name: m.scheme_dark }
 ];
 
-/** Screen's choice, else the profile's, else the default ("" means "not set"). */
-export function pick(screen: string | undefined, profile: string | undefined, fallback: string): string {
-	return screen || profile || fallback;
+/** Every aspect of Base, for the terminal settings. */
+export const aspects = palettes.flatMap((p) =>
+	schemes.map((s) => ({
+		id: s.id ? `${p.id}-${s.id}` : p.id,
+		name: () => `${p.name()} – ${s.name()}`
+	}))
+);
+
+/** Palette and scheme of an aspect id; unknown or empty = Ardoise, automatic. */
+export function parseAspect(aspect: string | undefined): { palette: string; scheme: string } {
+	const [palette, scheme = 'auto'] = (aspect ?? '').split('-');
+	return palettes.some((p) => p.id === palette) && ['auto', 'light', 'dark'].includes(scheme)
+		? { palette, scheme }
+		: { palette: 'ardoise', scheme: 'auto' };
 }
 
-/** Applies a theme and scheme to the whole page (`<html>` attributes read by app.css). */
-export function applyTheme(theme: string, scheme: string) {
+/** Applies an aspect to the whole page (`<html>` attributes read by app.css). */
+export function applyAspect(aspect: string | undefined) {
+	const { palette, scheme } = parseAspect(aspect);
 	const root = document.documentElement;
-	root.dataset.theme = theme;
+	root.dataset.theme = palette;
 	root.dataset.scheme = scheme;
-	// Remembered for the next load (see app.html), so the page never flashes another theme.
+	// Remembered for the next load (see app.html), so the page never flashes another aspect.
 	try {
-		localStorage.setItem('eria-theme', JSON.stringify({ theme, scheme }));
+		localStorage.setItem('eria-theme', JSON.stringify({ theme: palette, scheme }));
 	} catch {
-		// private mode: the next load just starts with the default theme
+		// private mode: the next load just starts with the default aspect
 	}
 }

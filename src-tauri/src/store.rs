@@ -54,7 +54,7 @@ impl Store {
             s.token = None;
         }
         self.save();
-        for name in ["services", "resources", "profile"] {
+        for name in ["services", "resources", "profile", "terminal"] {
             let _ = fs::remove_file(self.cache_path(name));
         }
     }

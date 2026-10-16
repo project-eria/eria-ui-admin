@@ -3,7 +3,7 @@
 > Interface utilisateur pour piloter les Things ERIA (W3C WoT).
 > Statut : **lots 1-11 faits** (2026-10-06), **lot 12 (types de pages, terminaux) en étude** (LCARS retiré le 2026-10-08) — accessibilité CONDITIONAL (vérifications humaines, REPORT.md §3) ; lot 8 : dépôt GitHub, tag et déploiement à faire par Cédric.
 > **2026-10-08 : changement d'architecture** — ui-user devient l'app Tauri **eria-ui-app**, son
-> backend devient **eria-ui-server** (relais). Voir §2.1 ; **lot 13 fait** (2026-10-08) ; lots 14-20 redécoupés le 2026-10-11 (ordre : 14-15 serveur, 16 app Tauri, 17 thème Base, 18 thèmes signés, 19 `auth`, 20 administration ; reportés : groupes de services, LCARS).
+> backend devient **eria-ui-server** (relais). Voir §2.1 ; **lot 13 fait** (2026-10-08), lots 14-17 faits (2026-10-16) ; lots 14-20 redécoupés le 2026-10-11 (ordre : 14-15 serveur, 16 app Tauri, 17 thème Base, 18 thèmes signés, 19 `auth`, 20 administration ; reportés : groupes de services, LCARS).
 
 ## 1. Philosophie
 
@@ -1021,8 +1021,40 @@ Dans eria-ui-server :
   (Things réels du banc, annonce mDNS) — connexion et **ouverture d'un volet réel** : ça fonctionne. Ajouté après l'essai : message
   « serveur incompatible » quand la poignée de main est refusée (ex. ancien `ui-user` du Pi,
   401), et connexion automatique au seul serveur trouvé.
-- **Pas d'app Android pour l'instant** (décidé le 2026-10-16) : bureau seulement. Reste :
-  eria-ui-server à déployer sur le Pi.
+- **Pas d'app Android pour l'instant** (décidé le 2026-10-16) : bureau seulement.
+  **Serveur en local sur le Mac pendant le développement** ; déploiement d'eria-ui-server (et
+  de l'app) sur le banc **en tout dernier** (décidé le 2026-10-16).
+
+### Lot 17 — fait (2026-10-16)
+
+- **Serveur** : packs (`packs.go`), préférences de profil (pack / thème / schéma, `/api/me`) et
+  garde HTTP supprimés ; HTTP ne sert plus que `/api/health`. Variable `ERIA_UI_SERVER_PACKS` et
+  clé `packs` retirées.
+- **App (Rust)** : le terminal (code court, réglages) est gardé dans la copie locale.
+- **Thème Base** (interface) :
+  - **plus d'écrans prédéfinis, de préférences de profil ni de packs** (code et routes supprimés) ;
+  - **navigation** = pages du terminal puis du profil (ressources poussées), liens Pages pour
+    les profils connectés, Terminaux et Profils pour le niveau 0 ;
+  - **pages visibles avant connexion** (lecture seule) ; « Se connecter » dans le cadre ;
+  - **vue de page** (`/page/[id]`) : grille (tailles) ou colonnes (`options.base.layout`) ;
+    éléments `service` (widget de capacité), `property` / `action` (widgets génériques),
+    `app: navigation` (liste des pages) ; cible absente → « Introuvable sur le réseau » ; type
+    non pris en charge (`event`, autre `app`) → « Non affiché par ce thème » ;
+  - **éditeur** repris de celui des écrans : ajout de services, réglages par élément sous
+    `options.base` (variante, taille, lectures, confirmation) + libellé et masquage ; conflit
+    de version → recharger ; création depuis **Pages**, ouverte directement en édition ;
+  - **Terminaux** (niveau 0) : nom, type (auto = type détecté, signalé par l'app selon
+    l'écran), aspect, pages partagées attribuées et leur ordre ; oublier un terminal ;
+  - **page « Terminal non configuré »** avec le code court ;
+  - **aspects** de Base : Ardoise et Contraste × auto / clair / sombre, par terminal ;
+  - **`can`** : widget en lecture seule quand le service n'autorise ni action ni écriture.
+- Vérifié : `go test -race` (serveur), `cargo clippy`, `pnpm check`, 10 tests Vitest, build,
+  gate a11y PASS (2 avertissements hors lot).
+- **Essayé par Cédric le 2026-10-16** dans l'app : ça fonctionne (création d'une page,
+  attribution au terminal, affichage). Reste un passage axe / VoiceOver sur les nouveaux écrans.
+- Limites (`ponytail`) : `can` est tout ou rien (pas encore de variateur réduit à un
+  interrupteur sans `fade`) ; l'éditeur n'ajoute que des services (pas encore de propriété,
+  d'action ou d'événement seuls) ; les événements ne sont pas affichés par Base.
 
 ## 9. Hors périmètre / dépendances externes
 

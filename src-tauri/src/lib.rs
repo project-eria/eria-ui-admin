@@ -43,13 +43,14 @@ fn servers(discovery: State<'_, Arc<Discovery>>) -> Vec<Found> {
 }
 
 /// The local copy, shown at start before the server answers: services,
-/// resources, and the profile last signed in (null: nobody).
+/// resources, the profile last signed in (null: nobody) and this terminal.
 #[tauri::command]
 fn cached(store: State<'_, Arc<Store>>) -> Value {
     json!({
         "services": store.read_cache("services"),
         "resources": store.read_cache("resources"),
         "profile": store.read_cache("profile"),
+        "terminal": store.read_cache("terminal"),
     })
 }
 

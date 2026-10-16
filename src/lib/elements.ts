@@ -1,0 +1,90 @@
+// Elements of a page as the Base theme shows and edits them (PLAN §5.00).
+// Base keeps its own settings under element.options.base.
+import type { Element, Service } from './client/eria';
+import type { Variant } from '../widgets/base';
+import { actionSpec, propertySpec, resolve, widgetFor, type Size, type Sizes, type WidgetSpec } from '../widgets';
+
+/** Base's settings of an element. */
+export interface BaseOptions {
+	variant?: Variant;
+	size?: Size;
+	/** Readings shown (multi-value sensors). */
+	props?: string[];
+	/** Ask before acting. */
+	confirm?: boolean;
+}
+
+export const newId = () => crypto.randomUUID();
+
+export const baseOf = (e: Element): BaseOptions => (e.options?.base ?? {}) as BaseOptions;
+
+export const withBase = (e: Element, base: BaseOptions): Element => ({ ...e, options: { ...e.options, base: { ...base } } });
+
+/** The service an element targets, when its Thing is known. */
+export function serviceOf(e: Element, services: Service[]): Service | undefined {
+	switch (e.type) {
+		case 'service':
+			return services.find((s) => s.thing === e.thing && s.capability === e.capability);
+		case 'property':
+			return services.find((s) => s.thing === e.thing && e.name in s.properties);
+		case 'action':
+			return services.find((s) => s.thing === e.thing && e.name in s.actions);
+		default:
+			return undefined;
+	}
+}
+
+/** Variants a service offers in Base, with their sizes. */
+export const variantsOf = (service: Service): Sizes => resolve(service.capability)?.sizes ?? {};
+
+/** A new element for a service, with its widget's default variant and size. */
+export function serviceElement(service: Service): Element {
+	const variant = widgetFor(service)!.props.variant as Variant;
+	return withBase(
+		{ id: newId(), type: 'service', thing: service.thing, capability: service.capability },
+		{ variant, size: variantsOf(service)[variant]![0] }
+	);
+}
+
+/** Grid size of an element. */
+export const sizeOf = (e: Element): Size => baseOf(e).size ?? [2, 1];
+
+/** The widget of an element, or undefined when Base can't show it. */
+export function elementSpec(e: Element, service: Service): WidgetSpec | undefined {
+	const base = baseOf(e);
+	const spec =
+		e.type === 'service'
+			? widgetFor(service, base.variant)
+			: e.type === 'property'
+				? propertySpec(service, e.name)
+				: e.type === 'action'
+					? actionSpec(service, e.name)
+					: undefined;
+	if (!spec) return undefined;
+	return {
+		...spec,
+		key: e.id,
+		props: {
+			...spec.props,
+			...(e.label ? { label: e.label } : {}),
+			...(base.props?.length ? { props: base.props } : {}),
+			...(base.confirm !== undefined ? { confirm: base.confirm } : {})
+		}
+	};
+}
+
+/** Short name of an element, for button labels and announcements. */
+export function elementName(e: Element, services: Service[]): string {
+	if (e.label) return e.label;
+	const service = serviceOf(e, services);
+	if (e.type === 'service') return service?.label ?? e.thing;
+	if (e.type === 'app') return e.name;
+	return service ? `${service.label} – ${e.name}` : `${e.thing} – ${e.name}`;
+}
+
+/** Capabilities whose widget sends commands (a confirmation makes sense). */
+export const actionable = new Set(['LightBasic', 'LightDimmer', 'ShutterBasic', 'ShutterPosition', 'GarageDoor', 'Contexts']);
+
+/** Sensor capabilities with several readings to choose from. */
+export const multiReading = (service: Service) =>
+	resolve(service.capability)?.tag === 'eria-sensor' && Object.keys(service.properties).length > 1;

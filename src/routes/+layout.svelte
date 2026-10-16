@@ -4,40 +4,30 @@
 	import '../widgets';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import Login from '#lib/Login.svelte';
 	import Server from '#lib/Server.svelte';
 	import { app, changeServer, signOut, start } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { applyTheme, pick } from '#lib/themes.ts';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
 
+	// Base frame: the terminal's pages, then the profile's (PLAN §5.00), and
+	// the administration for those allowed.
+	const signedIn = $derived(app.me != null && (app.me.level ?? 9) < 9);
 	const links = $derived([
-		{ href: '/', label: m.nav_home },
-		{ href: '/lights', label: m.nav_lights },
-		{ href: '/openings', label: m.nav_openings },
-		{ href: '/climate', label: m.nav_climate },
-		{ href: '/contexts', label: m.nav_contexts },
-		{ href: '/services', label: m.nav_services },
-		// Custom screens: shared first, then one's own (already in that order).
-		...app.screens.map((s) => ({ href: `/screens/${s.id}`, label: () => s.title })),
-		{ href: '/screens', label: m.nav_screens },
-		...(app.me?.role === 'admin' ? [{ href: '/profiles', label: m.nav_profiles }] : [])
+		...app.pages.map((p) => ({ href: `/page/${p.id}`, label: () => p.title })),
+		...(signedIn ? [{ href: '/pages', label: m.nav_screens }] : []),
+		...(app.me?.level === 0
+			? [
+					{ href: '/terminals', label: m.nav_terminals },
+					{ href: '/profiles', label: m.nav_profiles }
+				]
+			: [])
 	]);
 
 	// Unique page title per screen (WCAG 2.4.2).
-	const current = $derived(
-		[...links, { href: '/preferences', label: m.nav_preferences }].find((l) => l.href === page.url.pathname)
-	);
-
-	// Theme of the page: the custom screen's, else the profile's (PLAN §5.3).
-	$effect(() => {
-		const id = page.url.pathname.match(/^\/screens\/(\d+)/)?.[1];
-		const screen = id ? app.screens.find((s) => s.id === Number(id)) : undefined;
-		applyTheme(pick(screen?.theme, app.me?.theme, 'ardoise'), pick(screen?.scheme, app.me?.scheme, 'auto'));
-	});
+	const current = $derived([...links, { href: '/login', label: m.sign_in }].find((l) => l.href === page.url.pathname));
 
 	// Failed commands reported by widgets, shown until dismissed.
 	let errors = $state<{ id: number; text: string }[]>([]);
@@ -57,28 +47,29 @@
 
 <svelte:head>
 	<title>
-		{app.server === null ? `${m.server_heading()} – ${m.app_title()}` : app.me === null ? `${m.login_heading()} – ${m.app_title()}` : current ? `${current.label()} – ${m.app_title()}` : m.app_title()}
+		{app.server === null ? `${m.server_heading()} – ${m.app_title()}` : current ? `${current.label()} – ${m.app_title()}` : m.app_title()}
 	</title>
 </svelte:head>
 
-{#snippet who(name: string)}
-	<span>{name}</span>
-	<a href="/preferences" aria-current={page.url.pathname === '/preferences' ? 'page' : undefined}>{m.nav_preferences()}</a>
-	<button type="button" onclick={signOut}>{m.sign_out()}</button>
+{#snippet who()}
+	{#if app.me}
+		<span>{app.me.name}</span>
+		<button type="button" onclick={signOut}>{m.sign_out()}</button>
+	{:else}
+		<a href="/login" aria-current={page.url.pathname === '/login' ? 'page' : undefined}>{m.sign_in()}</a>
+	{/if}
 {/snippet}
 
 {#if app.server === null}
 	<Server />
-{:else if app.me === undefined && app.server}
+{:else if app.me === undefined && app.server && app.pages.length === 0}
 	<main id="content" class="connecting">
 		<p role="status">{m.connecting_to({ server: app.server })}</p>
 		<!-- Always in the DOM so the message is announced when it appears. -->
 		<p class="refused" role="alert">{app.refused ? m.server_incompatible({ status: app.refused }) : ''}</p>
 		<button type="button" onclick={changeServer}>{m.server_change()}</button>
 	</main>
-{:else if app.me === null}
-	<Login />
-{:else if app.me}
+{:else if app.server}
 <a class="skip" href="#content">{m.skip_to_content()}</a>
 
 <div class="shell">
@@ -92,11 +83,11 @@
 				</li>
 			{/each}
 		</ul>
-		<div class="who rail">{@render who(app.me.name)}</div>
+		<div class="who rail">{@render who()}</div>
 	</nav>
 
 	<main id="content" tabindex="-1">
-		<div class="who phone">{@render who(app.me.name)}</div>
+		<div class="who phone">{@render who()}</div>
 		<!-- Always in the DOM so screen readers pick up what gets added. -->
 		<div class="notices" role="alert">
 			{#each errors as error (error.id)}
@@ -110,9 +101,6 @@
 		</div>
 		<div role="status">
 			{#if !app.connected}<p class="notice">{m.reconnecting()}</p>{/if}
-			{#if app.me.pack && app.packErrors[app.me.pack]}
-				<p class="notice">{m.pack_failed({ detail: app.packErrors[app.me.pack] })}</p>
-			{/if}
 		</div>
 
 		{@render children()}

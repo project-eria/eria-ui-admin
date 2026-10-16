@@ -1,7 +1,7 @@
 // ERIA widgets: importing this module registers the custom elements.
 import { client, type Service } from '../lib/client/eria';
 import type { Variant } from './base';
-import { resolve, type PackInfo } from './catalog';
+import { resolve } from './catalog';
 import { EriaGarage, EriaLight, EriaSensor, EriaShutter, EriaTrigger } from './capabilities';
 import { EriaButton, EriaNumber, EriaSwitch, EriaValue } from './generic';
 import { EriaContexts, type Context } from './contexts';
@@ -23,7 +23,7 @@ for (const [tag, element] of Object.entries(elements)) {
 	if (!customElements.get(tag)) customElements.define(tag, element);
 }
 
-export { catalog, resolve, type PackInfo, type Size, type Sizes } from './catalog';
+export { catalog, resolve, type Size, type Sizes } from './catalog';
 
 export interface WidgetSpec {
 	key: string;
@@ -31,13 +31,18 @@ export interface WidgetSpec {
 	props: Record<string, unknown>;
 }
 
-/** Page-wide options: contexts from the backend config; read-only for guests. */
+/** Page-wide options: contexts offered to people; read-only when not signed in. */
 let options: { contexts: Context[]; readonly: boolean } = { contexts: [], readonly: false };
 export const setWidgetOptions = (o: typeof options) => (options = o);
 
-/** The capability widget of a service (from `pack`, else Standard), or undefined for generic services. */
-export function widgetFor(service: Service, variant?: Variant, pack?: PackInfo): WidgetSpec | undefined {
-	const widget = resolve(service.capability, pack);
+// ponytail: a widget is either fully usable or read-only, from `can`; a finer
+// adaptation (dimmer shown as a switch without `fade`...) comes with authz.
+const readonly = (service: Service) =>
+	options.readonly || (service.can !== undefined && service.can.invoke.length + service.can.write.length === 0);
+
+/** The capability widget of a service, or undefined for generic services. */
+export function widgetFor(service: Service, variant?: Variant): WidgetSpec | undefined {
+	const widget = resolve(service.capability);
 	if (!widget) return undefined;
 	const allowed = Object.keys(widget.sizes) as Variant[];
 	return {
@@ -49,40 +54,48 @@ export function widgetFor(service: Service, variant?: Variant, pack?: PackInfo):
 			label: service.label,
 			online: service.online,
 			confirm: widget.confirm ?? false,
-			viewonly: options.readonly,
+			viewonly: readonly(service),
 			variant: variant && allowed.includes(variant) ? variant : allowed.includes('full') ? 'full' : allowed[0],
 			...(service.capability === 'Contexts' ? { contexts: options.contexts, label: m.cap_Contexts() } : {})
 		}
 	};
 }
 
+/** Generic widget of one property: switch, number or value, from its schema. */
+export function propertySpec(service: Service, name: string): WidgetSpec | undefined {
+	const schema = service.properties[name];
+	if (!schema || schema.uriVariables) return undefined; // parameterised: not relayed yet
+	const writable = !schema.readOnly && !readonly(service);
+	const tag =
+		writable && schema.type === 'boolean'
+			? 'eria-switch'
+			: writable && (schema.type === 'number' || schema.type === 'integer')
+				? 'eria-number'
+				: 'eria-value';
+	return {
+		key: `p:${service.thing}:${name}`,
+		tag,
+		props: { thing: client.thing(service.thing), property: name, schema, label: schema.title ?? name, online: service.online, viewonly: readonly(service) }
+	};
+}
+
+/** Button of one action; input-less actions only. */
+export function actionSpec(service: Service, name: string): WidgetSpec | undefined {
+	const action = service.actions[name];
+	if (!action || action.input !== undefined) return undefined;
+	return {
+		key: `a:${service.thing}:${name}`,
+		tag: 'eria-button',
+		props: { thing: client.thing(service.thing), action: name, label: action.title ?? name, online: service.online, viewonly: readonly(service) }
+	};
+}
+
 /** Generic widgets for a service: one per property, one per input-less action. */
-export function widgetsFor(service: Service, pack?: PackInfo): WidgetSpec[] {
-	const capability = widgetFor(service, undefined, pack);
+export function widgetsFor(service: Service): WidgetSpec[] {
+	const capability = widgetFor(service);
 	if (capability) return [capability];
-	const thing = client.thing(service.thing);
-	const specs: WidgetSpec[] = [];
-	for (const [name, schema] of Object.entries(service.properties)) {
-		if (schema.uriVariables) continue; // parameterised: not relayed yet
-		const writable = !schema.readOnly;
-		const tag =
-			writable && schema.type === 'boolean'
-				? 'eria-switch'
-				: writable && (schema.type === 'number' || schema.type === 'integer')
-					? 'eria-number'
-					: 'eria-value';
-		const label = schema.title ?? name;
-		specs.push({ key: `p:${name}`, tag, props: { thing, property: name, schema, label, online: service.online, viewonly: options.readonly } });
-	}
-	for (const [name, action] of Object.entries(service.actions)) {
-		if (action.input === undefined) {
-			const label = action.title ?? name;
-			specs.push({
-				key: `a:${name}`,
-				tag: 'eria-button',
-				props: { thing, action: name, label, online: service.online, viewonly: options.readonly }
-			});
-		}
-	}
-	return specs;
+	return [
+		...Object.keys(service.properties).map((p) => propertySpec(service, p)),
+		...Object.keys(service.actions).map((a) => actionSpec(service, a))
+	].filter((spec) => spec !== undefined);
 }

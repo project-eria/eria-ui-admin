@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Sign-in: pick your profile, type your PIN.
 	import { onMount, tick } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { client, OpError, type Profile } from './client/eria.ts';
 	import { m } from './paraglide/messages.js';
 
@@ -29,7 +30,8 @@
 		busy = true;
 		error = '';
 		try {
-			await client.login(selected, pin); // the app then shows itself (state.svelte.ts)
+			await client.login(selected, pin);
+			await goto('/'); // back to the terminal's pages, now with the profile's
 		} catch (err) {
 			const refused = err instanceof OpError && err.type === 'refused';
 			error = refused && err.retryAfter > 0
@@ -46,7 +48,7 @@
 	}
 </script>
 
-<main id="content" class="login">
+<div class="login">
 	<h1>{m.login_heading()}</h1>
 	<form onsubmit={submit} novalidate>
 		<fieldset>
@@ -82,13 +84,12 @@
 
 		<button type="submit" disabled={busy}>{m.login_submit()}</button>
 	</form>
-</main>
+</div>
 
 <style>
 	.login {
 		max-inline-size: 32rem;
-		margin-inline: auto;
-		padding: 2rem 1rem;
+		padding-block: 1rem;
 	}
 	h1 {
 		font-size: 1.75rem;
