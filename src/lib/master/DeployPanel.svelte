@@ -1,10 +1,19 @@
 <script lang="ts">
 	// Deploying one catalog app (lot 20c, from ui-admin): version, placement
 	// (package tags, extra tags or one node), configuration, and for a deployed
-	// app: change version or placement, edit the config, remove it.
+	// app: change version or placement, edit the config, remove it. Shown in
+	// the Catalogue's Dialog; every change asks in an AlertDialog (lot 21).
 	import { act } from './master.svelte.ts';
 	import { deployableVersions, latestStable, nodeCompat, placeholders, versionLess, type NodeCompat } from './catalog';
 	import type { CatalogApp, DeploymentInfo, NodeInfo, PlacementInfo } from './types';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '../paraglide/messages.js';
 
 	let { name, app, deployment, nodes }: { name: string; app: CatalogApp; deployment?: DeploymentInfo; nodes: Record<string, NodeInfo> } =
@@ -61,8 +70,11 @@
 		return m.deploy_placement_package();
 	}
 
-	async function run(action: string, value: Record<string, unknown>, ask?: string) {
-		if (ask && !confirm(ask)) return;
+	// The change waiting for its confirmation.
+	let asking = $state<{ text: string; label: string; destructive: boolean; run: () => void } | null>(null);
+	const confirmThen = (text: string, label: string, run: () => void, destructive = false) => (asking = { text, label, destructive, run });
+
+	async function run(action: string, value: Record<string, unknown>) {
 		busy = true;
 		try {
 			await act(action, value);
@@ -85,194 +97,147 @@
 	const id = (part: string) => `deploy-${part}-${name}`;
 </script>
 
-<div class="panel">
+<div class="grid gap-4">
 	{#if versions.length === 0}
-		<p class="muted">{m.deploy_no_version()}</p>
+		<p class="text-muted-foreground">{m.deploy_no_version()}</p>
 	{:else}
 		{#if deployment}
 			<p>{m.deploy_current({ version: deployment.version, placement: placementLabel(deployment.placement) })}</p>
 		{/if}
 
-		<label for={id('version')}>{m.master_version()}</label>
-		<select id={id('version')} bind:value={version}>
-			{#each versions as v (v.version + v.source)}
-				<option value={v.version}
-					>{v.version}{v.prerelease ? ` (${m.deploy_prerelease()})` : ''}{v.source === 'local' ? ` (${m.deploy_local()})` : ''}{deployment?.version === v.version
-						? ` — ${m.deploy_current_marker()}`
-						: ''}</option
-				>
-			{/each}
-		</select>
+		<Field.Field>
+			<Field.Label for={id('version')}>{m.master_version()}</Field.Label>
+			<NativeSelect.Root id={id('version')} class="w-full" bind:value={version}>
+				{#each versions as v (v.version + v.source)}
+					<NativeSelect.Option value={v.version}
+						>{v.version}{v.prerelease ? ` (${m.deploy_prerelease()})` : ''}{v.source === 'local' ? ` (${m.deploy_local()})` : ''}{deployment?.version === v.version
+							? ` — ${m.deploy_current_marker()}`
+							: ''}</NativeSelect.Option
+					>
+				{/each}
+			</NativeSelect.Root>
+		</Field.Field>
 
-		<fieldset>
-			<legend>{m.deploy_placement()}</legend>
-			<label class="check"><input type="radio" bind:group={mode} value="auto" /> {m.deploy_placement_package()}</label>
-			<label class="check"><input type="radio" bind:group={mode} value="tags" /> {m.deploy_placement_tags()}</label>
+		<Field.Set>
+			<Field.Legend variant="label">{m.deploy_placement()}</Field.Legend>
+			<RadioGroup.Root bind:value={mode} class="grid gap-2">
+				{#each [{ v: 'auto', label: m.deploy_placement_package() }, { v: 'tags', label: m.deploy_placement_tags() }, { v: 'node', label: m.deploy_placement_node() }] as o (o.v)}
+					<Field.Field orientation="horizontal">
+						<RadioGroup.Item value={o.v} id={id(`mode-${o.v}`)} />
+						<Label for={id(`mode-${o.v}`)} class="font-normal">{o.label}</Label>
+					</Field.Field>
+				{/each}
+			</RadioGroup.Root>
 			{#if mode === 'tags'}
-				<label for={id('tags')}>{m.master_tags()}</label>
-				<input id={id('tags')} bind:value={extraTags} autocomplete="off" aria-describedby={id('tags-help')} />
-				<p id={id('tags-help')} class="muted">{m.deploy_tags_help()}</p>
+				<Field.Field>
+					<Field.Label for={id('tags')}>{m.master_tags()}</Field.Label>
+					<Input id={id('tags')} bind:value={extraTags} autocomplete="off" aria-describedby={id('tags-help')} />
+					<Field.Description id={id('tags-help')}>{m.deploy_tags_help()}</Field.Description>
+				</Field.Field>
 			{/if}
-			<label class="check"><input type="radio" bind:group={mode} value="node" /> {m.deploy_placement_node()}</label>
 			{#if mode === 'node'}
-				<label for={id('node')}>{m.deploy_node()}</label>
-				<select id={id('node')} bind:value={pinned}>
-					<option value="" disabled>{m.card_choose()}</option>
-					{#each Object.keys(nodes).sort() as n (n)}<option value={n}>{n}</option>{/each}
-				</select>
+				<Field.Field>
+					<Field.Label for={id('node')}>{m.deploy_node()}</Field.Label>
+					<NativeSelect.Root id={id('node')} class="w-full" bind:value={pinned}>
+						<NativeSelect.Option value="" disabled>{m.card_choose()}</NativeSelect.Option>
+						{#each Object.keys(nodes).sort() as n (n)}<NativeSelect.Option value={n}>{n}</NativeSelect.Option>{/each}
+					</NativeSelect.Root>
+				</Field.Field>
 			{/if}
-		</fieldset>
+		</Field.Set>
 
-		<h4>{m.deploy_nodes()}</h4>
-		<ul class="compat">
-			{#each compat as c (c.node)}<li>{c.node} — {reasonText(c)}</li>{/each}
-		</ul>
+		<section class="grid gap-1" aria-labelledby={id('nodes')}>
+			<h3 id={id('nodes')} class="font-semibold">{m.deploy_nodes()}</h3>
+			<ul class="list-disc ps-5">
+				{#each compat as c (c.node)}<li><span class="font-semibold">{c.node}</span> — {reasonText(c)}</li>{/each}
+			</ul>
+		</section>
 
 		{#if config !== null}
-			<label for={id('config')}>{m.deploy_config()}</label>
-			<textarea
-				id={id('config')}
-				rows="10"
-				spellcheck="false"
-				bind:value={config}
-				oninput={() => (configTouched = true)}
-				aria-describedby={id('config-help')}
-			></textarea>
-			<p id={id('config-help')} class={todo.length ? 'error' : 'muted'}>
-				{todo.length ? m.deploy_config_todo({ fields: todo.join(', ') }) : m.deploy_config_help()}
-			</p>
+			<Field.Field data-invalid={todo.length ? true : undefined}>
+				<Field.Label for={id('config')}>{m.deploy_config()}</Field.Label>
+				<Textarea
+					id={id('config')}
+					rows={10}
+					spellcheck="false"
+					class="font-mono"
+					bind:value={config}
+					oninput={() => (configTouched = true)}
+					aria-describedby={id('config-help')}
+					aria-invalid={todo.length ? 'true' : undefined}
+				/>
+				<p id={id('config-help')} class={todo.length ? 'font-semibold text-destructive' : 'text-muted-foreground'}>
+					{todo.length ? m.deploy_config_todo({ fields: todo.join(', ') }) : m.deploy_config_help()}
+				</p>
+			</Field.Field>
 		{/if}
 
-		<div class="buttons">
+		<div class="flex flex-wrap gap-2">
 			{#if !deployment}
-				<button
-					type="button"
-					class="primary"
-					disabled={busy || targets.length === 0 || todo.length > 0}
-					onclick={() => run('deployApp', { app: name, version, placement, config })}
-					>{m.deploy_go()}<span class="vh"> {name}</span></button
+				<Button disabled={busy || targets.length === 0 || todo.length > 0} onclick={() => run('deployApp', { app: name, version, placement, config })}
+					>{m.deploy_go()}<span class="sr-only"> {name}</span></Button
 				>
 			{:else}
 				{#if version !== deployment.version}
-					<button
-						type="button"
+					<Button
+						variant="outline"
 						disabled={busy}
 						onclick={() =>
-							run(
-								'setAppVersion',
-								{ app: name, version },
-								versionLess(version, deployment.version) ? m.deploy_confirm_rollback({ version }) : m.deploy_confirm_version({ version })
-							)}>{m.deploy_change_version()}<span class="vh"> {name}</span></button
+							confirmThen(
+								versionLess(version, deployment!.version) ? m.deploy_confirm_rollback({ version }) : m.deploy_confirm_version({ version }),
+								m.deploy_change_version(),
+								() => run('setAppVersion', { app: name, version })
+							)}>{m.deploy_change_version()}<span class="sr-only"> {name}</span></Button
 					>
 				{/if}
-				<button type="button" disabled={busy} onclick={() => run('setAppPlacement', { app: name, placement: placement ?? null }, m.deploy_confirm_placement())}
-					>{m.deploy_change_placement()}<span class="vh"> {name}</span></button
+				<Button
+					variant="outline"
+					disabled={busy}
+					onclick={() => confirmThen(m.deploy_confirm_placement(), m.deploy_change_placement(), () => run('setAppPlacement', { app: name, placement: placement ?? null }))}
+					>{m.deploy_change_placement()}<span class="sr-only"> {name}</span></Button
 				>
 				{#if config === null}
-					<button type="button" disabled={busy} onclick={loadConfig}>{m.deploy_edit_config()}<span class="vh"> {name}</span></button>
+					<Button variant="outline" disabled={busy} onclick={loadConfig}>{m.deploy_edit_config()}<span class="sr-only"> {name}</span></Button>
 				{:else}
-					<button
-						type="button"
+					<Button
+						variant="outline"
 						disabled={busy || todo.length > 0}
-						onclick={async () => {
-							await run('setAppConfig', { app: name, config }, m.deploy_confirm_config());
-							config = null;
-						}}>{m.deploy_save_config()}<span class="vh"> {name}</span></button
+						onclick={() =>
+							confirmThen(m.deploy_confirm_config(), m.deploy_save_config(), async () => {
+								await run('setAppConfig', { app: name, config });
+								config = null;
+							})}>{m.deploy_save_config()}<span class="sr-only"> {name}</span></Button
 					>
 				{/if}
-				<button type="button" class="danger" disabled={busy} onclick={() => run('removeApp', { app: name }, m.deploy_confirm_remove({ app: name }))}
-					>{m.deploy_remove()}<span class="vh"> {name}</span></button
+				<Button
+					variant="outline"
+					class="border-destructive text-destructive"
+					disabled={busy}
+					onclick={() => confirmThen(m.deploy_confirm_remove({ app: name }), m.deploy_remove(), () => run('removeApp', { app: name }), true)}
+					>{m.deploy_remove()}<span class="sr-only"> {name}</span></Button
 				>
 			{/if}
 		</div>
 	{/if}
-	<p class="result" role="status">{message}</p>
+	<p class="text-muted-foreground empty:hidden" role="status">{message}</p>
 </div>
 
-<style>
-	.panel {
-		display: grid;
-		gap: 0.5rem;
-		padding: 0.75rem 1rem;
-		border: 2px dashed var(--eria-line);
-		border-radius: var(--eria-radius);
-	}
-	.panel p {
-		margin: 0;
-	}
-	label {
-		font-weight: 600;
-	}
-	label.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-block-size: 2.75rem;
-		font-weight: 400;
-	}
-	label.check input {
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-	}
-	fieldset {
-		display: grid;
-		gap: 0.25rem;
-		margin: 0;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-	}
-	legend {
-		font-weight: 600;
-	}
-	h4 {
-		margin: 0.5rem 0 0;
-		font-size: 1rem;
-	}
-	.compat {
-		margin: 0;
-		padding-inline-start: 1.25rem;
-	}
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-	.muted {
-		color: var(--eria-muted);
-	}
-	.error {
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	.result:empty {
-		display: none;
-	}
-	button,
-	input:not([type='radio']),
-	select,
-	textarea {
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-	}
-	textarea {
-		font-family: ui-monospace, monospace;
-	}
-	button {
-		cursor: pointer;
-	}
-	.primary {
-		background: var(--eria-ink);
-		color: var(--eria-surface);
-		border-color: transparent;
-	}
-	.danger {
-		border-color: var(--eria-danger);
-		color: var(--eria-danger);
-	}
-</style>
+<AlertDialog.Root open={asking !== null} onOpenChange={(o) => !o && (asking = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{asking?.label}</AlertDialog.Title>
+			<AlertDialog.Description>{asking?.text}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant={asking?.destructive ? 'destructive' : 'default'}
+				onclick={() => {
+					const go = asking!.run;
+					asking = null;
+					go();
+				}}>{asking?.label}</AlertDialog.Action
+			>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

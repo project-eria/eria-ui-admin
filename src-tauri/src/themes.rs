@@ -168,6 +168,10 @@ fn check(id: &str, hash: &str, archive: &[u8], sig: &str) -> Result<Theme, Strin
             return Err(format!("aspect {} without its CSS file", aspect["id"]));
         }
     }
+    // Set by the app, never by the theme: covered by its own accessibility
+    // report or not (THEMES.md, Accessibility).
+    let mut manifest = manifest;
+    manifest["verified"] = Value::Bool(files.contains_key("REPORT.md"));
     Ok(Theme {
         hash: hash.into(),
         manifest,
@@ -253,6 +257,7 @@ mod tests {
             .load("minimal", "h1", &STANDARD.encode(ARCHIVE), SIG)
             .unwrap();
         assert_eq!(manifest["name"], "Minimal (test technique)");
+        assert_eq!(manifest["verified"], false); // no REPORT.md in the archive
         assert!(themes.file("/minimal/index.js").is_some());
         assert!(themes.file("/other/index.js").is_none());
         assert!(themes.file("/_sdk/eria-widgets.js").is_some());

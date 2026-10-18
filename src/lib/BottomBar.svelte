@@ -18,7 +18,7 @@
 			aria-current={active ? 'page' : undefined}
 			class={[
 				'grid min-h-11 min-w-16 justify-items-center gap-0.5 px-2 pt-2 text-xs font-semibold',
-				active ? 'text-foreground shadow-[inset_0_3px_0_var(--foreground)]' : 'text-muted-foreground'
+				active ? 'text-foreground shadow-[inset_0_3px_0_var(--foreground)] forced-colors:underline' : 'text-muted-foreground'
 			]}><link.icon aria-hidden="true" class="size-5" /><span class="max-w-20 truncate">{link.label()}</span></a
 		>
 	{/each}

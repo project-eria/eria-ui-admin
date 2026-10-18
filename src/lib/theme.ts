@@ -12,6 +12,8 @@ export interface ThemeManifest {
 	id: string;
 	name: string;
 	entry?: string;
+	/** Set by the app (Rust side): the theme ships its REPORT.md. */
+	verified?: boolean;
 	aspects?: { id: string; name: string; css: string; scheme?: string }[];
 	/** Page types; the versions of one layout share its `layout` id (default: their tag). */
 	pages?: { tag: string; layout?: string; terminals?: string[] }[];

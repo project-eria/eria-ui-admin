@@ -8,6 +8,8 @@
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* shadcn's data-* variants (data-open, data-active, data-horizontal…) used by its components. */
+@import 'shadcn-svelte/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
 

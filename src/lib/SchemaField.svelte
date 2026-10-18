@@ -1,6 +1,12 @@
 <script lang="ts">
 	// A value typed from a WoT data schema: a field per simple type (or per
 	// property of a simple object), JSON text for anything else.
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from './paraglide/messages.js';
 
 	type Schema = {
@@ -41,114 +47,59 @@
 
 {#snippet field(fid: string, name: string, s: Schema, current: unknown, key: string | null)}
 	{#if s.enum}
-		<label for={fid}>{name}</label>
-		<select id={fid} value={current ?? ''} onchange={(e) => setField(key, s, e.currentTarget.value)}>
-			<option value="" disabled>{m.card_choose()}</option>
-			{#each s.enum as option (String(option))}<option value={option}>{String(option)}</option>{/each}
-		</select>
+		<Field.Field>
+			<Field.Label for={fid}>{name}</Field.Label>
+			<NativeSelect.Root id={fid} value={String(current ?? '')} onchange={(e) => setField(key, s, e.currentTarget.value)}>
+				<NativeSelect.Option value="" disabled>{m.card_choose()}</NativeSelect.Option>
+				{#each s.enum as option (String(option))}<NativeSelect.Option value={String(option)}>{String(option)}</NativeSelect.Option>{/each}
+			</NativeSelect.Root>
+		</Field.Field>
 	{:else if s.type === 'boolean'}
-		<label class="check" for={fid}>
-			<input id={fid} type="checkbox" checked={current === true} onchange={(e) => setField(key, s, e.currentTarget.checked)} />
-			{name}
-		</label>
+		<Field.Field orientation="horizontal">
+			<Checkbox id={fid} checked={current === true} onCheckedChange={(checked) => setField(key, s, checked)} />
+			<Label for={fid}>{name}</Label>
+		</Field.Field>
 	{:else}
-		<label for={fid}>{name}{s.unit ? ` (${s.unit})` : ''}</label>
-		<input
-			id={fid}
-			type={s.type === 'number' || s.type === 'integer' ? 'number' : 'text'}
-			step={s.type === 'integer' ? 1 : 'any'}
-			min={s.minimum}
-			max={s.maximum}
-			value={current ?? ''}
-			oninput={(e) => setField(key, s, e.currentTarget.value)}
-			autocomplete="off"
-		/>
+		<Field.Field>
+			<Field.Label for={fid}>{name}{s.unit ? ` (${s.unit})` : ''}</Field.Label>
+			<Input
+				id={fid}
+				type={s.type === 'number' || s.type === 'integer' ? 'number' : 'text'}
+				step={s.type === 'integer' ? 1 : 'any'}
+				min={s.minimum}
+				max={s.maximum}
+				value={current ?? ''}
+				oninput={(e) => setField(key, s, e.currentTarget.value)}
+				autocomplete="off"
+			/>
+		</Field.Field>
 	{/if}
 {/snippet}
 
 {#if asObject}
-	<fieldset>
-		<legend>{label}</legend>
-		{#each Object.entries(schema.properties!) as [key, s] (key)}
-			<div class="row">
+	<Field.Set class="rounded-md border border-input p-3">
+		<Field.Legend variant="label">{label}</Field.Legend>
+		<Field.Group class="gap-3">
+			{#each Object.entries(schema.properties!) as [key, s] (key)}
 				{@render field(`${id}-${key}`, (s.title ?? key) + (schema.required?.includes(key) ? ' *' : ''), s, (value as Record<string, unknown>)?.[key], key)}
-			</div>
-		{/each}
-	</fieldset>
+			{/each}
+		</Field.Group>
+	</Field.Set>
 {:else if simple(schema)}
-	<div class="row">{@render field(id, label, schema, value, null)}</div>
+	{@render field(id, label, schema, value, null)}
 {:else}
-	<div class="row">
-		<label for={id}>{label} <span class="muted">(JSON)</span></label>
-		<textarea
+	<Field.Field data-invalid={jsonError ? true : undefined}>
+		<Field.Label for={id}>{label} <span class="font-normal text-muted-foreground">(JSON)</span></Field.Label>
+		<Textarea
 			{id}
-			rows="4"
+			rows={4}
 			spellcheck="false"
+			class="font-mono"
 			value={text}
 			oninput={(e) => setJson(e.currentTarget.value)}
 			aria-invalid={jsonError ? 'true' : undefined}
 			aria-describedby="{id}-error"
-		></textarea>
-		<p class="error" id="{id}-error">{jsonError}</p>
-	</div>
+		/>
+		<p class="font-semibold text-destructive empty:hidden" id="{id}-error">{jsonError}</p>
+	</Field.Field>
 {/if}
-
-<style>
-	fieldset {
-		display: grid;
-		gap: 0.5rem;
-		margin: 0;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-	}
-	legend {
-		font-weight: 600;
-	}
-	.row {
-		display: grid;
-		gap: 0.25rem;
-	}
-	label {
-		font-weight: 600;
-	}
-	label.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-block-size: 2.75rem;
-	}
-	label.check input {
-		inline-size: 1.25rem;
-		block-size: 1.25rem;
-	}
-	input:not([type='checkbox']),
-	select,
-	textarea {
-		min-block-size: 2.75rem;
-		padding: 0.375rem 0.75rem;
-		border: 1px solid var(--eria-line);
-		border-radius: calc(var(--eria-radius) - 0.25rem);
-		background: var(--eria-surface);
-		color: var(--eria-ink);
-		font: inherit;
-	}
-	textarea {
-		font-family: ui-monospace, monospace;
-	}
-	textarea[aria-invalid='true'] {
-		border: 2px solid var(--eria-danger);
-	}
-	.muted {
-		color: var(--eria-muted);
-		font-weight: 400;
-	}
-	.error {
-		margin: 0;
-		color: var(--eria-danger);
-		font-weight: 600;
-	}
-	.error:empty {
-		display: none;
-	}
-</style>

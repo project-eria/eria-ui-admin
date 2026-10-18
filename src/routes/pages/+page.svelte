@@ -124,6 +124,7 @@
 						</div>
 						<ul class="flex flex-wrap gap-1.5" aria-label={m.page_fixed()}>
 							<li><Badge variant="secondary">{themeName(p.theme)}</Badge></li>
+							{#if p.theme && app.themes[p.theme]?.verified === false}<li><Badge variant="outline" class="border-warning text-warning">{m.theme_unverified()}</Badge></li>{/if}
 							<li><Badge variant="secondary">{aspectName(p)}</Badge></li>
 							<li><Badge variant="secondary">{layoutName(p.theme, p.layout)}</Badge></li>
 						</ul>
@@ -153,7 +154,7 @@
 					<Field.Legend bind:ref={stepHeading} tabindex={-1}>{m.wizard_theme()}</Field.Legend>
 					<RadioGroup.Root value={theme} onValueChange={chooseTheme} class="grid gap-2">
 						{@render choice('theme', '', 'Base', m.wizard_base_help())}
-						{#each Object.values(app.themes) as t (t.id)}{@render choice('theme', t.id, t.name)}{/each}
+						{#each Object.values(app.themes) as t (t.id)}{@render choice('theme', t.id, t.verified ? t.name : `${t.name} (${m.theme_unverified()})`, t.verified ? undefined : m.theme_unverified_help())}{/each}
 					</RadioGroup.Root>
 				</Field.Set>
 			{:else if step === 1}

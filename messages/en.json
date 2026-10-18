@@ -484,5 +484,7 @@
 	"catalog_all_kinds": "All types",
 	"catalog_nodes": "{count} nodes",
 	"catalog_deploy": "Deploy",
-	"catalog_do_update": "Update"
+	"catalog_do_update": "Update",
+	"theme_unverified": "unverified",
+	"theme_unverified_help": "This theme has no accessibility report: nothing guarantees everyone can use it. Base can."
 }

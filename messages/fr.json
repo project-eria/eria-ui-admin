@@ -484,5 +484,7 @@
 	"catalog_all_kinds": "Tous les types",
 	"catalog_nodes": "{count} nœuds",
 	"catalog_deploy": "Déployer",
-	"catalog_do_update": "Mettre à jour"
+	"catalog_do_update": "Mettre à jour",
+	"theme_unverified": "non vérifié",
+	"theme_unverified_help": "Ce thème n'a pas de rapport d'accessibilité : rien ne garantit qu'il soit utilisable par tous. Base l'est."
 }

@@ -1255,9 +1255,13 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
 - Vérifié : `pnpm check` (0 erreur), 20 tests, build, `go test -race`, `cargo clippy` /
   `cargo test`, contrôle statique A11Y. **Non vérifié rendu** (fenêtre Tauri) : axe, clavier,
   VoiceOver — REPORT.md note 14.
-- Écarts connus : le panneau de déploiement (Catalogue) garde ses styles du lot 20c dans le
-  Dialog ; la mention « non vérifié » des thèmes sans rapport d'accessibilité attend un champ
-  du manifeste ; `SchemaField` garde ses contrôles natifs de 44 px.
+- Retouches après l'essai de Cédric (2026-10-16/18) : feuille `shadcn-svelte/tailwind.css`
+  importée (ses variantes `data-active`, `data-open`, `data-horizontal`… manquaient : fond
+  actif sur tous les liens, groupes de filtres cassés) ; page courante marquée par une barre
+  et du gras (le fond seul était à 1,18:1) ; filtre sélectionné et bouton enfoncé inversés ;
+  panneau de déploiement et `SchemaField` passés en composants shadcn, confirmations du
+  déploiement en AlertDialog ; thème sans `REPORT.md` signalé « non vérifié » (champ
+  `verified` posé par le côté Rust) dans l'assistant et sur les cartes de Pages.
 
 ## 9. Hors périmètre / dépendances externes
 

@@ -32,6 +32,7 @@
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.12.3",
     "@types/node": "^24.19.1",
+    "shadcn-svelte": "^1.7.0",
     "svelte": "^5.57.1",
     "svelte-check": "^4.7.6",
     "tailwind-variants": "^3.3.1",
