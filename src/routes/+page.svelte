@@ -9,8 +9,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	$effect(() => {
-		if (app.pages.length > 0) void goto(`/page/${app.pages[0].id}`, { replaceState: true });
-		else if (app.me?.level === 0) void goto('/pages', { replaceState: true });
+		if (app.pages.length > 0) void goto(`/page/${app.pages[0].id}`, { replace: true });
+		else if (app.me?.level === 0) void goto('/pages', { replace: true });
 	});
 </script>
 

@@ -304,7 +304,21 @@
 	"master_stop": "Stop",
 	"master_log": "Log",
 	"master_log_of": "Log of {app} ({time})",
-	"master_log_loaded": "Log of {app}: {count} lines.",
+	"master_log_loaded": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Log of {app}: {count} line.",
+				"countPlural=other": "Log of {app}: {count} lines."
+			}
+		}
+	],
 	"master_filter": "Filter",
 	"master_events": "Events",
 	"master_devices": "Managed devices",
@@ -389,13 +403,41 @@
 	"master_app_failed": "Failed",
 	"master_app_waiting": "Waiting",
 	"master_app_failed_on": "{app} failed on {node}",
-	"master_restarts_n": "{count} restarts.",
+	"master_restarts_n": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} restart.",
+				"countPlural=other": "{count} restarts."
+			}
+		}
+	],
 	"master_see_log": "See the log",
 	"master_no_token": "The master token is not saved: actions are refused.",
 	"master_summary": "Summary",
 	"master_kpi_nodes": "Nodes online",
 	"master_kpi_failed": "Failed apps",
-	"master_kpi_of_apps": "of {count} apps",
+	"master_kpi_of_apps": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "of {count} app",
+				"countPlural=other": "of {count} apps"
+			}
+		}
+	],
 	"master_kpi_waiting": "Devices waiting",
 	"master_kpi_last": "Last event",
 	"master_when": "When",
@@ -408,7 +450,7 @@
 	"preview": "Preview",
 	"preview_close": "Close the preview",
 	"page_fixed": "Theme, aspect and layout (fixed at creation)",
-	"page_unshown": "{count} elements can't be shown on this terminal.",
+	"page_unshown": "Elements that can't be shown on this terminal: {count}.",
 	"card_up_named": "Move {name} up",
 	"card_down_named": "Move {name} down",
 	"settings_live": "Changes apply to the page at once; save the page to keep them.",
@@ -422,7 +464,21 @@
 	"add_none": "No function found.",
 	"element_is_hidden": "hidden",
 	"pages_intro": "The pages of the house, shown on every terminal.",
-	"pages_count": "{count} elements",
+	"pages_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} element",
+				"countPlural=other": "{count} elements"
+			}
+		}
+	],
 	"wizard_theme": "Theme",
 	"wizard_aspect": "Aspect",
 	"wizard_layout": "Layout",
@@ -452,7 +508,21 @@
 	"no_page_text": "Sign in as an administrator to create the first page of the house. It will be shown on every terminal.",
 	"server_manual": "Type an address",
 	"server_connecting": "Connecting to {name}…",
-	"pin_count": "{count} digits typed.",
+	"pin_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} digit typed.",
+				"countPlural=other": "{count} digits typed."
+			}
+		}
+	],
 	"pin_keypad": "Keypad",
 	"pin_erase": "Erase",
 	"pin_submit": "Confirm",
@@ -465,7 +535,21 @@
 	"things_search": "Search a device",
 	"things_filter": "Filter the devices",
 	"filter_all": "All",
-	"things_count": "{count} devices",
+	"things_count": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} device",
+				"countPlural=other": "{count} devices"
+			}
+		}
+	],
 	"thing_col": "Device",
 	"thing_capabilities": "Capabilities",
 	"copied": "Copied.",
@@ -482,9 +566,25 @@
 	"catalog_updates": "Updates ({count})",
 	"catalog_kind": "App type",
 	"catalog_all_kinds": "All types",
-	"catalog_nodes": "{count} nodes",
+	"catalog_nodes": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} node",
+				"countPlural=other": "{count} nodes"
+			}
+		}
+	],
 	"catalog_deploy": "Deploy",
 	"catalog_do_update": "Update",
 	"theme_unverified": "unverified",
-	"theme_unverified_help": "This theme has no accessibility report: nothing guarantees everyone can use it. Base can."
+	"theme_unverified_help": "This theme has no accessibility report: nothing guarantees everyone can use it. Base can.",
+	"breadcrumb": "Breadcrumb",
+	"thing_breadcrumb": "Path to the device"
 }

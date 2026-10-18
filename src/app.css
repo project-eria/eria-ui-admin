@@ -252,6 +252,17 @@
 		outline: var(--focus-width) solid var(--ring);
 		outline-offset: 2px;
 	}
+	/* Reduced motion: dialogs and sheets appear without sliding or zooming.
+	   Near-zero rather than none, so bits-ui still gets its animationend. */
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
 }
 
 /* Grid of a Base page: ≥ 4 columns on a phone, rows that grow when a card

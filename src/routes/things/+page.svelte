@@ -140,7 +140,7 @@
 			{#each shown as t (t.id)}
 				<Table.Row>
 					<Table.Head scope="row" class="whitespace-normal">
-						<a href="/things/{encodeURIComponent(t.id)}" class="font-semibold underline-offset-4 hover:underline">{t.title}</a>
+						<a href="/things/{encodeURIComponent(t.id)}" class="inline-flex min-h-(--control-h) items-center font-semibold underline underline-offset-4">{t.title}</a>
 						<span class="block font-mono text-xs font-normal break-all text-muted-foreground">{t.id}</span>
 					</Table.Head>
 					<Table.Cell class="whitespace-normal">{capabilities(t.id) || '—'}</Table.Cell>

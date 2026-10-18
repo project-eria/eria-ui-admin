@@ -111,7 +111,7 @@
 					<Table.Head scope="row">
 						<span class="flex items-center gap-2">
 							<Avatar.Root class="size-8"><Avatar.Fallback aria-hidden="true">{initials(p.name)}</Avatar.Fallback></Avatar.Root>
-							<Button variant="link" class="h-auto p-0 text-base font-semibold" onclick={() => open(p)}>{p.name}</Button>
+							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(p)}>{p.name}</Button>
 						</span>
 					</Table.Head>
 					<Table.Cell>{levelLabel(p.level ?? 9)}</Table.Cell>

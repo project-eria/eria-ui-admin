@@ -97,7 +97,7 @@
 			{#each sorted as t (t.id)}
 				<Table.Row>
 					<Table.Head scope="row">
-						<Button variant="link" class="h-auto p-0 text-base font-semibold" onclick={() => open(t)}>
+						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(t)}>
 							{t.name || m.terminal_unnamed()}
 						</Button>
 					</Table.Head>

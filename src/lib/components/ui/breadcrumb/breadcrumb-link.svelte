@@ -16,7 +16,7 @@
 
 	const attrs = $derived({
 		"data-slot": "breadcrumb-link",
-		class: cn("hover:text-foreground transition-colors", className),
+		class: cn("hover:text-foreground transition-colors inline-flex min-h-(--control-h) items-center underline underline-offset-4", className),
 		href,
 		...restProps,
 	});

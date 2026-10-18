@@ -70,7 +70,9 @@ client.onStatus = (thing, online) => {
 	for (const s of app.services) if (s.thing === thing) s.online = online;
 };
 client.onResources = useResources;
-client.onTerminal = (terminal) => (app.terminal = terminal);
+client.onTerminal = (terminal) => {
+	app.terminal = terminal;
+};
 client.onServers = (servers) => {
 	app.servers = servers;
 	void autoChoose();

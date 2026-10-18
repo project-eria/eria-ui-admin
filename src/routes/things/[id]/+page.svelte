@@ -113,7 +113,7 @@
 	}
 </script>
 
-<Breadcrumb.Root>
+<Breadcrumb.Root aria-label={m.thing_breadcrumb()}>
 	<Breadcrumb.List>
 		<Breadcrumb.Item><Breadcrumb.Link href="/things">{m.nav_things()}</Breadcrumb.Link></Breadcrumb.Item>
 		<Breadcrumb.Separator />

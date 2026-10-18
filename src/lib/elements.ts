@@ -83,7 +83,9 @@ export function elementName(e: Element, services: Service[]): string {
 	const service = serviceOf(e, services);
 	if (e.type === 'service') return service?.label ?? e.thing;
 	if (e.type === 'app') return e.name;
-	return service ? `${service.label} – ${e.name}` : `${e.thing} – ${e.name}`;
+	const title =
+		e.type === 'property' ? service?.properties[e.name]?.title : e.type === 'action' ? service?.actions[e.name]?.title : service?.events?.[e.name]?.title;
+	return `${service?.label ?? e.thing} – ${title ?? e.name}`;
 }
 
 /** Capabilities whose widget sends commands (a confirmation makes sense). */

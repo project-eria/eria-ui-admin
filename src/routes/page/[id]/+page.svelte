@@ -86,7 +86,7 @@
 	// Coming from "create a page": open the edit mode at once.
 	$effect(() => {
 		if (stored && canEdit && !draft && page.url.searchParams.has('edit')) {
-			void goto(`/page/${stored.id}`, { replaceState: true });
+			void goto(`/page/${stored.id}`, { replace: true });
 			void startEdit();
 		}
 	});
@@ -193,6 +193,14 @@
 	// --- "Add": every function the page's theme can show, per service ---
 
 	let adding = $state(false);
+	// bits-ui marks the highlighted option aria-selected but never points the
+	// input at it: screen readers would not announce it (aria-activedescendant).
+	let highlighted = $state('');
+	let activeOption = $state('');
+	$effect(() => {
+		void highlighted;
+		void tick().then(() => (activeOption = document.querySelector('#add-list [role=option][aria-selected=true]')?.id ?? ''));
+	});
 
 	/** Whether the page can draw this element: a Base widget, or one of its theme's. */
 	function drawable(e: Element, service: Service) {
@@ -265,6 +273,7 @@
 	<p class="sr-only" role="status">{announce}</p>
 
 	{#if editing && draft}
+		<h1 class="sr-only">{shown.title}</h1>
 		<section aria-labelledby="edit-heading" class="sticky top-2 z-10 grid gap-3 rounded-lg border bg-card p-3 shadow-sm">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 id="edit-heading" tabindex="-1" bind:this={editHeading} class="mr-auto text-lg font-semibold">{m.edit_heading()}</h2>
@@ -376,9 +385,10 @@
 	{/if}
 {/if}
 
-<Command.Dialog bind:open={adding} title={m.card_add()} description={m.add_help()}>
-	<Command.Input placeholder={m.add_search()} />
-	<Command.List>
+<!-- The dialog scrolls, not the list: no scroll box out of keyboard reach. -->
+<Command.Dialog bind:open={adding} bind:value={highlighted} title={m.card_add()} description={m.add_help()} class="max-h-[80svh] overflow-y-auto">
+	<Command.Input placeholder={m.add_search()} aria-controls="add-list" aria-activedescendant={activeOption || undefined} />
+	<Command.List id="add-list" class="max-h-none overflow-visible">
 		<Command.Empty>{m.add_none()}</Command.Empty>
 		{#each choices as group (group.service.id)}
 			<Command.Group heading={group.service.label}>

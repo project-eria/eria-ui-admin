@@ -1262,6 +1262,15 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   panneau de déploiement et `SchemaField` passés en composants shadcn, confirmations du
   déploiement en AlertDialog ; thème sans `REPORT.md` signalé « non vérifié » (champ
   `verified` posé par le côté Rust) dans l'assistant et sur les cartes de Pages.
+- Vérifications rendues (2026-10-18) : l'interface tourne aussi dans un navigateur, en
+  développement seulement, avec un faux côté Rust et une maison factice
+  (`src/lib/client/mock.ts`, `mockIPC` de Tauri ; `.claude/launch.json`). axe sur les 8 écrans
+  × 4 aspects, les états ouverts et en 375 px : 0 défaut après corrections ; parcours clavier
+  (palette, réglages, connexion). Corrigés : PIN lu à voix haute (champ texte → mot de passe),
+  palette (option surlignée non annoncée), `main` imbriqué, textes anglais cachés (« Close »…),
+  cibles < 44 px en tactile, onglets à 3,96:1, animations sous mouvement réduit, pluriels.
+  Restent pour Cédric : VoiceOver, collage et gestionnaire de mots de passe dans le PIN,
+  couleurs forcées, commande vocale, et la fenêtre Tauri elle-même (REPORT.md note 15).
 
 ## 9. Hors périmètre / dépendances externes
 

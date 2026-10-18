@@ -79,7 +79,9 @@
 
 	onMount(() => {
 		document.documentElement.lang = getLocale();
-		start();
+		// Dev in a plain browser (a11y checks): a pretend Rust side and house.
+		if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) void import('#lib/client/mock.ts').then((mock) => (mock.mockRust(), start()));
+		else start();
 		const onError = (e: Event) => {
 			const { label, message } = (e as CustomEvent<WidgetErrorDetail>).detail;
 			errors.push({ id: nextId++, label, detail: message });
@@ -201,6 +203,8 @@
 	>
 	<Sidebar.Provider open={sidebarOpen}>
 		<Sidebar.Root collapsible="icon">
+			<!-- One landmark for the whole sidebar: brand, pages, this terminal, profile. -->
+			<nav aria-label={m.nav_label()} class="flex min-h-0 flex-1 flex-col">
 			<Sidebar.Header>
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
@@ -219,7 +223,6 @@
 				</Sidebar.Menu>
 			</Sidebar.Header>
 			<Sidebar.Content>
-				<nav aria-label={m.nav_label()}>
 					<Sidebar.Group>
 						<Sidebar.GroupLabel>{m.nav_house()}</Sidebar.GroupLabel>
 						{@render links(pages)}
@@ -230,7 +233,6 @@
 							{@render links(admin)}
 						</Sidebar.Group>
 					{/if}
-				</nav>
 			</Sidebar.Content>
 			<Sidebar.Footer>
 				{#if app.terminal}
@@ -240,6 +242,7 @@
 				{/if}
 				<Sidebar.Menu><Sidebar.MenuItem>{@render userMenu()}</Sidebar.MenuItem></Sidebar.Menu>
 			</Sidebar.Footer>
+			</nav>
 			<Sidebar.Rail />
 		</Sidebar.Root>
 		<Sidebar.Inset>
