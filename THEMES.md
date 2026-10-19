@@ -93,7 +93,7 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
 `eria-signin` to open the sign-in screen, `eria-signout` to sign out (the app asks for
 confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
-in the element's options of the theme (`options.<id>.cell`) and gives the page back.
+in the element's options of the theme (`options.<id>.cell`) and gives the page back. `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » palette and gives the new element that `cell`.
 
 A link to another page is an element `{type: "app", name: "navigation", label, options:
 {<id>: {page}}}`, offered in the editor's palette when a widget of the theme accepts

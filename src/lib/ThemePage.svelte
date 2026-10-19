@@ -10,7 +10,12 @@
 	import { pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
 	import { m } from './paraglide/messages.js';
 
-	let { page, manifest, onPlace }: { page: Page; manifest: ThemeManifest; onPlace?: (element: string, cell: unknown) => void } = $props();
+	let {
+		page,
+		manifest,
+		onPlace,
+		onAdd
+	}: { page: Page; manifest: ThemeManifest; onPlace?: (element: string, cell: unknown) => void; onAdd?: (cell: unknown) => void } = $props();
 	let box = $state<HTMLDivElement>();
 	let leaving = $state(false);
 
@@ -44,7 +49,9 @@
 			'eria-place': (e) => {
 				const { element, cell } = (e as CustomEvent<{ element: string; cell: unknown }>).detail;
 				onPlace?.(element, cell);
-			}
+			},
+			// Edit mode: an empty cell asks for a new element there.
+			'eria-add': (e) => onAdd?.((e as CustomEvent<{ cell: unknown }>).detail.cell)
 		};
 		for (const [name, handler] of Object.entries(handlers)) el.addEventListener(name, handler);
 		return () => {

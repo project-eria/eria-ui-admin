@@ -123,6 +123,7 @@
 				<DropdownMenu.Label>{app.me.name} · {m.level_n({ level: app.me.level ?? 9 })}</DropdownMenu.Label>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Group>
+					{#if isAdmin}<DropdownMenu.Item onSelect={changeServer}>{m.server_change()}</DropdownMenu.Item>{/if}
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>
@@ -191,6 +192,10 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				{#if signedIn}
+					{#if isAdmin && page.params.id && path.startsWith('/page/')}
+						<!-- A theme page has no frame, hence no "Edit" button of its own. -->
+						<DropdownMenu.Item onSelect={() => goto(`/page/${page.params.id}?edit`)}>{m.edit_page()}</DropdownMenu.Item>
+					{/if}
 					<DropdownMenu.Item onSelect={() => goto(isAdmin ? '/pages' : '/')}>{isAdmin ? m.nav_admin() : m.nav_home()}</DropdownMenu.Item>
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
 				{:else}

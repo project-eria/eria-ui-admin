@@ -84,7 +84,7 @@
 		inBase && !editing ? elements.filter((e) => e.type !== 'app' && !(serviceOf(e, app.services) && elementSpec(e, serviceOf(e, app.services)!))) : []
 	);
 
-	// Coming from "create a page": open the edit mode at once.
+	// Coming from "create a page" or the App menu of a theme page: open the edit mode at once.
 	$effect(() => {
 		if (stored && canEdit && !draft && page.url.searchParams.has('edit')) {
 			void goto(`/page/${stored.id}`, { replace: true });
@@ -210,6 +210,15 @@
 	// --- "Add": every function the page's theme can show, per service ---
 
 	let adding = $state(false);
+	// Cell asked for by the theme's preview (an empty cell): the new element goes there.
+	let addCell: unknown = null;
+	const addAt = (cell: unknown) => {
+		addCell = cell;
+		adding = true;
+	};
+	$effect(() => {
+		if (!adding) addCell = null;
+	});
 	// bits-ui marks the highlighted option aria-selected but never points the
 	// input at it: screen readers would not announce it (aria-activedescendant).
 	let highlighted = $state('');
@@ -252,6 +261,7 @@
 
 	async function addElement(c: Choice, service: Service | undefined) {
 		let element: Element = { ...c.element, id: newId() };
+		if (addCell !== null && draft!.theme) element.options = { ...element.options, [draft!.theme]: { ...element.options?.[draft!.theme], cell: addCell } };
 		if (service && element.type === 'service' && !draft!.theme) {
 			const variant = widgetFor(service)!.props.variant as Variant;
 			element = withBase(element, { variant, size: variantsOf(service)[variant]![0] });
@@ -285,9 +295,9 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} />
+	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} />
 	{#if preview}
-		<Button class="fixed right-4 bottom-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
+		<Button class="fixed bottom-4 left-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
 	{/if}
 {:else if !stored}
 	{#if app.pages.length > 0}
