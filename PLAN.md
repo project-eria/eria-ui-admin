@@ -1296,7 +1296,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   Restent pour Cédric : VoiceOver, collage et gestionnaire de mots de passe dans le PIN,
   couleurs forcées, commande vocale, et la fenêtre Tauri elle-même (REPORT.md note 15).
 
-### Lot 22 — fait (2026-10-18), à essayer par Cédric
+### Lot 22 — fait (2026-10-18), essayé par Cédric le 2026-10-19
 
 - **Thème Hex** (`eria-ui-app-themes`, premier vrai thème) passé au contrat SDK 2 :
   manifeste (`pages` : `hex-nest`, layout `nid` ; `widgets` avec `accepts` : lumières,
