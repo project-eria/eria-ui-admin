@@ -18,7 +18,15 @@ export interface ThemeManifest {
 	/** Page types; the versions of one layout share its `layout` id (default: their tag). */
 	pages?: { tag: string; layout?: string; terminals?: string[] }[];
 	widgets?: { tag: string; accepts: Accept[] }[];
-	options?: Record<'theme' | 'page' | 'element', Record<string, { default?: unknown }>>;
+	options?: Record<'theme' | 'page' | 'element', Record<string, ThemeOption>>;
+}
+
+/** An option a theme declares; with a `label`, the page editor offers it (a list when `choices`). */
+export interface ThemeOption {
+	default?: unknown;
+	/** Name of the setting, per language: {fr, en}. */
+	label?: Record<string, string>;
+	choices?: { value: string; label: Record<string, string> }[];
 }
 
 export type Accept = { service?: string; property?: string; action?: boolean | string; event?: boolean | string; app?: string };

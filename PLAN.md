@@ -664,6 +664,29 @@ Points à trancher :
 8. **Satellites cliquables** : pilotage direct (appui = basculer la lumière) ou simple
    navigation vers le détail ?
 
+**Raccordement de Hex à l'app (Cédric, 2026-10-18)** — le visuel est tranché dans la session
+« Propositions design UI général » ; le Hex du 11 octobre (widgets, nid en Storybook, dépôt
+`eria-ui-app-themes` jamais commité) passe au contrat actuel (THEMES.md : SDK 2, archive
+signée, thème choisi par page) :
+- **placement : une case choisie par élément** (coordonnées dans le nid, trous possibles),
+  rangée dans les options Hex de l'élément ; **placée dans le nid lui-même en mode édition** :
+  dans l'éditeur de la page, l'aperçu Hex devient éditable, les cases libres apparaissent en
+  pointillés, on choisit un élément puis sa case (clic, ou flèches au clavier) ; le thème
+  dessine et propose, l'app enregistre (contrat : la page type reçoit un mode édition et
+  émet la case choisie) ;
+- **catégorie et icône** : déduites de la capacité, modifiables par élément dans les réglages
+  de l'éditeur (options d'élément déclarées par le thème) ;
+- **centre, une fois connecté : se déconnecter**, après une confirmation qui appartient à
+  l'app (le thème émet un événement, l'app demande et déconnecte) ; non connecté :
+  `eria-signin` ; plus de modes « préférences » ni « admin » (le Menu de l'app les remplace) ;
+- **aspect de départ : Nuit seulement** (fond noir, liserés lumineux), autonome (ne s'appuie
+  plus sur les variables d'Ardoise) ; Jour plus tard ;
+- à faire au lot de raccordement : manifeste SDK 2 (`pages` avec la page type du nid,
+  `widgets` avec `accepts`, `aspects`, `options`), chemin `/_sdk/eria-widgets.js`, page type
+  `hex-nest` (reçoit `elements`, `session`, `pages`, `options`), événement de déconnexion
+  ajouté au contrat, archive signée par `pack-theme.sh` et déposée dans le dossier `themes`
+  du serveur local, REPORT.md du thème mis à jour.
+
 ## 6. Comptes et rôles (v1)
 
 - **Profil + PIN** : on choisit son profil, on tape un PIN. PIN haché argon2id.
@@ -715,6 +738,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 20b | **Console du maître** : nœuds (accepter, révoquer, étiquettes), apps par nœud (démarrer, arrêter, journaux), événements du maître ; le jeton du maître reste côté Rust, eria-ui-server le relaie sans le garder | L'admin lit le journal d'une app du banc depuis l'app |
 | 20c | **Catalogue et déploiement** : catalogue, déployer / version / placement / configuration / retirer une app, appareils gérés et firmware ; puis **retrait d'ui-admin** | Une app du catalogue se déploie depuis eria-ui-app ; ui-admin supprimé |
 | 21 | **Base avec shadcn-svelte** (décidé le 2026-10-16, après validation du design) : Tailwind + shadcn-svelte pour le cadre, la navigation, les formulaires, l'éditeur, les dialogues et l'administration ; widgets Lit gardés, habillés par les variables de shadcn ; aspects Ardoise / Contraste en thèmes de couleurs shadcn (clair, sombre, auto) | Écrans migrés selon le design validé ; widgets inchangés pour le SDK ; gate a11y PASS, axe 0 violation |
+| 22 | **Raccordement de Hex** (décidé le 2026-10-18, §5.6) : contrat SDK 2, page type `hex-nest` (case par élément, placement dans le nid en mode édition), centre connexion / déconnexion, aspect Nuit, réglages d'élément du thème dans l'éditeur, liens vers les pages, archive signée | Une page Hex créée par l'assistant s'affiche sur un terminal, ses éléments se placent dans le nid ; axe 0 violation |
 
 ### Lot 1 — fait (2026-10-05)
 
@@ -1271,6 +1295,33 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   cibles < 44 px en tactile, onglets à 3,96:1, animations sous mouvement réduit, pluriels.
   Restent pour Cédric : VoiceOver, collage et gestionnaire de mots de passe dans le PIN,
   couleurs forcées, commande vocale, et la fenêtre Tauri elle-même (REPORT.md note 15).
+
+### Lot 22 — fait (2026-10-18), à essayer par Cédric
+
+- **Thème Hex** (`eria-ui-app-themes`, premier vrai thème) passé au contrat SDK 2 :
+  manifeste (`pages` : `hex-nest`, layout `nid` ; `widgets` avec `accepts` : lumières,
+  volets, propriété booléenne, lien vers une page ; aspect **Nuit** ; options d'élément
+  `cell`, `page`, `category`, `icon`), chemin `/_sdk/eria-widgets.js`, aspect autonome posé
+  sur la page (ne dépend plus d'Ardoise), `tokens.css` retiré.
+- **`hex-nest`** : centre (connexion ; une fois connecté, déconnexion), éléments à leur case
+  (`cell`), les autres sur les cases libres en spirale ; ordre de lecture = anneaux ;
+  élément non dessinable en pointillés ; anneaux décoratifs qui se posent une fois (4,5 s) ;
+  **mode édition** : « Déplacer {nom} » puis une case libre (ou un autre élément : échange),
+  Échap annule, annonce polie, focus rendu. Géométrie testée (`spiral`, `place`).
+- **App** : `ThemePage` répond à `eria-signout` (confirmation par AlertDialog, puis
+  déconnexion) et, dans l'éditeur, à `eria-place` (la case est gardée dans les options de
+  l'élément) ; l'aperçu d'une page dans un autre thème est le nid en mode édition ; le
+  panneau Réglages montre les options d'élément déclarées par le thème (`label`,
+  `choices`) ; la palette propose des liens vers les autres pages quand le thème les
+  dessine. Contrat documenté dans THEMES.md.
+- Archive : `pnpm build` dans `eria-ui-app-themes`, puis `scripts/pack-theme.sh` (clé de test)
+  vers `eria-ui-server/themes/hex.tar` ; elle passe les contrôles Rust (signature, tags,
+  aspect, « vérifié » grâce à son REPORT.md).
+- Vérifié : Storybook (nid connecté, non connecté, modification ; axe 0 violation ;
+  contrastes de Nuit), `pnpm check` des deux côtés, tests. **Non vérifié** : la page Hex dans
+  la fenêtre Tauri. Le dépôt `eria-ui-app-themes` n'a encore aucun commit.
+- Reste pour plus tard : aspect Jour, VMC (`hex-fan`, en attente d'une capacité), capteurs
+  (pas de widget Hex de valeur), satellites et indicateurs du nid (§5.6).
 
 ## 9. Hors périmètre / dépendances externes
 

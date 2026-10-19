@@ -586,5 +586,8 @@
 	"theme_unverified": "unverified",
 	"theme_unverified_help": "This theme has no accessibility report: nothing guarantees everyone can use it. Base can.",
 	"breadcrumb": "Breadcrumb",
-	"thing_breadcrumb": "Path to the device"
+	"thing_breadcrumb": "Path to the device",
+	"add_pages": "Pages",
+	"add_link": "Link to “{title}”",
+	"sign_out_confirm": "Sign {name} out?"
 }

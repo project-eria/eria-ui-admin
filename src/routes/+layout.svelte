@@ -174,7 +174,10 @@
 			</Card.Footer>
 		</Card.Root>
 	</main>
-{:else if app.fullscreen}
+{:else if app.server}
+	<!-- The page stays at the same place in both modes: a theme page asking for
+	     the whole window must not be destroyed and rebuilt by the switch. -->
+	{#if app.fullscreen}
 	<!-- A theme page draws the window; the way back to the app (sign-in,
 	     administration, terminal code) belongs to the app, never to the theme. -->
 	<DropdownMenu.Root>
@@ -196,12 +199,13 @@
 			</DropdownMenu.Group>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
-	<main id="content">{@render children()}</main>
-{:else if app.server}
+	{:else}
 	<a class="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2" href="#content"
 		>{m.skip_to_content()}</a
 	>
-	<Sidebar.Provider open={sidebarOpen}>
+	{/if}
+	<Sidebar.Provider open={sidebarOpen} class={app.fullscreen ? 'contents' : ''}>
+		{#if !app.fullscreen}
 		<Sidebar.Root collapsible="icon">
 			<!-- One landmark for the whole sidebar: brand, pages, this terminal, profile. -->
 			<nav aria-label={m.nav_label()} class="flex min-h-0 flex-1 flex-col">
@@ -245,7 +249,9 @@
 			</nav>
 			<Sidebar.Rail />
 		</Sidebar.Root>
-		<Sidebar.Inset>
+		{/if}
+		<Sidebar.Inset class={app.fullscreen ? 'contents' : ''}>
+			{#if !app.fullscreen}
 			<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-4">
 				<Sidebar.Trigger aria-label={m.sidebar_toggle()} />
 				<Separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
@@ -265,7 +271,8 @@
 					</Badge>
 				</div>
 			</header>
-			<main id="content" tabindex="-1" class="flex flex-1 flex-col gap-4 p-4 pb-24 md:pb-4">
+			{/if}
+			<main id="content" tabindex="-1" class={app.fullscreen ? 'block' : 'flex flex-1 flex-col gap-4 p-4 pb-24 md:pb-4'}>
 				<!-- Always in the DOM so screen readers pick up what gets added. -->
 				<div role="alert" class="flex flex-col gap-2 empty:hidden">
 					{#each errors as error (error.id)}
@@ -283,7 +290,7 @@
 				</div>
 				{@render children()}
 			</main>
-			<BottomBar {pages} {path} />
+			{#if !app.fullscreen}<BottomBar {pages} {path} />{/if}
 		</Sidebar.Inset>
 	</Sidebar.Provider>
 {/if}

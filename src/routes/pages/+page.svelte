@@ -2,6 +2,7 @@
 	// Pages (admin, PLAN §5.000, design screen 6 of lot 21): every page of the
 	// house, shown on every terminal; and the wizard that creates one. Theme,
 	// aspect and layout are chosen here once and never change afterwards.
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -14,13 +15,28 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type Page } from '#lib/client/eria.ts';
 	import { app } from '#lib/state.svelte.ts';
-	import { layoutsOf } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { sizeOf } from '#lib/elements.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	const themeName = (id: string) => (id ? (app.themes[id]?.name ?? id) : 'Base');
-	const aspectName = (p: Page) => (p.theme ? (app.themes[p.theme]?.aspects?.find((a) => a.id === p.aspect)?.name ?? p.aspect) : (aspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect));
+	// Themes on the server (its signed archives), for the wizard and the cards.
+	type ServerTheme = Awaited<ReturnType<typeof client.themes>>[number];
+	let available = $state<ServerTheme[]>([]);
+	const usable = $derived(available.filter((t) => !t.error));
+	onMount(async () => {
+		try {
+			available = await client.themes();
+		} catch {
+			// cards fall back on the themes the app loaded
+		}
+	});
+	const known = (id: string) => available.find((t) => t.id === id);
+	const themeName = (id: string) => (id ? (app.themes[id]?.name ?? known(id)?.name ?? id) : 'Base');
+	const aspectName = (p: Page) =>
+		p.theme
+			? ((app.themes[p.theme]?.aspects ?? known(p.theme)?.aspects)?.find((a) => a.id === p.aspect)?.name ?? p.aspect)
+			: (aspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect);
+	const unverified = (id: string) => (app.themes[id]?.verified ?? known(id)?.report) === false;
 	const layoutName = (theme: string, layout: string) => (theme ? layout : layout === 'columns' ? m.page_layout_columns() : m.page_layout_grid());
 
 	// --- wizard ---
@@ -37,8 +53,8 @@
 	let error = $state('');
 	let stepHeading = $state<HTMLElement | null>(null);
 
-	const manifest = $derived(theme ? app.themes[theme] : undefined);
-	const layouts = $derived(manifest ? layoutsOf(manifest).map((id) => ({ id, name: id })) : [
+	const manifest = $derived(theme ? known(theme) : undefined);
+	const layouts = $derived(manifest ? (manifest.layouts ?? []).map((id) => ({ id, name: id.charAt(0).toUpperCase() + id.slice(1) })) : [
 		{ id: 'grid', name: m.page_layout_grid(), help: m.page_layout_grid_help() },
 		{ id: 'columns', name: m.page_layout_columns(), help: m.page_layout_columns_help() }
 	]);
@@ -57,8 +73,8 @@
 
 	function chooseTheme(id: string) {
 		theme = id;
-		themeAspect = app.themes[id]?.aspects?.[0]?.id ?? '';
-		layout = id ? (layoutsOf(app.themes[id])[0] ?? '') : 'grid';
+		themeAspect = known(id)?.aspects[0]?.id ?? '';
+		layout = id ? (known(id)?.layouts?.[0] ?? '') : 'grid';
 	}
 
 	// The step heading takes the focus, so a screen reader hears where it is.
@@ -124,7 +140,7 @@
 						</div>
 						<ul class="flex flex-wrap gap-1.5" aria-label={m.page_fixed()}>
 							<li><Badge variant="secondary">{themeName(p.theme)}</Badge></li>
-							{#if p.theme && app.themes[p.theme]?.verified === false}<li><Badge variant="outline" class="border-warning text-warning">{m.theme_unverified()}</Badge></li>{/if}
+							{#if p.theme && unverified(p.theme)}<li><Badge variant="outline" class="border-warning text-warning">{m.theme_unverified()}</Badge></li>{/if}
 							<li><Badge variant="secondary">{aspectName(p)}</Badge></li>
 							<li><Badge variant="secondary">{layoutName(p.theme, p.layout)}</Badge></li>
 						</ul>
@@ -154,7 +170,7 @@
 					<Field.Legend bind:ref={stepHeading} tabindex={-1}>{m.wizard_theme()}</Field.Legend>
 					<RadioGroup.Root value={theme} onValueChange={chooseTheme} class="grid gap-2">
 						{@render choice('theme', '', 'Base', m.wizard_base_help())}
-						{#each Object.values(app.themes) as t (t.id)}{@render choice('theme', t.id, t.verified ? t.name : `${t.name} (${m.theme_unverified()})`, t.verified ? undefined : m.theme_unverified_help())}{/each}
+						{#each usable as t (t.id)}{@render choice('theme', t.id, t.report ? t.name : `${t.name} (${m.theme_unverified()})`, t.report ? undefined : m.theme_unverified_help())}{/each}
 					</RadioGroup.Root>
 				</Field.Set>
 			{:else if step === 1}
@@ -195,7 +211,7 @@
 					<Input id="new-title" bind:value={title} required autocomplete="off" />
 				</Field.Field>
 				<p class="text-muted-foreground">
-					{themeName(theme)} · {manifest ? (manifest.aspects?.find((a) => a.id === aspect)?.name ?? aspect) : aspects.find((a) => a.id === aspect)?.name()} · {layoutName(theme, layout)}
+					{themeName(theme)} · {manifest ? ((manifest.aspects ?? []).find((a) => a.id === aspect)?.name ?? aspect) : aspects.find((a) => a.id === aspect)?.name()} · {layoutName(theme, layout)}
 				</p>
 			{/if}
 

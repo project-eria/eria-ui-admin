@@ -586,5 +586,8 @@
 	"theme_unverified": "non vérifié",
 	"theme_unverified_help": "Ce thème n'a pas de rapport d'accessibilité : rien ne garantit qu'il soit utilisable par tous. Base l'est.",
 	"breadcrumb": "Fil d'Ariane",
-	"thing_breadcrumb": "Chemin de l'appareil"
+	"thing_breadcrumb": "Chemin de l'appareil",
+	"add_pages": "Pages",
+	"add_link": "Lien vers « {title} »",
+	"sign_out_confirm": "Se déconnecter de la session de {name} ?"
 }

@@ -1,10 +1,10 @@
 # Themes
 
 A **theme** gives the ERIA app its look and its page types: page types, widgets and
-**aspects** (colors, fonts, light/dark). Each terminal shows one theme, chosen by the admin
-in *Terminals*; **Base**, built into the app, is the accessible default. A page is a list of
-functions, independent of any theme: the theme of the terminal lays it out. Design:
-[PLAN.md §5.00](PLAN.md).
+**aspects** (colors, fonts, light/dark). Each **page** is shown in the theme, aspect and
+layout chosen when it was created (PLAN §5.000); **Base**, built into the app, is the
+accessible default. Design: [PLAN.md §5.00](PLAN.md). First real theme: Hex
+([`eria-ui-app-themes`](../eria-ui-app-themes)).
 
 ## Packaging and signature
 
@@ -60,7 +60,7 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `aspects` | `css` must exist in the archive; the first one is the default |
 | `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
 | `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`; `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
-| `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements) |
+| `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the page editor's settings, as a list when it has `choices` (`[{value, label: {fr, en}}]`) |
 
 ## SDK — `/_sdk/eria-widgets.js`
 
@@ -87,10 +87,17 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | `options`, `themeOptions` | this page's and the terminal's options, defaults applied |
 | `terminal` | the terminal type |
 | `session` | `{signedIn, name, level}` |
-| `pages` | `[{id, title}]` of the terminal and the profile, for the navigation |
+| `pages` | `[{id, title}]` of every page, for the navigation |
+| `editing` | `true` when the page editor shows it (the admin's « Aperçu »): the page type may let the admin place the elements, and must not drive any device |
 
-It dispatches (bubbling, composed) `eria-navigate {page}` to open a page and
-`eria-signin` to open the sign-in screen. The sign-in screen, the administration and the
+It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
+`eria-signin` to open the sign-in screen, `eria-signout` to sign out (the app asks for
+confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
+in the element's options of the theme (`options.<id>.cell`) and gives the page back.
+
+A link to another page is an element `{type: "app", name: "navigation", label, options:
+{<id>: {page}}}`, offered in the editor's palette when a widget of the theme accepts
+`{app: "navigation"}`. The sign-in screen, the administration and the
 native confirmations always belong to the app: a theme is never loaded there.
 Over a theme page, a signed-in person always gets the app's own **App menu** button (pages,
 administration, sign-out): a theme can never lock anyone out of the app.

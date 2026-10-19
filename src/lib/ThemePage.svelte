@@ -1,13 +1,18 @@
 <script lang="ts">
-	// A page drawn by the terminal's theme (PLAN §5.00): the app gives the
-	// page type its elements with their widgets, and follows its events.
+	// A page drawn by its theme (PLAN §5.000, THEMES.md): the app gives the page
+	// type its elements with their widgets, and answers its events. Sign-in,
+	// sign-out confirmation and saving stay with the app. In the page editor
+	// (`onPlace`), the page type is in edit mode and reports where an element goes.
 	import { goto } from '$app/navigation';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import type { Page } from './client/eria';
-	import { app, terminalType } from './state.svelte.ts';
+	import { app, signOut, terminalType } from './state.svelte.ts';
 	import { pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+	import { m } from './paraglide/messages.js';
 
-	let { page, manifest }: { page: Page; manifest: ThemeManifest } = $props();
+	let { page, manifest, onPlace }: { page: Page; manifest: ThemeManifest; onPlace?: (element: string, cell: unknown) => void } = $props();
 	let box = $state<HTMLDivElement>();
+	let leaving = $state(false);
 
 	const tag = $derived(pageTag(manifest, terminalType(), page.layout)!);
 	const pageProps = $derived({
@@ -17,7 +22,8 @@
 		themeOptions: withDefaults(manifest, 'theme', undefined),
 		terminal: terminalType(),
 		session: { signedIn: app.me != null && (app.me.level ?? 9) < 9, name: app.me?.name ?? '', level: app.me?.level ?? 9 },
-		pages: app.pages.map((p) => ({ id: p.id, title: p.title }))
+		pages: app.pages.map((p) => ({ id: p.id, title: p.title })),
+		editing: onPlace !== undefined
 	});
 
 	// The theme draws the whole window.
@@ -28,13 +34,21 @@
 
 	$effect(() => {
 		const el = box!;
-		const navigate = (e: Event) => void goto(`/page/${(e as CustomEvent<{ page: string }>).detail.page}`);
-		const signIn = () => void goto('/login');
-		el.addEventListener('eria-navigate', navigate);
-		el.addEventListener('eria-signin', signIn);
+		const handlers: Record<string, (e: Event) => void> = {
+			'eria-navigate': (e) => {
+				if (!onPlace) void goto(`/page/${(e as CustomEvent<{ page: string }>).detail.page}`);
+			},
+			'eria-signin': () => void goto('/login'),
+			// The theme asks, the app confirms (a theme never signs anyone out by itself).
+			'eria-signout': () => (leaving = true),
+			'eria-place': (e) => {
+				const { element, cell } = (e as CustomEvent<{ element: string; cell: unknown }>).detail;
+				onPlace?.(element, cell);
+			}
+		};
+		for (const [name, handler] of Object.entries(handlers)) el.addEventListener(name, handler);
 		return () => {
-			el.removeEventListener('eria-navigate', navigate);
-			el.removeEventListener('eria-signin', signIn);
+			for (const [name, handler] of Object.entries(handlers)) el.removeEventListener(name, handler);
 		};
 	});
 </script>
@@ -42,3 +56,16 @@
 <div bind:this={box}>
 	<svelte:element this={tag} {...pageProps}></svelte:element>
 </div>
+
+<AlertDialog.Root bind:open={leaving}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.sign_out()}</AlertDialog.Title>
+			<AlertDialog.Description>{m.sign_out_confirm({ name: app.me?.name ?? '' })}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={() => void signOut()}>{m.sign_out()}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

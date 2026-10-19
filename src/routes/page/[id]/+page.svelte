@@ -40,6 +40,7 @@
 	import { accepts } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ThemePage from '#lib/ThemePage.svelte';
 	import { widgetFor } from '../../../widgets';
 	import type { Variant } from '../../../widgets/base';
@@ -190,6 +191,22 @@
 		(next ? document.getElementById(`set-${next.id}`) : document.getElementById('add-card'))?.focus();
 	}
 
+	/** The theme's page editor placed an element (e.g. a cell of the Hex nest): kept in its theme options. */
+	function placeElement(id: string, cell: unknown) {
+		const e = list().find((x) => x.id === id);
+		if (!e || !draft!.theme) return;
+		e.options = { ...e.options, [draft!.theme]: { ...e.options?.[draft!.theme], cell } };
+	}
+
+	/** Element options a theme lets people set (theme.json `options.element` with a `label`). */
+	const themeSettings = $derived(Object.entries(manifest?.options?.element ?? {}).filter(([, o]) => o.label));
+	const local = (text: Record<string, string> | undefined) => (text ? (text[getLocale()] ?? text.fr ?? Object.values(text)[0] ?? '') : '');
+	function setThemeOption(key: string, value: string) {
+		const e = list()[target!];
+		const theme = draft!.theme;
+		e.options = { ...e.options, [theme]: { ...e.options?.[theme], [key]: value } };
+	}
+
 	// --- "Add": every function the page's theme can show, per service ---
 
 	let adding = $state(false);
@@ -211,7 +228,7 @@
 	type Choice = { key: string; label: string; hint: string; element: Element };
 	const choices = $derived.by(() => {
 		if (!adding) return [];
-		return app.services
+		const groups = app.services
 			.map((s) => {
 				const options: Choice[] = [];
 				const add = (element: Element, label: string, hint = '') =>
@@ -220,14 +237,22 @@
 				for (const [p, schema] of Object.entries(s.properties)) add({ id: '', type: 'property', thing: s.thing, name: p }, m.add_property({ name: schema.title ?? p }), schema.unit ?? '');
 				for (const [a, action] of Object.entries(s.actions)) add({ id: '', type: 'action', thing: s.thing, name: a }, m.add_action({ name: action.title ?? a }));
 				for (const [ev, event] of Object.entries(s.events ?? {})) add({ id: '', type: 'event', thing: s.thing, name: ev }, m.add_event({ name: event.title ?? ev }), m.add_journal());
-				return { service: s, options };
+				return { id: s.id, heading: s.label, service: s as Service | undefined, options };
 			})
 			.filter((g) => g.options.length > 0);
+		// A theme that draws links to pages (accepts {app: "navigation"}): one per other page.
+		const theme = draft?.theme;
+		const nav = (page: { id: string; title: string }): Element => ({ id: '', type: 'app', name: 'navigation', label: page.title, options: { [theme!]: { page: page.id } } });
+		if (theme && (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, nav({ id: '', title: '' }), undefined)))) {
+			const options = app.pages.filter((p) => p.id !== draft!.id).map((p, i) => ({ key: `nav/${i}`, label: m.add_link({ title: p.title }), hint: '', element: nav(p) }));
+			if (options.length) groups.push({ id: 'nav', heading: m.add_pages(), service: undefined, options });
+		}
+		return groups;
 	});
 
-	async function addElement(c: Choice, service: Service) {
+	async function addElement(c: Choice, service: Service | undefined) {
 		let element: Element = { ...c.element, id: newId() };
-		if (element.type === 'service' && !draft!.theme) {
+		if (service && element.type === 'service' && !draft!.theme) {
 			const variant = widgetFor(service)!.props.variant as Variant;
 			element = withBase(element, { variant, size: variantsOf(service)[variant]![0] });
 		}
@@ -260,7 +285,7 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} />
+	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} />
 	{#if preview}
 		<Button class="fixed right-4 bottom-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
 	{/if}
@@ -390,10 +415,10 @@
 	<Command.Input placeholder={m.add_search()} aria-controls="add-list" aria-activedescendant={activeOption || undefined} />
 	<Command.List id="add-list" class="max-h-none overflow-visible">
 		<Command.Empty>{m.add_none()}</Command.Empty>
-		{#each choices as group (group.service.id)}
-			<Command.Group heading={group.service.label}>
+		{#each choices as group (group.id)}
+			<Command.Group heading={group.heading}>
 				{#each group.options as c (c.key)}
-					<Command.Item value={`${group.service.label} ${c.label} ${c.key}`} onSelect={() => addElement(c, group.service)}>
+					<Command.Item value={`${group.heading} ${c.label} ${c.key}`} onSelect={() => addElement(c, group.service)}>
 						{c.label}
 						{#if c.hint}<span class="ms-auto text-muted-foreground">{c.hint}</span>{/if}
 					</Command.Item>
@@ -476,6 +501,21 @@
 							<Field.Label for="el-confirm">{m.card_confirm()}</Field.Label>
 						</Field.Field>
 					{/if}
+				{/if}
+				{#if draft.theme}
+					{#each themeSettings as [key, o] (key)}
+						{@const current = String(el.options?.[draft.theme]?.[key] ?? o.default ?? '')}
+						<Field.Field>
+							<Field.Label for="el-opt-{key}">{local(o.label)}</Field.Label>
+							{#if o.choices}
+								<NativeSelect.Root id="el-opt-{key}" class="w-full" value={current} onchange={(e) => setThemeOption(key, e.currentTarget.value)}>
+									{#each o.choices as c (c.value)}<NativeSelect.Option value={c.value}>{local(c.label)}</NativeSelect.Option>{/each}
+								</NativeSelect.Root>
+							{:else}
+								<Input id="el-opt-{key}" value={current} onchange={(e) => setThemeOption(key, e.currentTarget.value)} autocomplete="off" />
+							{/if}
+						</Field.Field>
+					{/each}
 				{/if}
 			</Field.Group>
 			<Sheet.Footer class="flex-row justify-between">

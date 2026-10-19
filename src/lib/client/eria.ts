@@ -327,7 +327,7 @@ export class EriaClient {
 	}
 
 	/** Themes installed on the server (level 0). */
-	themes(): Promise<{ id: string; name: string; version: string; report: boolean; aspects: { id: string; name: string }[]; error?: string }[]> {
+	themes(): Promise<{ id: string; name: string; version: string; report: boolean; aspects: { id: string; name: string }[]; layouts: string[]; error?: string }[]> {
 		return this.#request('themes');
 	}
 
