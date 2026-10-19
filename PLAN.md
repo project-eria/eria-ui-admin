@@ -1323,6 +1323,50 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
 - Reste pour plus tard : aspect Jour, VMC (`hex-fan`, en attente d'une capacité), capteurs
   (pas de widget Hex de valeur), satellites et indicateurs du nid (§5.6).
 
+### Lot 23 — design validé (2026-10-19), à coder
+
+**Fenêtre « Ajouter un élément » de l'éditeur de page** (remplace la palette Command du
+lot 21, design décision 5). Maquettes : artefact « Fenêtre « Ajouter » ERIA »
+(https://claude.ai/artifact/8entCkJvyemBtiJpejfb13), validées par Cédric le 2026-10-19.
+- **Constat** : liste plate d'une ligne par fonction (plus de 200 lignes sur la maison
+  réelle), aucun regroupement, aucun état, noms bruts du TD (`toggle`), un seul ajout, aucun
+  aperçu, fenêtre trop petite (384 px, posée au tiers haut).
+- **Taille** : **ordinateur seulement** (la configuration se fait sur ordinateur) : environ
+  1000 px de large (au plus 90 % de la fenêtre) et 85 % de la hauteur, **hauteur fixe**
+  (rien ne saute quand on filtre) ; seule la liste défile. Pas de version téléphone ni
+  tablette ; repli imposé par WCAG 1.4.10 : à 320 px, tout s'empile (liste, fonctions,
+  aperçu).
+- **Deux volets** :
+  - en tête : titre qui nomme la page (« Ajouter à « Rez-de-chaussée » » ; en Hex depuis
+    une case vide : « Ajouter dans la case libre »), recherche, **filtres par famille** avec
+    leur nombre (ToggleGroup, choix inversé, comme Appareils) ;
+  - **à gauche** : une ligne par **appareil** (plus par fonction), rangée par **famille**,
+    **ordre alphabétique** dans la famille ; sur chaque ligne l'état du moment (« Allumée ·
+    60 % ») ; badge **« Sur la page »** (l'ajout reste possible) ; appareils **hors ligne
+    proposés** avec le badge « Hors ligne » ;
+  - **à droite** : l'appareil choisi (nom, capacité traduite, en ligne), ses fonctions en
+    **choix unique**, « L'appareil entier » coché d'office, et l'**aperçu du widget** du
+    thème de la page, avec l'état réel, inerte (en Hex : l'hexagone de l'aspect Nuit),
+    **sans texte d'explication** : le rendu seul ;
+  - en pied : nombre d'appareils, appareils masqués (« 2 appareils masqués : le thème Hex
+    ne sait pas les afficher. »), « Annuler » et **« Ajouter « {nom} » »**.
+- **Un seul élément à la fois** ; **seul le bouton ajoute** (Entrée dans la liste passe aux
+  fonctions). Ensuite : fenêtre fermée, focus sur « Réglages » du nouvel élément, annonce
+  « « {nom} » ajouté. ».
+- **Recherche** : nom de l'appareil, famille et noms de ses fonctions ; passage trouvé
+  souligné et en gras ; une fonction trouvée est cochée d'office ; les nombres des filtres
+  suivent ; aucun résultat → message et « Effacer la recherche ».
+- **Libellés** : plus de « Propriété / Action / Événement » ; nom tiré du `title` du TD, sinon
+  d'une table de l'app (`toggle` → « Allumer / éteindre », `brightness` → « Luminosité »),
+  sinon l'identifiant découpé avec l'original en petit ; une description dit ce qu'on obtient
+  (« Valeur seule, en % », « Un bouton », journal des événements) ; capacité traduite.
+- **Hex** : la fenêtre reste celle de l'app (Ardoise) par-dessus le nid ; depuis une case
+  vide l'élément va dans cette case, depuis le bouton sur la première case libre en
+  spirale ; familles et fonctions limitées à ce que Hex dessine, plus « Pages » (liens).
+- **Familles** : toutes (Lumières, Volets et portes, Capteurs, Énergie, Météo, Autres).
+  **À trouver plus tard : comment établir la liste des familles** (déduite des capacités,
+  déclarée ailleurs…).
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).
