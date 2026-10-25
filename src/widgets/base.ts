@@ -260,7 +260,7 @@ export const widgetStyles = css`
 	   contrast is never broken mid-transition. */
 	@media (prefers-reduced-motion: no-preference) {
 		.tile {
-			transition: box-shadow 0.2s;
+			transition: box-shadow calc(0.2s * var(--eria-motion-time, 1));
 		}
 	}
 	:focus-visible {

@@ -6,13 +6,23 @@
 		<meta name="color-scheme" content="light dark" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.svg" />
 		<script>
-			// Last aspect used (lib/themes.ts), applied before the first paint.
+			// Last aspect used (lib/themes.ts) and this terminal's display options
+			// (lib/display.svelte.ts), applied before the first paint.
 			try {
 				const t = JSON.parse(localStorage.getItem('eria-theme') || '{}');
+				const d = JSON.parse(localStorage.getItem('eria-display') || '{}');
 				const root = document.documentElement;
-				if (t.theme) root.dataset.theme = t.theme;
-				const dark = t.scheme === 'dark' || (t.scheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+				const theme = d.contrast === true ? 'contraste' : t.theme;
+				if (theme) root.dataset.theme = theme;
+				const scheme = d.scheme === 'light' || d.scheme === 'dark' ? d.scheme : t.scheme;
+				const dark = scheme === 'dark' || (scheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
 				root.classList.toggle('dark', dark);
+				const motion = d.motion === 'calm' || d.motion === 'none' ? d.motion : 'full';
+				root.dataset.motion = motion;
+				root.style.setProperty('--eria-motion-ambient', motion === 'full' ? 'running' : 'paused');
+				root.style.setProperty('--eria-motion-time', motion === 'none' ? '0' : '1');
+				root.toggleAttribute('data-contrast', d.contrast === true);
+				root.style.fontSize = { large: '118.75%', xlarge: '137.5%' }[d.text] || '';
 			} catch {}
 		</script>
 		%sveltekit.head%

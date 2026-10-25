@@ -81,8 +81,21 @@ export function withDefaults(manifest: ThemeManifest, level: 'theme' | 'page' | 
 	return { ...defaults, ...(given as Record<string, unknown> | undefined) };
 }
 
+/** A link of a group of links (`{type: "app", name: "navigation-group"}`), title resolved by the app. */
+export type GroupLink = { page: string; title: string };
+
+/** Pages of a group of links, in its order; pages gone since are left out. */
+export function groupLinks(manifest: ThemeManifest, e: Element, pages: { id: string; title: string }[]): GroupLink[] {
+	const ids = e.options?.[manifest.id]?.pages;
+	if (!Array.isArray(ids)) return [];
+	return ids.flatMap((id) => {
+		const p = pages.find((x) => x.id === id);
+		return p ? [{ page: p.id, title: p.title }] : [];
+	});
+}
+
 /** An element as given to the theme's page type, with its widget when one fits. */
-export function themeElement(manifest: ThemeManifest, e: Element, services: Service[]): ThemeElement {
+export function themeElement(manifest: ThemeManifest, e: Element, services: Service[], pages: { id: string; title: string }[] = []): ThemeElement {
 	const service = serviceOf(e, services);
 	const base: ThemeElement = {
 		id: e.id,
@@ -107,7 +120,8 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 					: service && e.type === 'event'
 						? eventSpec(service, e.name)?.props
 						: undefined) ?? {};
-	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options } } };
+	const links = e.type === 'app' && e.name === 'navigation-group' ? { links: groupLinks(manifest, e, pages) } : {};
+	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options, ...links } } };
 }
 
 /** Base URL of the theme protocol (differs per platform). */

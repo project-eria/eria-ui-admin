@@ -263,6 +263,20 @@
 			transition-duration: 0.01ms !important;
 		}
 	}
+	/* Display options of the terminal (lib/display.svelte.ts): "Aucune" does the
+	   same as the system setting; "Sans mouvement continu" stops what loops. */
+	:root[data-motion='none'] *,
+	:root[data-motion='none'] *::before,
+	:root[data-motion='none'] *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+	:root[data-motion='calm'] *,
+	:root[data-motion='calm'] *::before,
+	:root[data-motion='calm'] *::after {
+		animation-iteration-count: 1 !important;
+	}
 }
 
 /* Grid of a Base page: ≥ 4 columns on a phone, rows that grow when a card

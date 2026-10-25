@@ -59,7 +59,7 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `sdk` | `2`; any other value is refused |
 | `aspects` | `css` must exist in the archive; the first one is the default |
 | `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
-| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`; `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
+| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`; `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
 | `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the page editor's settings, as a list when it has `choices` (`[{value, label: {fr, en}}]`) |
 
 ## SDK — `/_sdk/eria-widgets.js`
@@ -76,7 +76,7 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 `EriaTrigger`, `EriaSensor`, `EriaContexts`, `EriaSwitch`, `EriaNumber`, `EriaValue`,
 `EriaButton`); `widget(element)`, which builds the widget the app picked for an element;
 `formatValue`, `formatParts`, `propertyName`, `compass`; `messages`, `getLocale`;
-`sdkVersion` (`2`).
+`motion()`; `sdkVersion` (`2`).
 
 ### A page type receives
 
@@ -97,7 +97,11 @@ in the element's options of the theme (`options.<id>.cell`) and gives the page b
 
 A link to another page is an element `{type: "app", name: "navigation", label, options:
 {<id>: {page}}}`, offered in the editor's palette when a widget of the theme accepts
-`{app: "navigation"}`. The sign-in screen, the administration and the
+`{app: "navigation"}`. A **group of links** (e.g. « Pièces » → « Cuisine », « Chambre 1 ») is an
+element `{type: "app", name: "navigation-group", label, options: {<id>: {pages: [<page id>…]}}}`,
+offered once in the palette when a widget accepts `{app: "navigation-group"}`; its settings list the
+other pages to check and order. Its widget gets `links: [{page, title}]` in that order (pages deleted
+since are left out) and opens a page with `eria-navigate`. The sign-in screen, the administration and the
 native confirmations always belong to the app: a theme is never loaded there.
 Over a theme page, a signed-in person always gets the app's own **App menu** button (pages,
 administration, sign-out): a theme can never lock anyone out of the app.
@@ -116,6 +120,19 @@ is covered by the accessibility claim only through its own `REPORT.md`; without 
 *unverified*. Every theme must still meet WCAG's non-interference requirements: nothing
 flashing more than 3 times a second, no keyboard trap, sound off by default,
 `prefers-reduced-motion` respected.
+
+### Display options of the terminal
+
+Anyone on a terminal can open « Affichage » (app menu of a theme page, or the sidebar) and
+choose animations, light or dark, text size and high contrast; kept in that terminal's
+browser. The app puts them on `<html>`; a theme follows them:
+
+| Option | On `<html>` | What the theme does |
+|---|---|---|
+| Animations « Toutes / Sans mouvement continu / Aucune » | `data-motion="full\|calm\|none"`, `--eria-motion-ambient: running\|paused`, `--eria-motion-time: 1\|0` | loops and ambient motion: `animation-play-state: var(--eria-motion-ambient, running)` (this is the pause of SC 2.2.2); durations and delays × `var(--eria-motion-time, 1)`; Web Animations: skip when `motion() === 'none'` |
+| Contraste élevé | `data-contrast`, and Base's `data-theme="contraste"` | text ≥ 7:1, no halo (e.g. `:root[data-contrast] …` in the aspect's CSS) |
+| Clair / sombre | Base's `.dark` class | a theme with a light and a dark aspect follows it; one with a single aspect keeps it |
+| Taille du texte | root font size 100 / 118.75 / 137.5 % | sizes in `rem` follow |
 
 Example: [`themes-examples/minimal/`](themes-examples/minimal/) — a technical test of this
 contract, not a design.

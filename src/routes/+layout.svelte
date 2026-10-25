@@ -32,6 +32,9 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import Server from '#lib/Server.svelte';
 	import BottomBar from '#lib/BottomBar.svelte';
+	import DisplayOptions from '#lib/DisplayOptions.svelte';
+	import { applyDisplay } from '#lib/display.svelte.ts';
+	import EyeIcon from '@lucide/svelte/icons/eye';
 	import { app, changeServer, showAspect, signOut, start } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -89,6 +92,10 @@
 		document.addEventListener('eria-error', onError);
 		return () => document.removeEventListener('eria-error', onError);
 	});
+
+	// Display options of this terminal: open from the app menu (theme pages) or the sidebar.
+	let displayOpen = $state(false);
+	onMount(() => applyDisplay());
 
 	async function leave() {
 		await signOut();
@@ -191,6 +198,10 @@
 			{#if app.terminal}<DropdownMenu.Label class="font-mono">{m.this_terminal({ code: app.terminal.code })}</DropdownMenu.Label>{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
+				<DropdownMenu.Item onSelect={() => (displayOpen = true)}>{m.display_options()}</DropdownMenu.Item>
+			</DropdownMenu.Group>
+			<DropdownMenu.Separator />
+			<DropdownMenu.Group>
 				{#if signedIn}
 					{#if isAdmin && page.params.id && path.startsWith('/page/')}
 						<!-- A theme page has no frame, hence no "Edit" button of its own. -->
@@ -249,7 +260,14 @@
 						{m.this_terminal({ code: app.terminal.code })}
 					</p>
 				{/if}
-				<Sidebar.Menu><Sidebar.MenuItem>{@render userMenu()}</Sidebar.MenuItem></Sidebar.Menu>
+				<Sidebar.Menu>
+					<Sidebar.MenuItem>
+						<Sidebar.MenuButton onclick={() => (displayOpen = true)} tooltipContent={m.display_options()}>
+							<EyeIcon /><span>{m.display_options()}</span>
+						</Sidebar.MenuButton>
+					</Sidebar.MenuItem>
+					<Sidebar.MenuItem>{@render userMenu()}</Sidebar.MenuItem>
+				</Sidebar.Menu>
 			</Sidebar.Footer>
 			</nav>
 			<Sidebar.Rail />
@@ -298,4 +316,5 @@
 			{#if !app.fullscreen}<BottomBar {pages} {path} />{/if}
 		</Sidebar.Inset>
 	</Sidebar.Provider>
+	<DisplayOptions bind:open={displayOpen} />
 {/if}

@@ -256,8 +256,54 @@
 			const options = app.pages.filter((p) => p.id !== draft!.id).map((p, i) => ({ key: `nav/${i}`, label: m.add_link({ title: p.title }), hint: '', element: nav(p) }));
 			if (options.length) groups.push({ id: 'nav', heading: m.add_pages(), service: undefined, options });
 		}
+		// A group of links (accepts {app: "navigation-group"}): its pages are chosen in its settings.
+		const group: Element = { id: '', type: 'app', name: 'navigation-group', label: m.group_default(), options: theme ? { [theme]: { pages: [] } } : {} };
+		if (theme && (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, group, undefined)))) {
+			const option = { key: 'nav/group', label: m.add_group(), hint: m.add_group_hint(), element: group };
+			const nav = groups.find((g) => g.id === 'nav');
+			if (nav) nav.options.unshift(option);
+			else groups.push({ id: 'nav', heading: m.add_pages(), service: undefined, options: [option] });
+		}
 		return groups;
 	});
+
+	// --- Group of links: checked pages, in the chosen order ---
+
+	const groupPages = (e: Element): string[] => {
+		const v = e.options?.[draft!.theme]?.pages;
+		return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+	};
+	/** Pages a group can link to: the chosen ones first, in their order, then the others. */
+	function groupChoices(e: Element) {
+		const chosen = groupPages(e);
+		const others = app.pages.filter((p) => p.id !== draft!.id && !chosen.includes(p.id)).map((p) => p.id);
+		return [...chosen, ...others].flatMap((id) => {
+			const p = app.pages.find((x) => x.id === id);
+			return p ? [{ id, title: p.title, checked: chosen.includes(id) }] : [];
+		});
+	}
+	function setGroupPages(pages: string[]) {
+		const e = list()[target!];
+		const theme = draft!.theme;
+		e.options = { ...e.options, [theme]: { ...e.options?.[theme], pages } };
+	}
+	function toggleGroupPage(id: string, checked: boolean) {
+		const e = list()[target!];
+		const chosen = groupPages(e).filter((x) => x !== id);
+		setGroupPages(checked ? [...chosen, id] : chosen);
+	}
+	async function moveGroupPage(id: string, by: -1 | 1) {
+		const chosen = [...groupPages(list()[target!])];
+		const i = chosen.indexOf(id);
+		const j = i + by;
+		if (i < 0 || j < 0 || j >= chosen.length) return;
+		[chosen[i], chosen[j]] = [chosen[j], chosen[i]];
+		setGroupPages(chosen);
+		const title = app.pages.find((p) => p.id === id)?.title ?? '';
+		announce = m.group_moved({ title, n: j + 1, total: chosen.length });
+		await tick();
+		document.getElementById(`grp-${by < 0 ? 'up' : 'down'}-${id}`)?.focus();
+	}
 
 	async function addElement(c: Choice, service: Service | undefined) {
 		let element: Element = { ...c.element, id: newId() };
@@ -511,6 +557,43 @@
 							<Field.Label for="el-confirm">{m.card_confirm()}</Field.Label>
 						</Field.Field>
 					{/if}
+				{/if}
+				{#if draft.theme && el.type === 'app' && el.name === 'navigation-group'}
+					{@const rows = groupChoices(el)}
+					{@const count = rows.filter((r) => r.checked).length}
+					<Field.Set>
+						<Field.Legend variant="label">{m.group_pages()}</Field.Legend>
+						<Field.Description>{m.group_pages_help()}</Field.Description>
+						{#if rows.length === 0}
+							<p class="text-muted-foreground">{m.group_no_pages()}</p>
+						{/if}
+						<ul class="grid gap-1">
+							{#each rows as r, i (r.id)}
+								<li class="flex items-center gap-2">
+									<Checkbox id="grp-{r.id}" checked={r.checked} onCheckedChange={(c) => toggleGroupPage(r.id, c === true)} />
+									<Field.Label for="grp-{r.id}" class="mr-auto font-normal">{r.title}</Field.Label>
+									{#if r.checked}
+										<Button
+											id="grp-up-{r.id}"
+											size="icon-sm"
+											variant="outline"
+											aria-disabled={i === 0}
+											aria-label={m.card_up_named({ name: r.title })}
+											onclick={() => moveGroupPage(r.id, -1)}><ArrowUpIcon /></Button
+										>
+										<Button
+											id="grp-down-{r.id}"
+											size="icon-sm"
+											variant="outline"
+											aria-disabled={i === count - 1}
+											aria-label={m.card_down_named({ name: r.title })}
+											onclick={() => moveGroupPage(r.id, 1)}><ArrowDownIcon /></Button
+										>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+					</Field.Set>
 				{/if}
 				{#if draft.theme}
 					{#each themeSettings as [key, o] (key)}

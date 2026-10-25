@@ -2,6 +2,7 @@
 // terminal by the admin. Their values live in app.css; an aspect id is
 // "<palette>" (follows the system's light/dark) or "<palette>-light|dark".
 import { m } from './paraglide/messages.js';
+import { display, onDisplayChange } from './display.svelte.ts';
 
 const palettes = [
 	{ id: 'ardoise', name: m.theme_ardoise },
@@ -35,8 +36,15 @@ export function parseAspect(aspect: string | undefined): { palette: string; sche
 let followSystem: MediaQueryList | undefined;
 let onSystemChange: (() => void) | undefined;
 
+let lastAspect: string | undefined;
+// The terminal's display options (contrast, light / dark) win over the aspect.
+onDisplayChange(() => applyAspect(lastAspect));
+
 export function applyAspect(aspect: string | undefined) {
-	const { palette, scheme } = parseAspect(aspect);
+	lastAspect = aspect;
+	const parsed = parseAspect(aspect);
+	const palette = display.contrast ? 'contraste' : parsed.palette;
+	const scheme = display.scheme === 'aspect' ? parsed.scheme : display.scheme;
 	const root = document.documentElement;
 	root.dataset.theme = palette;
 	followSystem ??= matchMedia('(prefers-color-scheme: dark)');

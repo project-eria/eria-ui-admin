@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (p: string, s: string) => `${s}://localhost/${p}`, invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 import type { Service } from './client/eria';
-import { accepts, layoutsOf, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+import { accepts, groupLinks, layoutsOf, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
 
 const manifest: ThemeManifest = {
 	id: 'hex',
@@ -14,7 +14,8 @@ const manifest: ThemeManifest = {
 	widgets: [
 		{ tag: 'hex-light', accepts: [{ service: 'LightDimmer' }] },
 		{ tag: 'hex-number', accepts: [{ property: 'number' }] },
-		{ tag: 'hex-nav', accepts: [{ app: 'navigation' }] }
+		{ tag: 'hex-nav', accepts: [{ app: 'navigation' }] },
+		{ tag: 'hex-nav-group', accepts: [{ app: 'navigation-group' }] }
 	],
 	options: { theme: {}, page: {}, element: { color: { default: 'teal' }, glow: {} } }
 };
@@ -73,4 +74,18 @@ test("elements get the theme's widget, its options with defaults, or why not", (
 	});
 	expect(themeElement(manifest, { id: 'c', type: 'event', thing: 'urn:m', name: 'ring' }, [meter]).reason).toBe('unsupported');
 	expect(withDefaults(manifest, 'page', undefined)).toEqual({});
+});
+
+test('a group of links gets its pages in order, without the deleted ones', () => {
+	const pages = [
+		{ id: 'p1', title: 'Cuisine' },
+		{ id: 'p2', title: 'Chambre 1' }
+	];
+	const group = { id: 'g', type: 'app' as const, name: 'navigation-group', label: 'Pièces', options: { hex: { pages: ['p2', 'gone', 'p1'] } } };
+	expect(groupLinks(manifest, group, pages)).toEqual([
+		{ page: 'p2', title: 'Chambre 1' },
+		{ page: 'p1', title: 'Cuisine' }
+	]);
+	expect(groupLinks(manifest, { ...group, options: {} }, pages)).toEqual([]);
+	expect(themeElement(manifest, group, [], pages)).toMatchObject({ name: 'Pièces', spec: { tag: 'hex-nav-group', props: { links: [{ page: 'p2' }, { page: 'p1' }] } } });
 });

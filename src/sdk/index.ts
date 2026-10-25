@@ -13,6 +13,20 @@ export { EriaContexts } from '../widgets/contexts';
 export { m as messages } from '../lib/paraglide/messages';
 export { getLocale } from '../lib/paraglide/runtime';
 
+/**
+ * Motion allowed on this terminal, from the system setting and the terminal's
+ * display options: "full", "calm" (nothing may keep moving: loops and ambient
+ * motion stop) or "none" (no animation). CSS reads the same thing from two
+ * properties inherited through shadow roots: `animation-play-state:
+ * var(--eria-motion-ambient, running)` on loops, and durations multiplied by
+ * `var(--eria-motion-time, 1)`.
+ */
+export function motion(): 'full' | 'calm' | 'none' {
+	if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 'none';
+	const m = document.documentElement.dataset.motion;
+	return m === 'calm' || m === 'none' ? m : 'full';
+}
+
 /** Contract version: a theme declares the one it was written for ("sdk" in theme.json). */
 export const sdkVersion = 2;
 

@@ -22,7 +22,7 @@
 	const tag = $derived(pageTag(manifest, terminalType(), page.layout)!);
 	const pageProps = $derived({
 		page,
-		elements: page.elements.filter((e) => !e.hidden).map((e) => themeElement(manifest, e, app.services)),
+		elements: page.elements.filter((e) => !e.hidden).map((e) => themeElement(manifest, e, app.services, app.pages)),
 		options: withDefaults(manifest, 'page', page.options?.[manifest.id]),
 		themeOptions: withDefaults(manifest, 'theme', undefined),
 		terminal: terminalType(),
