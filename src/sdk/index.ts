@@ -27,6 +27,28 @@ export function motion(): 'full' | 'calm' | 'none' {
 	return m === 'calm' || m === 'none' ? m : 'full';
 }
 
+/**
+ * A notification, as the app gives them to a page type (`notices`), newest
+ * first, already filtered for the person on the terminal.
+ */
+export interface Notice {
+	id: string;
+	/** admin: a message written by the admin; house: an event of a device; system: the state of ERIA. */
+	source: 'admin' | 'house' | 'system';
+	severity: 'info' | 'warning' | 'alert';
+	title: string;
+	body?: string;
+	/** ISO 8601 date. */
+	at: string;
+	read: boolean;
+	/** all: everyone on the terminal, guests included; profile: the signed-in person only. */
+	audience: 'all' | 'profile';
+	/** The device it is about, if any (Thing id). */
+	thing?: string;
+	/** ISO 8601 date when its cause went away (door closed…); kept in the history. */
+	resolved?: string;
+}
+
 /** Contract version: a theme declares the one it was written for ("sdk" in theme.json). */
 export const sdkVersion = 2;
 

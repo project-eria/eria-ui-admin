@@ -76,7 +76,7 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 `EriaTrigger`, `EriaSensor`, `EriaContexts`, `EriaSwitch`, `EriaNumber`, `EriaValue`,
 `EriaButton`); `widget(element)`, which builds the widget the app picked for an element;
 `formatValue`, `formatParts`, `propertyName`, `compass`; `messages`, `getLocale`;
-`motion()`; `sdkVersion` (`2`).
+`motion()`; the `Notice` type; `sdkVersion` (`2`).
 
 ### A page type receives
 
@@ -88,10 +88,12 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | `terminal` | the terminal type |
 | `session` | `{signedIn, name, level}` |
 | `pages` | `[{id, title}]` of every page, for the navigation |
+| `notices` | notifications for the person on the terminal, newest first (`Notice` in the SDK: `{id, source (admin · house · system), severity (info · warning · alert), title, body?, at, read, audience (all · profile), thing?, resolved?}` — `resolved`: date its cause went away, kept in the history); the app already filtered them (guests only get `audience: "all"`) |
 | `editing` | `true` when the page editor shows it (the admin's « Aperçu »): the page type may let the admin place the elements, and must not drive any device |
 
 It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
-`eria-signin` to open the sign-in screen, `eria-signout` to sign out (the app asks for
+`eria-signin` to open the sign-in screen, `eria-notices-read {ids}` when the person has seen
+notifications (the app marks them read and gives `notices` back), `eria-signout` to sign out (the app asks for
 confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
 in the element's options of the theme (`options.<id>.cell`) and gives the page back. `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » palette and gives the new element that `cell`.
 

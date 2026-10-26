@@ -33,6 +33,7 @@
 	import Server from '#lib/Server.svelte';
 	import BottomBar from '#lib/BottomBar.svelte';
 	import DisplayOptions from '#lib/DisplayOptions.svelte';
+	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import { app, changeServer, showAspect, signOut, start } from '#lib/state.svelte.ts';
@@ -287,8 +288,9 @@
 						{/if}
 					</Breadcrumb.List>
 				</Breadcrumb.Root>
-				<div class="ml-auto flex items-center gap-2" role="status">
-					<Badge variant="outline" class="gap-1.5">
+				<div class="ml-auto flex items-center gap-2">
+					<Notices />
+					<Badge role="status" variant="outline" class="gap-1.5">
 						<span class={['size-2 rounded-full', app.connected ? 'bg-success' : 'bg-warning']} aria-hidden="true"></span>
 						{app.connected ? m.connected() : m.reconnecting_short()}
 					</Badge>

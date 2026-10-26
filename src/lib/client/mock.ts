@@ -6,6 +6,7 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
 import type { Page, Profile, Service, Terminal } from './eria';
+import type { Notice } from '../../sdk';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
 const rw = (type: string, extra: object = {}) => ({ type, readOnly: false, observable: true, ...extra });
@@ -68,6 +69,11 @@ function op(req: Record<string, unknown>): unknown {
 			return services;
 		case 'contexts':
 			return [{ id: 'soir', label: 'Soirée' }];
+		case 'notices':
+			return notices.filter((n) => n.audience === 'all' || (me?.level ?? 9) < 9);
+		case 'markRead':
+			for (const n of notices) if (v.includes(n.id)) n.read = true;
+			return true;
 		case 'profiles':
 			return profiles.map(({ id, name }) => ({ id, name }));
 		case 'login':
@@ -195,3 +201,12 @@ export function mockRust() {
 		{ shouldMockEvents: true }
 	);
 }
+
+/** Demo notifications for the DEV mock, as eria-ui-server gives them. */
+const min = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const notices: Notice[] = [
+	{ id: 'n1', source: 'house', severity: 'alert', title: 'Porte du garage ouverte', body: 'Ouverte depuis 20 minutes.', at: min(3), read: false, audience: 'profile', thing: 'urn:garage' },
+	{ id: 'n2', source: 'admin', severity: 'info', title: 'Coupure d’eau jeudi', body: 'De 9 h à 12 h, travaux dans la rue.', at: min(90), read: false, audience: 'all' },
+	{ id: 'n3', source: 'system', severity: 'warning', title: 'Capteur de la cave hors ligne', body: 'Plus de nouvelles depuis 2 heures.', at: min(130), read: true, audience: 'profile', resolved: min(20) },
+	{ id: 'n4', source: 'house', severity: 'info', title: 'Filtre de la VMC', body: 'À remplacer dans 12 jours.', at: min(60 * 26), read: true, audience: 'profile' }
+];

@@ -3,6 +3,7 @@ import { client, OpError, type Found, type Page, type Profile, type Resources, t
 import { setWidgetOptions } from '../widgets';
 import { applyAspect } from './themes';
 import { applyThemeAspect, importTheme, type ThemeManifest } from './theme';
+import { loadNotices } from './notices.svelte.ts';
 
 export const app = $state({
 	/** undefined: not known yet; null: nobody signed in. */
@@ -47,6 +48,7 @@ client.onProfile = (profile) => {
 	const changed = profile?.id !== app.me?.id || profile?.level !== app.me?.level;
 	app.me = profile;
 	if (changed && app.connected) void loadServices(); // rights depend on who is signed in
+	if (changed) void loadNotices(); // so do the notices
 };
 client.onThingsChanged = loadServices;
 client.onRefused = (status) => (app.refused = status);
@@ -65,6 +67,7 @@ client.onConnection = (connected) => {
 		client.reportType(detectedType()).catch(() => {});
 	}
 	if (connected) void loadServices(); // pages show before sign-in too (read only)
+	if (connected) void loadNotices();
 };
 client.onStatus = (thing, online) => {
 	for (const s of app.services) if (s.thing === thing) s.online = online;

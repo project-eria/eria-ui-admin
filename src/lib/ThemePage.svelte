@@ -7,6 +7,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import type { Page } from './client/eria';
 	import { app, signOut, terminalType } from './state.svelte.ts';
+	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
 	import { m } from './paraglide/messages.js';
 
@@ -28,7 +29,8 @@
 		terminal: terminalType(),
 		session: { signedIn: app.me != null && (app.me.level ?? 9) < 9, name: app.me?.name ?? '', level: app.me?.level ?? 9 },
 		pages: app.pages.map((p) => ({ id: p.id, title: p.title })),
-		editing: onPlace !== undefined
+		editing: onPlace !== undefined,
+		notices: visibleNotices()
 	});
 
 	// The theme draws the whole window.
@@ -50,6 +52,8 @@
 				const { element, cell } = (e as CustomEvent<{ element: string; cell: unknown }>).detail;
 				onPlace?.(element, cell);
 			},
+			// The theme showed these notifications to the person.
+			'eria-notices-read': (e) => markRead((e as CustomEvent<{ ids: string[] }>).detail.ids),
 			// Edit mode: an empty cell asks for a new element there.
 			'eria-add': (e) => onAdd?.((e as CustomEvent<{ cell: unknown }>).detail.cell)
 		};

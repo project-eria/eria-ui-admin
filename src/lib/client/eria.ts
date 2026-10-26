@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { Notice } from '../../sdk';
 // Client of eria-ui-server. Everything goes through the single channel held
 // by the Rust side of the app (PLAN §2.2), which keeps the session token: the
 // interface sends requests and receives pushes, never touches the network.
@@ -135,7 +136,7 @@ type Push =
 	| { push: 'value'; thing: string; property: string; value: unknown }
 	| { push: 'event'; thing: string; event: string; value: unknown }
 	| { push: 'online'; thing: string; online: boolean }
-	| { push: 'things-changed' | 'contexts-changed' }
+	| { push: 'things-changed' | 'contexts-changed' | 'notices-changed' }
 	| { push: string };
 
 /** The local copy kept by the Rust side, shown before the server answers. */
@@ -187,6 +188,8 @@ export class EriaClient {
 	onStatus: (thing: string, online: boolean) => void = () => {};
 	/** Things appeared or vanished, or the contexts changed: re-read them. */
 	onThingsChanged: () => void = () => {};
+	/** The notifications changed (new, resolved, read elsewhere): re-read them. */
+	onNoticesChanged: () => void = () => {};
 	/** Channel state, for the "reconnecting" notice. */
 	onConnection: (connected: boolean) => void = () => {};
 	/** Servers found on the LAN. */
@@ -244,6 +247,13 @@ export class EriaClient {
 
 	services(): Promise<Service[]> {
 		return this.#request('services');
+	}
+	/** Notifications the person on this terminal may see, newest first. */
+	notices(): Promise<Notice[]> {
+		return this.#request('notices');
+	}
+	markRead(ids: string[]): Promise<boolean> {
+		return this.#request('markRead', { value: ids });
 	}
 	contexts(): Promise<{ id: string; label: string }[]> {
 		return this.#request('contexts');
@@ -453,6 +463,9 @@ export class EriaClient {
 			case 'things-changed':
 			case 'contexts-changed':
 				this.onThingsChanged();
+				break;
+			case 'notices-changed':
+				this.onNoticesChanged();
 				break;
 		}
 	}

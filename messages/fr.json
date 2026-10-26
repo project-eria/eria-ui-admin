@@ -616,5 +616,18 @@
 	"group_pages": "Pages du groupe",
 	"group_pages_help": "Cochez les pages à proposer ; les flèches règlent leur ordre.",
 	"group_no_pages": "Aucune autre page pour l’instant.",
-	"group_moved": "« {title} » en position {n} sur {total}."
+	"group_moved": "« {title} » en position {n} sur {total}.",
+	"notices": "Notifications",
+	"notices_unread_one": "1 non lue",
+	"notices_unread": "{n} non lues",
+	"notices_all_read": "Tout est lu.",
+	"notices_none": "Aucune notification",
+	"notice_resolved": "Résolue",
+	"notices_mark_all": "Tout marquer comme lu",
+	"notice_unread": "non lue",
+	"notice_source_admin": "Message",
+	"notice_source_house": "Maison",
+	"notice_source_system": "Système",
+	"notice_warning": "Attention",
+	"notice_alert": "Alerte"
 }
