@@ -92,8 +92,8 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | `editing` | `true` when the page editor shows it (the admin's « Aperçu »): the page type may let the admin place the elements, and must not drive any device |
 
 It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
-`eria-signin` to open the sign-in screen, `eria-notices-read {ids}` when the person has seen
-notifications (the app marks them read and gives `notices` back), `eria-signout` to sign out (the app asks for
+`eria-signin` to open the sign-in screen, `eria-notices-read {ids}` when the person marks
+notifications as read, by an explicit gesture only, never by opening or closing a panel (the app marks them read and gives `notices` back), `eria-signout` to sign out (the app asks for
 confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
 in the element's options of the theme (`options.<id>.cell`) and gives the page back. `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » palette and gives the new element that `cell`.
 

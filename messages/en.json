@@ -624,6 +624,7 @@
 	"notices_none": "No notifications",
 	"notice_resolved": "Resolved",
 	"notices_mark_all": "Mark all as read",
+	"notice_mark_read": "Mark as read",
 	"notice_unread": "unread",
 	"notice_source_admin": "Message",
 	"notice_source_house": "House",

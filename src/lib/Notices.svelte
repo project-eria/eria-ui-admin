@@ -1,7 +1,9 @@
 <script lang="ts">
 	// Notifications in Base (lib/notices.svelte.ts): a bell button in the header
 	// with the unread count, opening a Sheet that lists them (A11Y-DECISIONS,
-	// Sheet for a side panel). Closing it marks what it showed as read.
+	// Sheet for a side panel). Only an explicit gesture marks them read: the
+	// button of a notice, or « Tout marquer comme lu ».
+	import { tick } from 'svelte';
 	import BellIcon from '@lucide/svelte/icons/bell';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
@@ -27,8 +29,14 @@
 		return rtf.format(Math.round(s / 86400), 'day');
 	}
 
-	function changed(o: boolean) {
-		if (!o) markRead(list.filter((n) => !n.read).map((n) => n.id));
+	/** Marks notices read, then keeps the focus in the panel: on the next
+	 * notice's button, or on the heading once none is left. */
+	async function read(ids: string[], from?: HTMLElement) {
+		const buttons = [...document.querySelectorAll<HTMLElement>('[data-notice-read]')];
+		const next = from ? buttons[buttons.indexOf(from) + 1] ?? buttons[buttons.indexOf(from) - 1] : undefined;
+		markRead(ids);
+		await tick();
+		(next?.isConnected ? next : document.querySelector<HTMLElement>('[data-notices-title]'))?.focus();
 	}
 </script>
 
@@ -39,10 +47,10 @@
 	{/if}
 </Button>
 
-<Sheet.Root bind:open onOpenChange={changed}>
+<Sheet.Root bind:open>
 	<Sheet.Content side="right" class="flex flex-col gap-0 overflow-hidden">
 		<Sheet.Header class="border-b">
-			<Sheet.Title>{m.notices()}</Sheet.Title>
+			<Sheet.Title data-notices-title tabindex={-1}>{m.notices()}</Sheet.Title>
 			<Sheet.Description>{unread === 0 ? m.notices_all_read() : unread === 1 ? m.notices_unread_one() : m.notices_unread({ n: unread })}</Sheet.Description>
 		</Sheet.Header>
 		{#if list.length}
@@ -72,6 +80,11 @@
 						</span>
 						<h3 class="font-semibold">{n.title}</h3>
 						{#if n.body}<p class="text-sm text-muted-foreground">{n.body}</p>{/if}
+						{#if !n.read}
+							<Button variant="outline" size="sm" class="col-start-2 mt-1 justify-self-start" data-notice-read onclick={(e) => read([n.id], e.currentTarget)}>
+								{m.notice_mark_read()}<span class="sr-only"> : {n.title}</span>
+							</Button>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -79,7 +92,7 @@
 			<p class="grid flex-1 place-items-center text-muted-foreground">{m.notices_none()}</p>
 		{/if}
 		<Sheet.Footer class="flex-row justify-between border-t">
-			<Button variant="outline" disabled={!unread} onclick={() => markRead(list.filter((n) => !n.read).map((n) => n.id))}>{m.notices_mark_all()}</Button>
+			<Button variant="outline" disabled={!unread} onclick={() => read(list.filter((n) => !n.read).map((n) => n.id))}>{m.notices_mark_all()}</Button>
 			<Sheet.Close>
 				{#snippet child({ props })}<Button {...props}>{m.display_done()}</Button>{/snippet}
 			</Sheet.Close>
