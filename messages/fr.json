@@ -356,6 +356,7 @@
 	"deploy_tags_help": "Séparées par des espaces.",
 	"deploy_node": "Nœud",
 	"deploy_nodes": "Nœuds possibles",
+	"deploy_notes": "Notes de version",
 	"deploy_possible": "possible",
 	"deploy_reason_not_ready": "pas prêt",
 	"deploy_reason_missing": "étiquettes manquantes : {tags}",

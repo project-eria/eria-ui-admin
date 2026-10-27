@@ -356,6 +356,7 @@
 	"deploy_tags_help": "Space separated.",
 	"deploy_node": "Node",
 	"deploy_nodes": "Possible nodes",
+	"deploy_notes": "Release notes",
 	"deploy_possible": "possible",
 	"deploy_reason_not_ready": "not ready",
 	"deploy_reason_missing": "missing tags: {tags}",

@@ -44,6 +44,10 @@
 	});
 
 	const selected = $derived(app.versions.find((v) => v.version === version));
+	const withNotes = $derived(versions.filter((v) => v.notes?.trim()));
+	// In the change from the deployed version (excluded) to the selected one
+	const isNew = (v: string) =>
+		deployment ? versionLess(deployment.version, v) && !versionLess(version, v) : v === version;
 	const placement = $derived<PlacementInfo | undefined>(
 		mode === 'node' ? (pinned ? { node: pinned } : undefined) : mode === 'tags' ? { requires: extraTags.split(/\s+/).filter(Boolean) } : undefined
 	);
@@ -117,6 +121,21 @@
 				{/each}
 			</NativeSelect.Root>
 		</Field.Field>
+
+		{#if withNotes.length}
+			<section class="grid gap-1" aria-labelledby={id('notes')}>
+				<h3 id={id('notes')} class="font-semibold">{m.deploy_notes()}</h3>
+				{#each withNotes as v (v.version + v.source)}
+					<!-- Open: what the selected version brings over the deployed one -->
+					<details open={isNew(v.version)} class="rounded-md border px-3 py-2">
+						<summary class="cursor-pointer font-semibold"
+							>v{v.version}{#if v.date}{' · '}<time datetime={v.date}>{new Date(v.date).toLocaleDateString()}</time>{/if}</summary
+						>
+						<p class="mt-2 whitespace-pre-wrap break-words">{v.notes}</p>
+					</details>
+				{/each}
+			</section>
+		{/if}
 
 		<Field.Set>
 			<Field.Legend variant="label">{m.deploy_placement()}</Field.Legend>

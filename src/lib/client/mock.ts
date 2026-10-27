@@ -159,7 +159,7 @@ function masterAction(name: string): unknown {
 			return {
 				refreshedAt: now,
 				apps: {
-					'gateway-knx': { title: 'Passerelle KNX', kind: 'gateway', description: 'Expose les groupes KNX comme Things.', versions: [{ version: '1.8.2', source: 'github', platforms: ['linux/arm64'] }] },
+					'gateway-knx': { title: 'Passerelle KNX', kind: 'gateway', description: 'Expose les groupes KNX comme Things.', versions: [{ version: '1.9.0', source: 'github', date: now, platforms: ['linux/arm64'], notes: '- Nouveau : scènes KNX\n- Correctif : reconnexion du bus' }, { version: '1.8.2', source: 'github', platforms: ['linux/arm64'], notes: '- Correctif : télégrammes perdus' }] },
 					'service-weather': { title: 'Météo OWM', kind: 'service', description: 'Prévisions OpenWeatherMap.', versions: [{ version: '1.0.0', source: 'github', platforms: ['linux/arm64'], configTemplate: 'apiKey: <à remplir>' }] }
 				}
 			};
