@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
 	catalogStatus,
+	deployableVersions,
+	deviceCompat,
+	isFirmware,
 	latestStable,
 	nodeCompat,
 	placeholders,
 	placements,
+	validations,
 	versionLess,
 } from './catalog';
 import type { CatalogApp, NodeInfo } from './types';
@@ -93,6 +97,51 @@ describe('catalog helpers', () => {
 			{ node: 'notag', reason: { kind: 'missing-tags', detail: 'knx' } },
 			{ node: 'ok' },
 			{ node: 'setup', reason: { kind: 'not-ready' } },
+		]);
+	});
+});
+
+describe('validation builds', () => {
+	it('lists deployed apps running a local version, with the way back', () => {
+		const catalog: Record<string, CatalogApp> = {
+			knx: {
+				title: 'KNX',
+				versions: [
+					{ version: '1.6.0-dev.202610271015', source: 'local', platforms: ['linux/arm64'], prerelease: true },
+					{ version: '1.5.2', source: 'github', platforms: ['linux/arm64'] },
+				],
+			},
+			tic: { versions: [{ version: '1.2.0', source: 'github', platforms: ['linux/arm64'] }] },
+		};
+		expect(
+			validations(catalog, {
+				knx: { version: '1.6.0-dev.202610271015', official: '1.5.2' },
+				tic: { version: '1.2.0' },
+				// Not (yet) in the catalog: recognised by its -dev number
+				gone: { version: '2.0.0-dev.202610271200' },
+			}),
+		).toEqual([
+			{ app: 'gone', title: 'gone', version: '2.0.0-dev.202610271200', official: undefined },
+			{ app: 'knx', title: 'KNX', version: '1.6.0-dev.202610271015', official: '1.5.2' },
+		]);
+	});
+});
+
+describe('ESP32 firmwares', () => {
+	const fw = { version: '0.4.0', source: 'local', platforms: ['esp32'], requires: ['cap:1wire-bus'] };
+	it('are deployable and told apart from Linux packages', () => {
+		expect(deployableVersions({ versions: [fw] })).toHaveLength(1);
+		expect(isFirmware(fw)).toBe(true);
+		expect(isFirmware({ version: '1.0.0', source: 'github', platforms: ['linux/arm64'] })).toBe(false);
+	});
+	it('go to the devices whose tags hold every required tag', () => {
+		const devices = {
+			'eria-a37e7c': { address: 'http://x', status: 'ready', tags: ['cap:1wire-bus', 'room:bench'] },
+			'eria-000001': { address: 'http://y', status: 'configured', tags: ['cap:knx'] },
+		};
+		expect(deviceCompat(devices, fw, { requires: ['room:bench'] })).toEqual([
+			{ device: 'eria-000001', missing: 'cap:1wire-bus, room:bench' },
+			{ device: 'eria-a37e7c' },
 		]);
 	});
 });

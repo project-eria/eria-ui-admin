@@ -6,6 +6,7 @@ import type {
 	CatalogApp,
 	CatalogVersion,
 	DeploymentInfo,
+	DeviceInfo,
 	NodeInfo,
 	PlacementInfo,
 } from './types';
@@ -31,6 +32,37 @@ export function versionLess(a: string, b: string): boolean {
 /** Newest deployable version, pre-releases excluded. */
 export function latestStable(app: CatalogApp): CatalogVersion | undefined {
 	return app.versions.find((v) => !v.error && !v.prerelease);
+}
+
+export interface Validation {
+	app: string;
+	title: string;
+	version: string;
+	// Where "back to official" returns; none = first deployed as a validation build
+	official?: string;
+}
+
+/**
+ * Deployed apps running a validation build: a local package of the catalog
+ * (eria-manager DESIGN §13.2), or a -dev version the catalog no longer lists.
+ */
+export function validations(
+	catalog: Record<string, CatalogApp>,
+	deployments: Record<string, DeploymentInfo>,
+): Validation[] {
+	return Object.keys(deployments)
+		.sort()
+		.filter((name) => {
+			const version = deployments[name].version;
+			const known = catalog[name]?.versions.find((v) => v.version === version);
+			return known ? known.source === 'local' : /-dev\./.test(version);
+		})
+		.map((name) => ({
+			app: name,
+			title: catalog[name]?.title ?? name,
+			version: deployments[name].version,
+			official: deployments[name].official,
+		}));
 }
 
 export interface Placement {
@@ -83,11 +115,49 @@ export function catalogStatus(
 	return { kind: 'deployed', version: oldest ?? '?' };
 }
 
-/** Versions a node can run: valid, with at least one Linux binary. */
+/** Deployable versions: valid, with a Linux binary or an ESP32 image. */
 export function deployableVersions(app: CatalogApp): CatalogVersion[] {
 	return app.versions.filter(
-		(v) => !v.error && v.platforms.some((p) => p.startsWith('linux/')),
+		(v) =>
+			!v.error &&
+			v.platforms.some((p) => p.startsWith('linux/') || p === 'esp32'),
 	);
+}
+
+/** An ESP32 firmware: goes to devices by their tags, never to a node. */
+export function isFirmware(version: CatalogVersion): boolean {
+	return (
+		version.platforms.includes('esp32') &&
+		!version.platforms.some((p) => p.startsWith('linux/'))
+	);
+}
+
+export interface DeviceCompat {
+	device: string;
+	missing?: string; // undefined = its tags select this firmware
+}
+
+/**
+ * Which known devices this firmware would go to (same rule as the master:
+ * every required tag present). A device still has to be accepted.
+ */
+export function deviceCompat(
+	devices: Record<string, DeviceInfo>,
+	version: CatalogVersion,
+	placement: PlacementInfo,
+): DeviceCompat[] {
+	const required = [
+		...new Set([...(version.requires ?? []), ...(placement.requires ?? [])]),
+	];
+	return Object.keys(devices)
+		.sort()
+		.map((device) => {
+			const tags = devices[device].tags ?? [];
+			const missing = required.filter((t) => !tags.includes(t));
+			return missing.length
+				? { device, missing: missing.join(', ') }
+				: { device };
+		});
 }
 
 /** `<to fill>` markers left in a config text: the form refuses to send them. */

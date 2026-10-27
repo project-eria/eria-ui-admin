@@ -75,6 +75,8 @@ export interface DeploymentInfo {
 	placement?: PlacementInfo; // absent = the package's required tags
 	configHash?: string;
 	updatedAt?: string;
+	// Version that ran before a validation build replaced it (DESIGN §13.2)
+	official?: string;
 }
 
 export interface CatalogApp {
@@ -82,6 +84,7 @@ export interface CatalogApp {
 	description?: string;
 	kind?: string; // gateway | manager | service
 	requires?: string[];
+	base?: boolean; // ESP32 base firmware
 	versions: CatalogVersion[]; // newest first
 }
 

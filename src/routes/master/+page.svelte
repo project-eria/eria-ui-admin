@@ -19,6 +19,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { act as masterAct, follow, master, saveToken as storeToken } from '#lib/master/master.svelte.ts';
 	import type { NodeInfo } from '#lib/master/types.ts';
+	import { validations } from '#lib/master/catalog.ts';
+	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -47,6 +49,7 @@
 	const online = $derived(nodes.filter(([, n]) => n.status === 'ready').length);
 	const waitingDevices = $derived(Object.values(master.devices).filter((d) => d.status === 'configured' || d.pending).length);
 	const lastEvent = $derived(master.events[0]);
+	const validating = $derived(validations(master.catalog.apps, master.deployments));
 
 	const nodeState = (s: string) => (s === 'ready' ? m.thing_online() : s === 'setup' ? m.master_node_setup() : m.master_node_down());
 	const nodeDot = (s: string) => (s === 'ready' ? 'bg-success' : s === 'setup' ? 'bg-warning' : 'bg-destructive');
@@ -118,6 +121,37 @@
 		<Alert.Description>{m.master_restarts_n({ count: a.restarts ?? 0 })}</Alert.Description>
 		<Alert.Action>
 			<Button size="sm" variant="outline" onclick={() => openLog(a.node, a.app)}>{m.master_see_log()}<span class="sr-only"> {a.app}</span></Button>
+		</Alert.Action>
+	</Alert.Root>
+{/each}
+{#each validating as v (v.app)}
+	<Alert.Root>
+		<FlaskConicalIcon />
+		<Alert.Title>{m.master_validation({ app: v.title, version: v.version })}</Alert.Title>
+		<Alert.Description>{v.official ? m.master_validation_back({ official: v.official }) : m.master_validation_new()}</Alert.Description>
+		<Alert.Action>
+			{#if v.official}
+				<Button
+					size="sm"
+					variant="outline"
+					onclick={() =>
+						ask(m.master_validation_return({ official: v.official! }), m.master_confirm_return({ app: v.title, official: v.official!, version: v.version }), () =>
+							act('setAppVersion', { app: v.app, version: v.official }, m.master_done({ action: 'setAppVersion', subject: v.app }))
+						)}>{m.master_validation_return({ official: v.official })}<span class="sr-only"> {v.title}</span></Button
+				>
+			{:else}
+				<Button
+					size="sm"
+					variant="outline"
+					onclick={() =>
+						ask(
+							m.master_validation_remove(),
+							m.master_confirm_remove_validation({ app: v.title, version: v.version }),
+							() => act('removeApp', { app: v.app }, m.master_done({ action: 'removeApp', subject: v.app })),
+							true
+						)}>{m.master_validation_remove()}<span class="sr-only"> {v.title}</span></Button
+				>
+			{/if}
 		</Alert.Action>
 	</Alert.Root>
 {/each}

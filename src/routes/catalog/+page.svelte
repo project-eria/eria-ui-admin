@@ -14,7 +14,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { act, follow, master } from '#lib/master/master.svelte.ts';
-	import { catalogStatus, placements } from '#lib/master/catalog.ts';
+	import { catalogStatus, placements, validations } from '#lib/master/catalog.ts';
 	import DeployPanel from '#lib/master/DeployPanel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -44,6 +44,7 @@
 		)
 	);
 	const current = $derived(apps.find((a) => a.name === managing));
+	const validating = $derived(new Set(validations(master.catalog.apps, master.deployments).map((v) => v.app)));
 
 	onMount(follow);
 
@@ -112,6 +113,7 @@
 						{:else}
 							<Badge variant="outline">{state.version}</Badge>
 						{/if}
+						{#if validating.has(name)}<Badge variant="outline" class="border-warning text-warning">{m.deploy_local()}</Badge>{/if}
 					</Card.Action>
 				</Card.Header>
 				<Card.Content class="flex-1">
@@ -142,7 +144,7 @@
 					</Dialog.Description>
 				{/if}
 			</Dialog.Header>
-			<DeployPanel name={current.name} app={current.app} deployment={master.deployments[current.name]} nodes={master.nodes} />
+			<DeployPanel name={current.name} app={current.app} deployment={master.deployments[current.name]} nodes={master.nodes} devices={master.devices} />
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

@@ -3,9 +3,10 @@
 	// (package tags, extra tags or one node), configuration, and for a deployed
 	// app: change version or placement, edit the config, remove it. Shown in
 	// the Catalogue's Dialog; every change asks in an AlertDialog (lot 21).
+	// An ESP32 firmware goes to devices by their tags (DESIGN §12.5): no node.
 	import { act } from './master.svelte.ts';
-	import { deployableVersions, latestStable, nodeCompat, placeholders, versionLess, type NodeCompat } from './catalog';
-	import type { CatalogApp, DeploymentInfo, NodeInfo, PlacementInfo } from './types';
+	import { deployableVersions, deviceCompat, isFirmware, latestStable, nodeCompat, placeholders, versionLess, type DeviceCompat, type NodeCompat } from './catalog';
+	import type { CatalogApp, DeploymentInfo, DeviceInfo, NodeInfo, PlacementInfo } from './types';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
@@ -16,8 +17,13 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '../paraglide/messages.js';
 
-	let { name, app, deployment, nodes }: { name: string; app: CatalogApp; deployment?: DeploymentInfo; nodes: Record<string, NodeInfo> } =
-		$props();
+	let {
+		name,
+		app,
+		deployment,
+		nodes,
+		devices
+	}: { name: string; app: CatalogApp; deployment?: DeploymentInfo; nodes: Record<string, NodeInfo>; devices: Record<string, DeviceInfo> } = $props();
 
 	const versions = $derived(deployableVersions(app));
 	// Form state seeded once: the 5 s refresh must not erase what is typed.
@@ -51,8 +57,26 @@
 	const placement = $derived<PlacementInfo | undefined>(
 		mode === 'node' ? (pinned ? { node: pinned } : undefined) : mode === 'tags' ? { requires: extraTags.split(/\s+/).filter(Boolean) } : undefined
 	);
-	const compat = $derived<NodeCompat[]>(selected ? nodeCompat(nodes, selected, placement ?? {}) : []);
-	const targets = $derived(compat.filter((c) => !c.reason && (mode !== 'node' || c.node === pinned)).map((c) => c.node));
+	const firmware = $derived(selected ? isFirmware(selected) : false);
+	$effect(() => {
+		if (firmware && mode === 'node') mode = 'auto';
+	});
+	const compat = $derived<NodeCompat[]>(selected && !firmware ? nodeCompat(nodes, selected, placement ?? {}) : []);
+	const devCompat = $derived<DeviceCompat[]>(selected && firmware ? deviceCompat(devices, selected, placement ?? {}) : []);
+	// The base firmware needs no device: it only takes the others back
+	const baseFirmware = $derived(firmware && !!app.base);
+	const targets = $derived(
+		firmware
+			? baseFirmware
+				? ['base']
+				: devCompat.filter((c) => !c.missing).map((c) => c.device)
+			: compat.filter((c) => !c.reason && (mode !== 'node' || c.node === pinned)).map((c) => c.node)
+	);
+	const placementModes = $derived([
+		{ v: 'auto', label: m.deploy_placement_package() },
+		{ v: 'tags', label: m.deploy_placement_tags() },
+		...(firmware ? [] : [{ v: 'node', label: m.deploy_placement_node() }])
+	]);
 	const todo = $derived(config === null ? [] : placeholders(config));
 
 	function reasonText(c: NodeCompat): string {
@@ -114,7 +138,7 @@
 			<NativeSelect.Root id={id('version')} class="w-full" bind:value={version}>
 				{#each versions as v (v.version + v.source)}
 					<NativeSelect.Option value={v.version}
-						>{v.version}{v.prerelease ? ` (${m.deploy_prerelease()})` : ''}{v.source === 'local' ? ` (${m.deploy_local()})` : ''}{deployment?.version === v.version
+						>{v.version}{v.source === 'local' ? ` (${m.deploy_local()})` : v.prerelease ? ` (${m.deploy_prerelease()})` : ''}{deployment?.version === v.version
 							? ` — ${m.deploy_current_marker()}`
 							: ''}</NativeSelect.Option
 					>
@@ -140,7 +164,7 @@
 		<Field.Set>
 			<Field.Legend variant="label">{m.deploy_placement()}</Field.Legend>
 			<RadioGroup.Root bind:value={mode} class="grid gap-2">
-				{#each [{ v: 'auto', label: m.deploy_placement_package() }, { v: 'tags', label: m.deploy_placement_tags() }, { v: 'node', label: m.deploy_placement_node() }] as o (o.v)}
+				{#each placementModes as o (o.v)}
 					<Field.Field orientation="horizontal">
 						<RadioGroup.Item value={o.v} id={id(`mode-${o.v}`)} />
 						<Label for={id(`mode-${o.v}`)} class="font-normal">{o.label}</Label>
@@ -165,12 +189,27 @@
 			{/if}
 		</Field.Set>
 
-		<section class="grid gap-1" aria-labelledby={id('nodes')}>
-			<h3 id={id('nodes')} class="font-semibold">{m.deploy_nodes()}</h3>
-			<ul class="list-disc ps-5">
-				{#each compat as c (c.node)}<li><span class="font-semibold">{c.node}</span> — {reasonText(c)}</li>{/each}
-			</ul>
-		</section>
+		{#if firmware}
+			<section class="grid gap-1" aria-labelledby={id('devices')}>
+				<h3 id={id('devices')} class="font-semibold">{m.deploy_devices()}</h3>
+				{#if baseFirmware}
+					<p class="text-muted-foreground">{m.deploy_base_help()}</p>
+				{:else}
+					<ul class="list-disc ps-5">
+						{#each devCompat as c (c.device)}<li>
+								<span class="font-semibold">{c.device}</span> — {c.missing ? m.deploy_reason_missing({ tags: c.missing }) : m.deploy_possible()}
+							</li>{:else}<li>{m.deploy_no_device()}</li>{/each}
+					</ul>
+				{/if}
+			</section>
+		{:else}
+			<section class="grid gap-1" aria-labelledby={id('nodes')}>
+				<h3 id={id('nodes')} class="font-semibold">{m.deploy_nodes()}</h3>
+				<ul class="list-disc ps-5">
+					{#each compat as c (c.node)}<li><span class="font-semibold">{c.node}</span> — {reasonText(c)}</li>{/each}
+				</ul>
+			</section>
+		{/if}
 
 		{#if config !== null}
 			<Field.Field data-invalid={todo.length ? true : undefined}>
@@ -232,7 +271,13 @@
 					variant="outline"
 					class="border-destructive text-destructive"
 					disabled={busy}
-					onclick={() => confirmThen(m.deploy_confirm_remove({ app: name }), m.deploy_remove(), () => run('removeApp', { app: name }), true)}
+					onclick={() =>
+						confirmThen(
+							firmware ? m.deploy_confirm_remove_firmware({ app: name }) : m.deploy_confirm_remove({ app: name }),
+							m.deploy_remove(),
+							() => run('removeApp', { app: name }),
+							true
+						)}
 					>{m.deploy_remove()}<span class="sr-only"> {name}</span></Button
 				>
 			{/if}
