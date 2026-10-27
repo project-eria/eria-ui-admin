@@ -15,6 +15,8 @@ export const app = $state({
 	services: [] as Service[],
 	/** Every page (PLAN §5.000: the same on every terminal). */
 	pages: [] as Page[],
+	/** The house's start page ("" = none chosen). */
+	homePage: '',
 	/** This terminal, as the server knows it (short code, name, type). */
 	terminal: null as Terminal | null,
 	/** Themes checked by the Rust side and imported, by id. */
@@ -100,6 +102,7 @@ export function changeServer() {
 
 function useResources(r: Resources) {
 	app.pages = r.pages;
+	app.homePage = r.homePage ?? '';
 	app.themeErrors = { ...r.themeErrors };
 	for (const [id, manifest] of Object.entries(r.themes ?? {})) {
 		if (app.themes[id] === manifest) continue;
@@ -165,4 +168,11 @@ export async function chooseServer(url: string) {
 export async function signOut() {
 	await client.logout().catch(() => {});
 	app.me = null;
+}
+
+/** The page opened at start: this terminal's, else the house's, else the first
+ * page by title; a start page deleted since is skipped. */
+export function startPage(): Page | undefined {
+	const find = (id?: string) => (id ? app.pages.find((p) => p.id === id) : undefined);
+	return find(app.terminal?.homePage) ?? find(app.homePage) ?? app.pages[0];
 }

@@ -259,6 +259,8 @@ impl Channel {
             "themeRefs": manifest["themes"],
             "themes": themes,
             "themeErrors": errors,
+            // the house's start page (each terminal may have its own)
+            "homePage": manifest["homePage"],
         });
         self.store.write_cache("resources", &resources);
         if let Err(e) = self.app.emit("eria://resources", resources) {

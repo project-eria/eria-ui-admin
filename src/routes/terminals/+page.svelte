@@ -15,6 +15,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { client, type Terminal } from '#lib/client/eria.ts';
 	import { ago } from '#lib/time.ts';
+	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const types = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
@@ -27,6 +28,8 @@
 	let editing = $state<Terminal | null>(null);
 	let name = $state('');
 	let type = $state('');
+	let home = $state('');
+	const houseHome = $derived(app.pages.find((p) => p.id === app.homePage));
 	let forgetting = $state<Terminal | null>(null);
 
 	const sorted = $derived([...terminals].sort((a, b) => Number(!!a.name) - Number(!!b.name) || b.lastSeen - a.lastSeen));
@@ -45,13 +48,14 @@
 		editing = t;
 		name = t.name;
 		type = t.type;
+		home = t.homePage ?? '';
 	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		if (!editing) return;
 		try {
-			const saved = await client.configureTerminal({ id: editing.id, name, type });
+			const saved = await client.configureTerminal({ id: editing.id, name, type, homePage: home });
 			terminals = terminals.map((t) => (t.id === saved.id ? { ...saved, online: t.online } : t));
 			status = m.terminal_saved({ name: saved.name || saved.code });
 			editing = null;
@@ -153,6 +157,14 @@
 							{#each types as ty (ty)}<NativeSelect.Option value={ty}>{typeName(ty)}</NativeSelect.Option>{/each}
 						</NativeSelect.Root>
 						<Field.Description id="t-type-help">{m.terminal_type_help()}</Field.Description>
+					</Field.Field>
+					<Field.Field>
+						<Field.Label for="t-home">{m.home_page()}</Field.Label>
+						<NativeSelect.Root id="t-home" bind:value={home} class="w-full" aria-describedby="t-home-help">
+							<NativeSelect.Option value="">{m.home_page_house({ title: houseHome?.title ?? m.home_page_first() })}</NativeSelect.Option>
+							{#each app.pages as p (p.id)}<NativeSelect.Option value={p.id}>{p.title}</NativeSelect.Option>{/each}
+						</NativeSelect.Root>
+						<Field.Description id="t-home-help">{m.home_page_help()}</Field.Description>
 					</Field.Field>
 				</Field.Group>
 				<Sheet.Footer class="mt-auto flex-row justify-end">

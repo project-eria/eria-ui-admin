@@ -630,5 +630,13 @@
 	"notice_source_house": "House",
 	"notice_source_system": "System",
 	"notice_warning": "Warning",
-	"notice_alert": "Alert"
+	"notice_alert": "Alert",
+	"home_page": "Start page",
+	"home_page_house": "The house's ({title})",
+	"home_page_first": "First page in alphabetical order",
+	"home_page_help": "The page this terminal opens at start.",
+	"home_page_house_label": "House start page",
+	"home_page_house_help": "Opened at start by the terminals that have no start page of their own (set in Terminals).",
+	"home_page_saved": "House start page: {title}.",
+	"home_page_badge": "Start page"
 }

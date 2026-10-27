@@ -630,5 +630,13 @@
 	"notice_source_house": "Maison",
 	"notice_source_system": "Système",
 	"notice_warning": "Attention",
-	"notice_alert": "Alerte"
+	"notice_alert": "Alerte",
+	"home_page": "Page d'accueil",
+	"home_page_house": "Celle de la maison ({title})",
+	"home_page_first": "Première page par ordre alphabétique",
+	"home_page_help": "La page ouverte au démarrage de ce terminal.",
+	"home_page_house_label": "Page d'accueil de la maison",
+	"home_page_house_help": "Ouverte au démarrage des terminaux qui n'ont pas leur propre page d'accueil (réglée dans Terminaux).",
+	"home_page_saved": "Page d'accueil de la maison : {title}.",
+	"home_page_badge": "Accueil"
 }

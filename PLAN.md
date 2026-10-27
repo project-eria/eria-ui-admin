@@ -1367,6 +1367,16 @@ lot 21, design décision 5). Maquettes : artefact « Fenêtre « Ajouter » ERIA
   **À trouver plus tard : comment établir la liste des familles** (déduite des capacités,
   déclarée ailleurs…).
 
+### Pages d'accueil — fait (2026-10-26)
+
+Décidé par Cédric : une page d'accueil **par terminal**, avec une page d'accueil **de la maison**
+en repli. Au démarrage, l'app ouvre la page d'accueil du terminal, sinon celle de la maison,
+sinon la première page par ordre alphabétique ; une page d'accueil supprimée depuis est
+sautée. Réglages : *Terminaux* (panneau du terminal, « Page d'accueil ») et *Pages* (« Page
+d'accueil de la maison », badge « Accueil » sur sa carte). Serveur : colonne
+`terminals.home_page`, table `options`, opération `setHomePage`, `homePage` dans les
+ressources (README). Écart assumé à §5.000 (un terminal n'avait plus que son nom et son type).
+
 ## 9. Hors périmètre / dépendances externes
 
 - eria-core : publier `@type` et `readOnly` dans les TD (simplifie la détection).

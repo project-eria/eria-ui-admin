@@ -8,6 +8,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -30,6 +31,16 @@
 			// cards fall back on the themes the app loaded
 		}
 	});
+	// The house's start page, for terminals that have none of their own.
+	let homeStatus = $state('');
+	async function setHome(id: string) {
+		try {
+			await client.setHomePage(id);
+			homeStatus = m.home_page_saved({ title: app.pages.find((p) => p.id === id)?.title ?? m.home_page_first() });
+		} catch (e) {
+			homeStatus = m.edit_failed({ detail: e instanceof Error ? e.message : String(e) });
+		}
+	}
 	const known = (id: string) => available.find((t) => t.id === id);
 	const themeName = (id: string) => (id ? (app.themes[id]?.name ?? known(id)?.name ?? id) : 'Base');
 	const aspectName = (p: Page) =>
@@ -119,6 +130,18 @@
 	</div>
 	<Button onclick={start}><PlusIcon />{m.screen_new()}</Button>
 </div>
+<p class="sr-only" role="status">{homeStatus}</p>
+
+{#if app.pages.length > 0}
+	<Field.Field class="max-w-md">
+		<Field.Label for="house-home">{m.home_page_house_label()}</Field.Label>
+		<NativeSelect.Root id="house-home" class="w-full" value={app.homePage} onchange={(e) => setHome(e.currentTarget.value)} aria-describedby="house-home-help">
+			<NativeSelect.Option value="">{m.home_page_first()}</NativeSelect.Option>
+			{#each app.pages as p (p.id)}<NativeSelect.Option value={p.id}>{p.title}</NativeSelect.Option>{/each}
+		</NativeSelect.Root>
+		<Field.Description id="house-home-help">{m.home_page_house_help()}</Field.Description>
+	</Field.Field>
+{/if}
 
 {#if app.pages.length === 0}
 	<p class="text-muted-foreground">{m.screens_none()}</p>
@@ -139,6 +162,7 @@
 							<span class="text-muted-foreground">{m.pages_count({ count: p.elements.length })}</span>
 						</div>
 						<ul class="flex flex-wrap gap-1.5" aria-label={m.page_fixed()}>
+							{#if p.id === app.homePage}<li><Badge>{m.home_page_badge()}</Badge></li>{/if}
 							<li><Badge variant="secondary">{themeName(p.theme)}</Badge></li>
 							{#if p.theme && unverified(p.theme)}<li><Badge variant="outline" class="border-warning text-warning">{m.theme_unverified()}</Badge></li>{/if}
 							<li><Badge variant="secondary">{aspectName(p)}</Badge></li>

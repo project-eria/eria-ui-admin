@@ -90,6 +90,8 @@ export interface Resources {
 	themes: Record<string, import('../theme').ThemeManifest>;
 	/** Why a theme was refused, by id (its pages show with Base). */
 	themeErrors: Record<string, string>;
+	/** The house's start page, for terminals without their own ("" = none). */
+	homePage?: string;
 }
 
 export interface Terminal {
@@ -102,6 +104,8 @@ export interface Terminal {
 	lastSeen: number;
 	/** An app of this terminal is connected now. */
 	online?: boolean;
+	/** Page opened at start; "" = the house's. */
+	homePage?: string;
 }
 
 /** A failed request: its type (offline, refused, timeout, invalid, failed),
@@ -345,8 +349,12 @@ export class EriaClient {
 	terminals(): Promise<Terminal[]> {
 		return this.#request('terminals');
 	}
-	configureTerminal(change: { id: string; name?: string; type?: string }): Promise<Terminal> {
+	configureTerminal(change: { id: string; name?: string; type?: string; homePage?: string }): Promise<Terminal> {
 		return this.#request('configureTerminal', { value: change });
+	}
+	/** The house's start page ("" = the first page by title). */
+	async setHomePage(id: string) {
+		await this.#request('setHomePage', { value: id });
 	}
 	async forgetTerminal(id: string) {
 		await this.#request('forgetTerminal', { value: id });
