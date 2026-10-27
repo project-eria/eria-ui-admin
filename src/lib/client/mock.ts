@@ -123,7 +123,7 @@ function op(req: Record<string, unknown>): unknown {
 		case 'masterAction':
 			return masterAction(req.name as string);
 		case 'themes': // listed by the server; not loadable here (no Rust side)
-			return [{ id: 'hex', name: 'Hex', version: '0.2.0', hash: 'x', report: true, aspects: [{ id: 'nuit', name: 'Nuit' }], layouts: ['nid'] }];
+			return [{ id: 'hex', name: 'Hex', version: '0.2.0', hash: 'x', report: true, aspects: [{ id: 'nuit', name: 'Nuit' }], layouts: ['nid', 'piece'] }];
 		case 'terminals':
 			return terminals;
 		case 'configureTerminal':
