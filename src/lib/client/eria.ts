@@ -158,6 +158,19 @@ export interface Cached {
 export interface Found {
 	name: string;
 	url: string;
+	/** The server's ERIA network (absent: the default one). */
+	network?: string | null;
+}
+
+/** A server added on this terminal (one per ERIA network). */
+export interface SavedServer {
+	id: string;
+	url: string;
+	name: string;
+	/** A color of the palette (servers.ts). */
+	color: string;
+	/** The server in use. */
+	current: boolean;
 }
 
 /** How the client reaches the Rust side (replaced in tests). */
@@ -239,9 +252,29 @@ export class EriaClient {
 	server(): Promise<string | null> {
 		return this.transport.call('server');
 	}
-	/** Rejects with the reason when the address is not usable. */
-	async setServer(url: string) {
-		await this.transport.call('set_server', { url });
+	/** Uses the saved server with this address, else adds it (default name:
+	 * its host; color: a free one). Rejects with the reason when unusable. */
+	async setServer(url: string, name?: string, color?: string) {
+		await this.transport.call('set_server', { url, name, color });
+	}
+	/** The servers added on this terminal. */
+	savedServers(): Promise<SavedServer[]> {
+		return this.transport.call('saved_servers');
+	}
+	/** Adds a server without leaving the one in use. */
+	addServer(url: string, name: string, color: string): Promise<SavedServer> {
+		return this.transport.call('add_server', { url, name, color });
+	}
+	async editServer(id: string, name: string, color: string) {
+		await this.transport.call('edit_server', { id, name, color });
+	}
+	/** Never the server in use. */
+	async removeServer(id: string) {
+		await this.transport.call('remove_server', { id });
+	}
+	/** Switches to a saved server: its session and local copy come back. */
+	async useServer(id: string) {
+		await this.transport.call('use_server', { id });
 	}
 	servers(): Promise<Found[]> {
 		return this.transport.call('servers');

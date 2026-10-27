@@ -46,6 +46,15 @@
 	--lit: #f2b33d;
 	--lit-foreground: #1c2730;
 	--success: #1f6b3a;
+	/* Server colors (servers.ts): graphics only, ≥ 3:1 on card and accent */
+	--server-blue: #1d5fbf;
+	--server-orange: #c2570c;
+	--server-green: #1f7a3f;
+	--server-violet: #6b3fb5;
+	--server-pink: #b8326e;
+	--server-teal: #0f7c80;
+	--server-amber: #a87400;
+	--server-slate: #5b6873;
 	--warning: #8a5a00;
 	--focus-width: 3px;
 	--glow: 0 0 1.5rem -0.25rem var(--lit);
@@ -81,6 +90,14 @@
 	--lit: #f5be4f;
 	--lit-foreground: #11171c;
 	--success: #8fd6a5;
+	--server-blue: #7fb0ff;
+	--server-orange: #f59a5b;
+	--server-green: #6fcf8e;
+	--server-violet: #b79cf2;
+	--server-pink: #f28ab8;
+	--server-teal: #5cc8c8;
+	--server-amber: #e8bf4a;
+	--server-slate: #a3b0b9;
 	--warning: #f3c66b;
 	color-scheme: dark;
 }

@@ -172,6 +172,14 @@ function masterAction(name: string): unknown {
 	}
 }
 
+// Servers added on this pretend terminal (the Rust store)
+let saved = [
+	{ id: 's1', url: 'http://localhost:8090', name: 'Maison', color: 'blue', current: true },
+	{ id: 's2', url: 'http://localhost:8091', name: 'Dummy', color: 'orange', current: false },
+	{ id: 's3', url: 'http://192.168.1.215:8090', name: 'Banc', color: 'green', current: false }
+];
+let savedId = 4;
+
 export function mockRust() {
 	mockIPC(
 		(cmd, args) => {
@@ -183,9 +191,32 @@ export function mockRust() {
 					setTimeout(() => void emit('eria://push', { push: 'welcome', profile: me, terminal: terminals[0] }));
 					return true;
 				case 'server':
-					return 'http://localhost:8090';
+					return saved.find((s) => s.current)?.url ?? null;
 				case 'servers':
-					return [{ name: 'eria-maison', url: 'http://localhost:8090' }];
+					return [
+						{ name: 'ERIA maison', url: 'http://localhost:8090', network: null },
+						{ name: 'ERIA atelier', url: 'http://192.168.1.42:8090', network: 'atelier' },
+						{ name: 'ERIA chalet', url: 'http://192.168.1.77:8090', network: null }
+					];
+				case 'saved_servers':
+					return saved.map((s) => ({ ...s }));
+				case 'add_server': {
+					const url = String(a.url).replace(/\/+$/, '');
+					if (saved.some((s) => s.url === url)) throw `${url} is already added`;
+					const s = { id: `s${savedId++}`, url, name: String(a.name).trim(), color: String(a.color), current: false };
+					saved.push(s);
+					return { ...s };
+				}
+				case 'edit_server':
+					saved = saved.map((s) => (s.id === a.id ? { ...s, name: String(a.name).trim(), color: String(a.color) } : s));
+					return null;
+				case 'remove_server':
+					if (saved.find((s) => s.id === a.id)?.current) throw 'the server in use can\'t be removed';
+					saved = saved.filter((s) => s.id !== a.id);
+					return null;
+				case 'use_server':
+					saved = saved.map((s) => ({ ...s, current: s.id === a.id }));
+					return null;
 				case 'has_master_token':
 					return true;
 				case 'request':

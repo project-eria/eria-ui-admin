@@ -1,6 +1,7 @@
-//! eria-ui-app, Rust side: the channel to eria-ui-server, the session token,
-//! the terminal secret, the local copy and the server discovery. The
-//! interface only reaches the network through the commands below.
+//! eria-ui-app, Rust side: the channel to eria-ui-server, the servers added
+//! on this terminal (each with its session token, terminal secret and local
+//! copy), and the server discovery. The interface only reaches the network
+//! through the commands below.
 
 mod channel;
 mod discovery;
@@ -11,7 +12,7 @@ use channel::Channel;
 use discovery::{Discovery, Found};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use store::Store;
+use store::{ServerView, Store};
 use tauri::{Manager, State};
 use themes::Themes;
 
@@ -26,15 +27,73 @@ fn server(store: State<'_, Arc<Store>>) -> Option<String> {
     store.server()
 }
 
-/// Chooses the server (discovered or typed) and connects to it.
+/// Uses a server (discovered or typed): the saved one with this address,
+/// else a new one, named `name` (default: its host) in a free color. For the
+/// first server; the next ones go through `add_server`.
 #[tauri::command]
 fn set_server(
     url: String,
+    name: Option<String>,
+    color: Option<String>,
     store: State<'_, Arc<Store>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<(), String> {
     channel::ws_url(&url)?;
-    store.set_server(url.trim().trim_end_matches('/').to_string());
+    let url = url.trim().trim_end_matches('/');
+    let id = match store.list().into_iter().find(|s| s.url == url) {
+        Some(saved) => saved.id,
+        None => {
+            let name = name.unwrap_or_else(|| store::default_name(url));
+            let color = color.unwrap_or_else(|| store.free_color().to_string());
+            store.add(url, &name, &color)?.id
+        }
+    };
+    store.use_server(&id)?;
+    channel.restart();
+    Ok(())
+}
+
+/// The servers added on this terminal.
+#[tauri::command]
+fn saved_servers(store: State<'_, Arc<Store>>) -> Vec<ServerView> {
+    store.list()
+}
+
+/// Adds a server without leaving the one in use.
+#[tauri::command]
+fn add_server(
+    url: String,
+    name: String,
+    color: String,
+    store: State<'_, Arc<Store>>,
+) -> Result<ServerView, String> {
+    channel::ws_url(&url)?;
+    store.add(&url, &name, &color)
+}
+
+#[tauri::command]
+fn edit_server(
+    id: String,
+    name: String,
+    color: String,
+    store: State<'_, Arc<Store>>,
+) -> Result<(), String> {
+    store.edit(&id, &name, &color)
+}
+
+#[tauri::command]
+fn remove_server(id: String, store: State<'_, Arc<Store>>) -> Result<(), String> {
+    store.remove(&id)
+}
+
+/// Switches to another saved server; its session and local copy come back.
+#[tauri::command]
+fn use_server(
+    id: String,
+    store: State<'_, Arc<Store>>,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<(), String> {
+    store.use_server(&id)?;
     channel.restart();
     Ok(())
 }
@@ -122,6 +181,11 @@ pub fn run() {
             request,
             server,
             set_server,
+            saved_servers,
+            add_server,
+            edit_server,
+            remove_server,
+            use_server,
             servers,
             cached,
             connected,

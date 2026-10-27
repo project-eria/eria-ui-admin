@@ -20,6 +20,9 @@
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import LogInIcon from '@lucide/svelte/icons/log-in';
 	import HexagonIcon from '@lucide/svelte/icons/hexagon';
+	import ServerIcon from '@lucide/svelte/icons/server';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -36,7 +39,8 @@
 	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import { app, changeServer, showAspect, signOut, start } from '#lib/state.svelte.ts';
+	import { app, changeServer, currentServer, showAspect, signOut, start, switchServer } from '#lib/state.svelte.ts';
+	import { colorVar } from '#lib/servers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { initials } from '#lib/time.ts';
@@ -46,6 +50,7 @@
 
 	const signedIn = $derived(app.me != null && (app.me.level ?? 9) < 9);
 	const isAdmin = $derived(app.me?.level === 0);
+	const server = $derived(currentServer());
 	const admin = $derived(
 		isAdmin
 			? [
@@ -54,7 +59,8 @@
 					{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
 					{ href: '/things', label: m.nav_things, icon: CpuIcon },
 					{ href: '/master', label: m.nav_master, icon: NetworkIcon },
-					{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon }
+					{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
+					{ href: '/servers', label: m.nav_servers, icon: ServerIcon }
 				]
 			: []
 	);
@@ -131,7 +137,6 @@
 				<DropdownMenu.Label>{app.me.name} · {m.level_n({ level: app.me.level ?? 9 })}</DropdownMenu.Label>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Group>
-					{#if isAdmin}<DropdownMenu.Item onSelect={changeServer}>{m.server_change()}</DropdownMenu.Item>{/if}
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>
@@ -143,6 +148,21 @@
 			{/snippet}
 		</Sidebar.MenuButton>
 	{/if}
+{/snippet}
+
+{#snippet brand()}
+	<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground" aria-hidden="true"><HexagonIcon /></span>
+	<span class="grid flex-1 text-left leading-tight">
+		<span class="truncate font-semibold">{m.app_title()}</span>
+		<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+			{#if server}
+				<span class="size-2.5 shrink-0 rounded-full" style="background: {colorVar(server.color)}" aria-hidden="true"></span>
+				<span class="truncate">{server.name}</span>
+			{:else}
+				<span class="truncate">{app.terminal?.name || app.server}</span>
+			{/if}
+		</span>
+	</span>
 {/snippet}
 
 {#snippet links(items: { href: string; label: () => string; icon: typeof HouseIcon }[])}
@@ -229,17 +249,42 @@
 			<Sidebar.Header>
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
-						<Sidebar.MenuButton size="lg">
-							{#snippet child({ props })}
-								<a href="/" {...props}>
-									<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><HexagonIcon /></span>
-									<span class="grid flex-1 text-left leading-tight">
-										<span class="truncate font-semibold">{m.app_title()}</span>
-										<span class="truncate text-xs text-muted-foreground">{app.terminal?.name || app.server}</span>
-									</span>
-								</a>
-							{/snippet}
-						</Sidebar.MenuButton>
+						<!-- The server in use, for everyone; level 0 switches from here (NETWORK-PLAN §3.6). -->
+						{#if isAdmin && app.saved.length}
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Sidebar.MenuButton {...props} size="lg">
+											{@render brand()}
+											<span class="sr-only">, {m.server_switch_hint()}</span>
+											<ChevronsUpDownIcon class="ml-auto" />
+										</Sidebar.MenuButton>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="start" class="min-w-64">
+									<DropdownMenu.Label>{m.nav_servers()}</DropdownMenu.Label>
+									<DropdownMenu.RadioGroup value={server?.id} onValueChange={(id) => id && id !== server?.id && void switchServer(id)}>
+										{#each app.saved as s (s.id)}
+											<DropdownMenu.RadioItem value={s.id} class="gap-2">
+												<span class="size-3 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
+												<span class="break-words">{s.name}</span>
+											</DropdownMenu.RadioItem>
+										{/each}
+									</DropdownMenu.RadioGroup>
+									<DropdownMenu.Separator />
+									<DropdownMenu.Group>
+										<DropdownMenu.Item onSelect={() => goto('/servers?add')}><PlusIcon />{m.server_add_more()}</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={() => goto('/servers')}><SettingsIcon />{m.server_manage()}</DropdownMenu.Item>
+									</DropdownMenu.Group>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{:else}
+							<Sidebar.MenuButton size="lg">
+								{#snippet child({ props })}
+									<a href="/" {...props}>{@render brand()}</a>
+								{/snippet}
+							</Sidebar.MenuButton>
+						{/if}
 					</Sidebar.MenuItem>
 				</Sidebar.Menu>
 			</Sidebar.Header>

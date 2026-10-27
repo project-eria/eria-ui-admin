@@ -1,4 +1,5 @@
-//! Finds eria-ui-server on the LAN: it advertises `_eria-ui._tcp` over mDNS.
+//! Finds eria-ui-server on the LAN: it advertises `_eria-ui._tcp` over mDNS,
+//! with its ERIA network in the TXT key `net` (none: the default network).
 //! The address can always be typed instead.
 
 use serde::Serialize;
@@ -12,6 +13,8 @@ const SERVICE_TYPE: &str = "_eria-ui._tcp.local.";
 pub struct Found {
     pub name: String,
     pub url: String,
+    /// The server's ERIA network, proposed as its name when added.
+    pub network: Option<String>,
 }
 
 #[derive(Default)]
@@ -49,10 +52,11 @@ impl Discovery {
                             .trim_end_matches('.')
                             .to_string();
                         let url = format!("http://{ip}:{}", info.get_port());
-                        this.found
-                            .lock()
-                            .unwrap()
-                            .insert(info.get_fullname().to_string(), Found { name, url });
+                        let network = info.get_property_val_str("net").map(String::from);
+                        this.found.lock().unwrap().insert(
+                            info.get_fullname().to_string(),
+                            Found { name, url, network },
+                        );
                         true
                     }
                     mdns_sd::ServiceEvent::ServiceRemoved(_, fullname) => {

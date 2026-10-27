@@ -1,5 +1,6 @@
 // App-wide reactive state, fed by the backend client.
-import { client, OpError, type Found, type Page, type Profile, type Resources, type Service, type Terminal } from './client/eria';
+import { client, OpError, type Found, type Page, type Profile, type Resources, type SavedServer, type Service, type Terminal } from './client/eria';
+import { proposedName } from './servers';
 import { setWidgetOptions } from '../widgets';
 import { applyAspect } from './themes';
 import { applyThemeAspect, importTheme, type ThemeManifest } from './theme';
@@ -12,6 +13,8 @@ export const app = $state({
 	server: undefined as string | null | undefined,
 	/** Servers found on the LAN. */
 	servers: [] as Found[],
+	/** Servers added on this terminal, one of them in use (NETWORK-PLAN §3.6). */
+	saved: [] as SavedServer[],
 	services: [] as Service[],
 	/** Every page (PLAN §5.000: the same on every terminal). */
 	pages: [] as Page[],
@@ -90,14 +93,24 @@ let autoChoice = true;
 async function autoChoose() {
 	if (!autoChoice || app.server !== null || app.servers.length !== 1) return;
 	autoChoice = false;
-	await chooseServer(app.servers[0].url).catch(() => {}); // refused: the screen stays
+	await chooseServer(app.servers[0].url, proposedName(app.servers[0])).catch(() => {}); // refused: the screen stays
 }
+
+/** The server in use when the choice screen was opened, to go back to it. */
+export const previous = $state({ server: null as string | null });
 
 /** Back to the choice screen, without choosing for the person anymore. */
 export function changeServer() {
 	autoChoice = false;
+	previous.server = app.server ?? null;
 	app.server = null;
 	app.refused = null;
+}
+
+/** Leaves the choice screen for the server in use before. */
+export function cancelServerChange() {
+	app.server = previous.server;
+	previous.server = null;
 }
 
 function useResources(r: Resources) {
@@ -141,10 +154,23 @@ $effect.root(() => {
 	});
 });
 
+/** The saved server in use. */
+export const currentServer = () => app.saved.find((s) => s.current);
+
+export async function loadSaved() {
+	app.saved = await client.savedServers();
+}
+
 export async function start() {
 	app.server = await client.server();
 	app.servers = await client.servers();
+	await loadSaved();
 	await autoChoose();
+	await showCached();
+}
+
+/** Shows the local copy of the server in use until it answers. */
+async function showCached() {
 	const { cached, connected } = await client.start();
 	if (cached.resources) useResources(cached.resources);
 	if (cached.terminal) app.terminal ??= cached.terminal;
@@ -158,11 +184,25 @@ export async function start() {
 	if (connected) void loadServices();
 }
 
-export async function chooseServer(url: string) {
-	await client.setServer(url); // rejects with the reason when unusable
+/** Uses a server by its address (first start, or a server never reached):
+ * the saved one, else a new one named `name` in `color` (defaults: its host,
+ * a free color). */
+export async function chooseServer(url: string, name?: string, color?: string) {
+	await client.setServer(url, name, color); // rejects with the reason when unusable
 	app.server = url;
 	app.me = undefined;
 	app.services = [];
+	await loadSaved();
+}
+
+/** Switches to another saved server: what was shown belonged to the old one;
+ * the new one's local copy shows until it answers. */
+export async function switchServer(id: string) {
+	await client.useServer(id);
+	Object.assign(app, { me: undefined, services: [], pages: [], homePage: '', terminal: null, themeErrors: {}, loading: true, refused: null });
+	await loadSaved();
+	app.server = currentServer()?.url ?? null;
+	await showCached();
 }
 
 export async function signOut() {
