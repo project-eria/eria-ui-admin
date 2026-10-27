@@ -4,7 +4,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import type { Element, Page, Service } from './client/eria';
 import type { ThemeElement } from '../sdk';
-import { actionSpec, eventSpec, propertySpec, widgetFor } from '../widgets';
+import { actionSpec, choicesOf, editChoices, eventSpec, propertySpec, widgetFor, type Choice, type ChoiceEdit } from '../widgets';
 import { elementName, serviceOf } from './elements';
 
 /** What a theme declares (theme.json), as far as the app reads it. */
@@ -29,7 +29,8 @@ export interface ThemeOption {
 	choices?: { value: string; label: Record<string, string> }[];
 }
 
-export type Accept = { service?: string; property?: string; action?: boolean | string; event?: boolean | string; app?: string };
+/** `choice`: a property whose schema offers values (`enum`, `oneOf`, an array of them). */
+export type Accept = { service?: string; property?: string; choice?: boolean; action?: boolean | string; event?: boolean | string; app?: string };
 
 /** Terminal types, smallest to largest (PLAN §5.4). */
 const order = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
@@ -63,8 +64,11 @@ export function accepts(a: Accept, e: Element, service: Service | undefined): bo
 	switch (e.type) {
 		case 'service':
 			return a.service !== undefined && any(a.service, e.capability);
-		case 'property':
-			return a.property !== undefined && any(a.property, service?.properties[e.name]?.type);
+		case 'property': {
+			const schema = service?.properties[e.name];
+			if (a.choice !== undefined) return a.choice === true && schema !== undefined && !schema.readOnly && choicesOf(schema) !== undefined;
+			return a.property !== undefined && any(a.property, schema?.type);
+		}
 		case 'action':
 			return a.action !== undefined && any(a.action, e.name);
 		case 'event':
@@ -121,7 +125,8 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 						? eventSpec(service, e.name)?.props
 						: undefined) ?? {};
 	const links = e.type === 'app' && e.name === 'navigation-group' ? { links: groupLinks(manifest, e, pages) } : {};
-	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options, ...links } } };
+	const choices = Array.isArray(props.choices) ? { choices: editChoices(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined) } : {};
+	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options, ...links, ...choices } } };
 }
 
 /** Base URL of the theme protocol (differs per platform). */

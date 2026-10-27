@@ -42,7 +42,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ThemePage from '#lib/ThemePage.svelte';
-	import { widgetFor } from '../../../widgets';
+	import { choicesOf, widgetFor, type ChoiceEdit } from '../../../widgets';
 	import type { Variant } from '../../../widgets/base';
 
 	// Every page is in the resources; a saved one replaces it until the push.
@@ -305,6 +305,36 @@
 		document.getElementById(`grp-${by < 0 ? 'up' : 'down'}-${id}`)?.focus();
 	}
 
+	// --- Choice: the property's values, renamed, hidden or reordered for this element ---
+
+	const editKey = () => draft!.theme || 'base';
+	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+	/** Every value of the choice with its edit, in the element's order. */
+	function choiceRows(e: Element, service: Service | undefined) {
+		if (e.type !== 'property' || !service) return [];
+		const all = choicesOf(service.properties[e.name] ?? {})?.choices ?? [];
+		const edits = (e.options?.[editKey()]?.choices ?? []) as ChoiceEdit[];
+		const known = edits.filter((x) => all.some((c) => same(c.value, x.value)));
+		const rest = all.filter((c) => !known.some((x) => same(x.value, c.value))).map((c) => ({ value: c.value }) as ChoiceEdit);
+		return [...known, ...rest].map((x) => ({ ...x, schemaLabel: all.find((c) => same(c.value, x.value))!.label, key: JSON.stringify(x.value) }));
+	}
+	function setChoices(rows: ChoiceEdit[]) {
+		const e = list()[target!];
+		const key = editKey();
+		e.options = { ...e.options, [key]: { ...e.options?.[key], choices: rows.map(({ value, label, hidden }) => ({ value, ...(label ? { label } : {}), ...(hidden ? { hidden } : {}) })) } };
+	}
+	async function moveChoice(rows: ChoiceEdit[], i: number, by: -1 | 1) {
+		const j = i + by;
+		if (j < 0 || j >= rows.length) return;
+		const next = [...rows];
+		[next[i], next[j]] = [next[j], next[i]];
+		setChoices(next);
+		const r = next[j] as ChoiceEdit & { schemaLabel?: string; key?: string };
+		announce = m.choice_moved({ label: r.label || r.schemaLabel || '', n: j + 1, total: next.length });
+		await tick();
+		document.getElementById(`ch-${by < 0 ? 'up' : 'down'}-${j}`)?.focus();
+	}
+
 	async function addElement(c: Choice, service: Service | undefined) {
 		let element: Element = { ...c.element, id: newId() };
 		if (addCell !== null && draft!.theme) element.options = { ...element.options, [draft!.theme]: { ...element.options?.[draft!.theme], cell: addCell } };
@@ -557,6 +587,49 @@
 							<Field.Label for="el-confirm">{m.card_confirm()}</Field.Label>
 						</Field.Field>
 					{/if}
+				{/if}
+				{@const chRows = choiceRows(el, service)}
+				{#if chRows.length}
+					<Field.Set>
+						<Field.Legend variant="label">{m.choices_title()}</Field.Legend>
+						<Field.Description>{m.choices_help()}</Field.Description>
+						<ul class="grid gap-2">
+							{#each chRows as r, i (r.key)}
+								<li class="flex items-center gap-2">
+									<Checkbox
+										id="ch-shown-{i}"
+										aria-label={m.choice_shown({ value: r.schemaLabel })}
+										checked={!r.hidden}
+										onCheckedChange={(c) => setChoices(chRows.map((x, k) => (k === i ? { ...x, hidden: c !== true } : x)))}
+									/>
+									<Input
+										class="flex-1"
+										aria-label={m.choice_label({ value: r.schemaLabel })}
+										value={r.label ?? ''}
+										placeholder={r.schemaLabel}
+										autocomplete="off"
+										onchange={(e) => setChoices(chRows.map((x, k) => (k === i ? { ...x, label: e.currentTarget.value.trim() || undefined } : x)))}
+									/>
+									<Button
+										id="ch-up-{i}"
+										size="icon-sm"
+										variant="outline"
+										aria-disabled={i === 0}
+										aria-label={m.card_up_named({ name: r.label || r.schemaLabel })}
+										onclick={() => moveChoice(chRows, i, -1)}><ArrowUpIcon /></Button
+									>
+									<Button
+										id="ch-down-{i}"
+										size="icon-sm"
+										variant="outline"
+										aria-disabled={i === chRows.length - 1}
+										aria-label={m.card_down_named({ name: r.label || r.schemaLabel })}
+										onclick={() => moveChoice(chRows, i, 1)}><ArrowDownIcon /></Button
+									>
+								</li>
+							{/each}
+						</ul>
+					</Field.Set>
 				{/if}
 				{#if draft.theme && el.type === 'app' && el.name === 'navigation-group'}
 					{@const rows = groupChoices(el)}

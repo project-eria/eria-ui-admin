@@ -2,7 +2,7 @@
 // Base keeps its own settings under element.options.base.
 import type { Element, Service } from './client/eria';
 import type { Variant } from '../widgets/base';
-import { actionSpec, eventSpec, propertySpec, resolve, widgetFor, type Size, type Sizes, type WidgetSpec } from '../widgets';
+import { actionSpec, editChoices, eventSpec, propertySpec, resolve, widgetFor, type Choice, type ChoiceEdit, type Size, type Sizes, type WidgetSpec } from '../widgets';
 
 /** Base's settings of an element. */
 export interface BaseOptions {
@@ -12,6 +12,8 @@ export interface BaseOptions {
 	props?: string[];
 	/** Ask before acting. */
 	confirm?: boolean;
+	/** Offered values of a choice, as edited (order, labels, hidden). */
+	choices?: ChoiceEdit[];
 }
 
 export const newId = () => crypto.randomUUID();
@@ -72,7 +74,8 @@ export function elementSpec(e: Element, service: Service): WidgetSpec | undefine
 			...spec.props,
 			...(e.label ? { label: e.label } : {}),
 			...(base.props?.length ? { props: base.props } : {}),
-			...(base.confirm !== undefined ? { confirm: base.confirm } : {})
+			...(base.confirm !== undefined ? { confirm: base.confirm } : {}),
+			...(Array.isArray(spec.props.choices) ? { choices: editChoices(spec.props.choices as Choice[], base.choices) } : {})
 		}
 	};
 }

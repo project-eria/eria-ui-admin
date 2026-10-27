@@ -59,7 +59,7 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `sdk` | `2`; any other value is refused |
 | `aspects` | `css` must exist in the archive; the first one is the default |
 | `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
-| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`; `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
+| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
 | `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the page editor's settings, as a list when it has `choices` (`[{value, label: {fr, en}}]`) |
 
 ## SDK — `/_sdk/eria-widgets.js`
@@ -103,7 +103,9 @@ A link to another page is an element `{type: "app", name: "navigation", label, o
 element `{type: "app", name: "navigation-group", label, options: {<id>: {pages: [<page id>…]}}}`,
 offered once in the palette when a widget accepts `{app: "navigation-group"}`; its settings list the
 other pages to check and order. Its widget gets `links: [{page, title}]` in that order (pages deleted
-since are left out) and opens a page with `eria-navigate`. The sign-in screen, the administration and the
+since are left out) and opens a page with `eria-navigate`. A **choice** widget gets `choices: [{value, label}]` (from the schema, after the element's edits in
+the editor: order, labels, hidden values, kept in `options.<id>.choices`) and `multiple` (an array
+property: several values at once); it writes the property at once (the value, or the array). The sign-in screen, the administration and the
 native confirmations always belong to the app: a theme is never loaded there.
 Over a theme page, a signed-in person always gets the app's own **App menu** button (pages,
 administration, sign-out): a theme can never lock anyone out of the app.

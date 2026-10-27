@@ -5,6 +5,8 @@ import { resolve } from './catalog';
 import { EriaGarage, EriaLight, EriaSensor, EriaShutter, EriaTrigger } from './capabilities';
 import { EriaButton, EriaNumber, EriaSwitch, EriaValue } from './generic';
 import { EriaContexts, type Context } from './contexts';
+import { EriaChoice } from './choice';
+import { choicesOf } from './choices';
 import { EriaJournal } from './journal';
 import { m } from '../lib/paraglide/messages';
 
@@ -15,6 +17,7 @@ const elements = {
 	'eria-trigger': EriaTrigger,
 	'eria-sensor': EriaSensor,
 	'eria-contexts': EriaContexts,
+	'eria-choice': EriaChoice,
 	'eria-switch': EriaSwitch,
 	'eria-number': EriaNumber,
 	'eria-value': EriaValue,
@@ -26,6 +29,7 @@ for (const [tag, element] of Object.entries(elements)) {
 }
 
 export { catalog, resolve, type Size, type Sizes } from './catalog';
+export { choicesOf, editChoices, type Choice, type ChoiceEdit } from './choices';
 
 export interface WidgetSpec {
 	key: string;
@@ -68,6 +72,13 @@ export function propertySpec(service: Service, name: string): WidgetSpec | undef
 	const schema = service.properties[name];
 	if (!schema || schema.uriVariables) return undefined; // parameterised: not relayed yet
 	const writable = !schema.readOnly && !readonly(service);
+	const choice = schema.readOnly ? undefined : choicesOf(schema);
+	if (choice)
+		return {
+			key: `p:${service.thing}:${name}`,
+			tag: 'eria-choice',
+			props: { thing: client.thing(service.thing), property: name, schema, label: schema.title ?? name, online: service.online, viewonly: readonly(service), ...choice }
+		};
 	const tag =
 		writable && schema.type === 'boolean'
 			? 'eria-switch'

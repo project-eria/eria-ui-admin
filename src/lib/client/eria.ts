@@ -12,6 +12,10 @@ export interface Property {
 	minimum?: number;
 	maximum?: number;
 	enum?: unknown[];
+	/** Values with their titles (`const` + `title`), preferred to `enum` for the labels. */
+	oneOf?: { const?: unknown; title?: string }[];
+	/** Array properties: the schema of each item (an `enum` makes a multiple choice). */
+	items?: { type?: string; enum?: unknown[]; oneOf?: { const?: unknown; title?: string }[] };
 	readOnly: boolean;
 	observable: boolean;
 	uriVariables?: Record<string, unknown>;

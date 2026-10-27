@@ -63,6 +63,9 @@ test('accepts matches by capability, property type, action or app name', () => {
 	expect(accepts({ property: '*' }, { id: 'b', type: 'property', thing: 'urn:m', name: 'liters' }, meter)).toBe(true);
 	expect(accepts({ app: 'navigation' }, { id: 'c', type: 'app', name: 'navigation' }, undefined)).toBe(true);
 	expect(accepts({ service: '*' }, { id: 'c', type: 'app', name: 'navigation' }, undefined)).toBe(false);
+	const heating = { ...meter, properties: { mode: { type: 'string', enum: ['eco', 'confort'], readOnly: false, observable: true }, liters: meter.properties.liters } };
+	expect(accepts({ choice: true }, { id: 'd', type: 'property', thing: 'urn:m', name: 'mode' }, heating)).toBe(true);
+	expect(accepts({ choice: true }, { id: 'd', type: 'property', thing: 'urn:m', name: 'liters' }, heating)).toBe(false);
 });
 
 test("elements get the theme's widget, its options with defaults, or why not", () => {
