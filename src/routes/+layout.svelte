@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Base frame (lot 21, design screen 1): a sidebar with the house's pages
-	// and the administration, a header with the breadcrumb and the connection
-	// state, persistent error alerts. A page in another theme draws the whole
-	// window, with the app's own menu to come back.
+	// and their management (eria-ui-app), or the administration (eria-ui-admin,
+	// level 0 only), a header with the breadcrumb and the connection state,
+	// persistent error alerts. A page in another theme draws the whole window,
+	// with the app's own menu to come back.
 	import '@fontsource-variable/atkinson-hyperlegible-next';
 	import '../app.css';
 	import '../widgets';
@@ -33,6 +34,8 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Empty from '#lib/components/ui/empty/index.js';
+	import LockIcon from '@lucide/svelte/icons/lock';
 	import Server from '#lib/Server.svelte';
 	import BottomBar from '#lib/BottomBar.svelte';
 	import DisplayOptions from '#lib/DisplayOptions.svelte';
@@ -44,6 +47,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { initials } from '#lib/time.ts';
+	import { ADMIN } from '#lib/mode.ts';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
@@ -51,20 +55,25 @@
 	const signedIn = $derived(app.me != null && (app.me.level ?? 9) < 9);
 	const isAdmin = $derived(app.me?.level === 0);
 	const server = $derived(currentServer());
-	const admin = $derived(
-		isAdmin
-			? [
-					{ href: '/pages', label: m.nav_screens, icon: FilesIcon },
-					{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
-					{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
-					{ href: '/things', label: m.nav_things, icon: CpuIcon },
-					{ href: '/master', label: m.nav_master, icon: NetworkIcon },
-					{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
-					{ href: '/servers', label: m.nav_servers, icon: ServerIcon }
-				]
-			: []
+	const title = ADMIN ? m.admin_title : m.app_title;
+	// Level 0 screens: the pages' management here, the rest in eria-ui-admin.
+	const adminLinks = [
+		{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
+		{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
+		{ href: '/things', label: m.nav_things, icon: CpuIcon },
+		{ href: '/master', label: m.nav_master, icon: NetworkIcon },
+		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
+		{ href: '/servers', label: m.nav_servers, icon: ServerIcon }
+	];
+	const manageLinks = [{ href: '/pages', label: m.nav_screens, icon: FilesIcon }];
+	const admin = $derived(isAdmin ? (ADMIN ? adminLinks : manageLinks) : []);
+	const pages = $derived(
+		ADMIN ? [] : app.pages.map((p, i) => ({ href: `/page/${p.id}`, label: () => p.title, icon: i === 0 ? HouseIcon : LayoutGridIcon }))
 	);
-	const pages = $derived(app.pages.map((p, i) => ({ href: `/page/${p.id}`, label: () => p.title, icon: i === 0 ? HouseIcon : LayoutGridIcon })));
+	/** The other app's screens, not reachable from this one. */
+	const elsewhere = ADMIN ? [...manageLinks, { href: '/page' }] : adminLinks;
+	// eria-ui-admin shows nothing but the sign-in to anyone below level 0.
+	const gated = $derived(ADMIN && !isAdmin);
 
 	// The breadcrumb, and a unique window title per screen (WCAG 2.4.2).
 	const path = $derived(page.url.pathname);
@@ -77,6 +86,9 @@
 	$effect(() => {
 		const id = path.match(/^\/page\/([^/]+)/)?.[1];
 		showAspect(id ? app.pages.find((p) => p.id === id) : undefined);
+	});
+	$effect(() => {
+		if (elsewhere.some((l) => path === l.href || path.startsWith(`${l.href}/`))) void goto('/', { replace: true });
 	});
 
 	// The sidebar state is remembered on this terminal (shadcn's cookie).
@@ -112,7 +124,7 @@
 
 <svelte:head>
 	<title>
-		{app.server === null ? `${m.server_heading()} – ${m.app_title()}` : current ? `${current.label()} – ${m.app_title()}` : m.app_title()}
+		{app.server === null ? `${m.server_heading()} – ${title()}` : current ? `${current.label()} – ${title()}` : title()}
 	</title>
 </svelte:head>
 
@@ -153,7 +165,7 @@
 {#snippet brand()}
 	<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground" aria-hidden="true"><HexagonIcon /></span>
 	<span class="grid flex-1 text-left leading-tight">
-		<span class="truncate font-semibold">{m.app_title()}</span>
+		<span class="truncate font-semibold">{title()}</span>
 		<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 			{#if server}
 				<span class="size-2.5 shrink-0 rounded-full" style="background: {colorVar(server.color)}" aria-hidden="true"></span>
@@ -228,7 +240,7 @@
 						<!-- A theme page has no frame, hence no "Edit" button of its own. -->
 						<DropdownMenu.Item onSelect={() => goto(`/page/${page.params.id}?edit`)}>{m.edit_page()}</DropdownMenu.Item>
 					{/if}
-					<DropdownMenu.Item onSelect={() => goto(isAdmin ? '/pages' : '/')}>{isAdmin ? m.nav_admin() : m.nav_home()}</DropdownMenu.Item>
+					<DropdownMenu.Item onSelect={() => goto(isAdmin ? '/pages' : '/')}>{isAdmin ? m.nav_screens() : m.nav_home()}</DropdownMenu.Item>
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
 				{:else}
 					<DropdownMenu.Item onSelect={() => goto('/login')}>{m.sign_in()}</DropdownMenu.Item>
@@ -250,7 +262,7 @@
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
 						<!-- The server in use, for everyone; level 0 switches from here (NETWORK-PLAN §3.6). -->
-						{#if isAdmin && app.saved.length}
+						{#if ADMIN && isAdmin && app.saved.length}
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
 									{#snippet child({ props })}
@@ -289,13 +301,15 @@
 				</Sidebar.Menu>
 			</Sidebar.Header>
 			<Sidebar.Content>
-					<Sidebar.Group>
-						<Sidebar.GroupLabel>{m.nav_house()}</Sidebar.GroupLabel>
-						{@render links(pages)}
-					</Sidebar.Group>
+					{#if pages.length}
+						<Sidebar.Group>
+							<Sidebar.GroupLabel>{m.nav_house()}</Sidebar.GroupLabel>
+							{@render links(pages)}
+						</Sidebar.Group>
+					{/if}
 					{#if admin.length}
 						<Sidebar.Group>
-							<Sidebar.GroupLabel>{m.nav_admin()}</Sidebar.GroupLabel>
+							<Sidebar.GroupLabel>{ADMIN ? m.nav_admin() : m.nav_manage()}</Sidebar.GroupLabel>
 							{@render links(admin)}
 						</Sidebar.Group>
 					{/if}
@@ -326,7 +340,7 @@
 				<Separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
 				<Breadcrumb.Root>
 					<Breadcrumb.List>
-						<Breadcrumb.Item class="hidden md:block">{inAdmin ? m.nav_admin() : m.nav_house()}</Breadcrumb.Item>
+						<Breadcrumb.Item class="hidden md:block">{ADMIN ? m.nav_admin() : inAdmin ? m.nav_manage() : m.nav_house()}</Breadcrumb.Item>
 						{#if current}
 							<Breadcrumb.Separator class="hidden md:block" />
 							<Breadcrumb.Item><Breadcrumb.Page>{current.label()}</Breadcrumb.Page></Breadcrumb.Item>
@@ -358,9 +372,28 @@
 						<Alert.Root><Alert.Description>{m.theme_refused({ detail: `${id}: ${detail}` })}</Alert.Description></Alert.Root>
 					{/each}
 				</div>
-				{@render children()}
+				{#if gated && path !== '/login' && app.me === undefined}
+					<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting()}</p>
+				{:else if gated && path !== '/login'}
+					<Empty.Root>
+						<Empty.Header>
+							<Empty.Media variant="icon"><LockIcon /></Empty.Media>
+							<Empty.Title><h1 class="text-2xl font-bold">{m.admin_only_heading()}</h1></Empty.Title>
+							<Empty.Description>{m.admin_only_text()}</Empty.Description>
+						</Empty.Header>
+						<Empty.Content>
+							{#if signedIn}
+								<Button onclick={leave}>{m.sign_out()}</Button>
+							{:else}
+								<Button href="/login">{m.sign_in()}</Button>
+							{/if}
+						</Empty.Content>
+					</Empty.Root>
+				{:else}
+					{@render children()}
+				{/if}
 			</main>
-			{#if !app.fullscreen}<BottomBar {pages} {path} />{/if}
+			{#if !app.fullscreen}<BottomBar pages={ADMIN ? admin : pages} {path} />{/if}
 		</Sidebar.Inset>
 	</Sidebar.Provider>
 	<DisplayOptions bind:open={displayOpen} />

@@ -1,7 +1,7 @@
 // The eria-manager master as the admin screens see it (lot 20): its
 // properties, re-read every 5 s while a screen needs them, and its actions
 // (the master token is added on the Rust side).
-import { client } from '../client/eria';
+import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
 
 export const master = $state({

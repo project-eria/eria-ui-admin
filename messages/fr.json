@@ -700,5 +700,9 @@
 	"color_pink": "Rose",
 	"color_teal": "Turquoise",
 	"color_amber": "Ambre",
-	"color_slate": "Ardoise"
+	"color_slate": "Ardoise",
+	"admin_title": "Administration ERIA",
+	"nav_manage": "Gestion",
+	"admin_only_heading": "Réservé à l’administration",
+	"admin_only_text": "Cette application est réservée aux profils de niveau 0. Connectez-vous avec un tel profil."
 }

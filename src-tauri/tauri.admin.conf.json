@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ERIA Admin",
+  "mainBinaryName": "eria-ui-admin",
+  "identifier": "com.eria.admin",
+  "build": {
+    "beforeDevCommand": "pnpm dev:admin",
+    "devUrl": "http://localhost:1432",
+    "beforeBuildCommand": "pnpm build:admin",
+    "frontendDist": "../build-admin"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ERIA Admin",
+        "width": 1280,
+        "height": 800
+      }
+    ]
+  }
+}

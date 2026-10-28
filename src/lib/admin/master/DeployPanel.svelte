@@ -15,7 +15,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { m } from '../paraglide/messages.js';
+	import { m } from '../../paraglide/messages.js';
 
 	let {
 		name,

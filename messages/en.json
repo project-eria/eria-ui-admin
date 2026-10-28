@@ -700,5 +700,9 @@
 	"color_pink": "Pink",
 	"color_teal": "Teal",
 	"color_amber": "Amber",
-	"color_slate": "Slate"
+	"color_slate": "Slate",
+	"admin_title": "ERIA Administration",
+	"nav_manage": "Management",
+	"admin_only_heading": "Administration only",
+	"admin_only_text": "This app is reserved for level 0 profiles. Sign in with such a profile."
 }

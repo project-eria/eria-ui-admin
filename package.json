@@ -7,11 +7,15 @@
   "scripts": {
     "dev": "pnpm sdk && vite dev",
     "build": "pnpm sdk && vite build",
+    "dev:admin": "pnpm sdk && vite dev --mode admin --port 1432",
+    "build:admin": "pnpm sdk && vite build --mode admin",
     "sdk": "vite build -c vite.sdk.config.ts",
     "preview": "vite preview",
     "check": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "admin": "tauri dev -c src-tauri/tauri.admin.conf.json",
+    "admin:build": "tauri build -c src-tauri/tauri.admin.conf.json"
   },
   "license": "MIT",
   "dependencies": {

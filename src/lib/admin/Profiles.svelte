@@ -1,0 +1,184 @@
+<script lang="ts">
+	// Profiles (admin, PLAN §5.000, design screen 8 of lot 21): who may sign
+	// in, with which level (0 = everything, 9 = read only). Adding and editing
+	// in a Dialog, deleting from the row menu with a confirmation. The server
+	// keeps at least one level-0 profile.
+	import { onMount, tick } from 'svelte';
+	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as Avatar from '#lib/components/ui/avatar/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import PinField from '#lib/PinField.svelte';
+	import { client, type Profile } from '#lib/client/eria.ts';
+	import { ago, initials, levelLabel } from '#lib/time.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	const levels = Array.from({ length: 10 }, (_, i) => i);
+
+	let profiles = $state<Profile[]>([]);
+	let status = $state('');
+	let error = $state('');
+	// Dialog: the profile edited (id 0 = a new one) and its draft.
+	let editing = $state<Profile | null>(null);
+	let name = $state('');
+	let level = $state(5);
+	let pin = $state('');
+	let formError = $state('');
+	let deleting = $state<Profile | null>(null);
+
+	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+	async function reload() {
+		try {
+			profiles = await client.profiles();
+		} catch (e) {
+			error = m.load_error({ detail: detail(e) });
+		}
+	}
+	onMount(reload);
+
+	function open(p?: Profile) {
+		editing = p ?? { id: 0, name: '', level: 5 };
+		name = editing.name;
+		level = editing.level ?? 5;
+		pin = '';
+		formError = '';
+	}
+
+	async function save(e: SubmitEvent) {
+		e.preventDefault();
+		const isNew = editing!.id === 0;
+		if (isNew ? !/^[0-9]{4,8}$/.test(pin) : pin !== '' && !/^[0-9]{4,8}$/.test(pin)) {
+			formError = m.login_pin_help();
+			await tick();
+			document.getElementById('p-pin')?.focus();
+			return;
+		}
+		try {
+			if (isNew) await client.createProfile({ name, level, pin });
+			else await client.updateProfile(editing!.id, { name, level, ...(pin ? { pin } : {}) });
+			status = isNew ? m.profile_created({ name }) : m.profile_saved({ name });
+			editing = null;
+			await reload();
+		} catch (err) {
+			formError = m.profile_failed({ detail: detail(err) });
+		}
+	}
+
+	async function remove() {
+		const p = deleting!;
+		deleting = null;
+		try {
+			await client.deleteProfile(p.id);
+			status = m.profile_deleted({ name: p.name });
+			await reload();
+		} catch (err) {
+			error = m.profile_failed({ detail: detail(err) });
+		}
+	}
+</script>
+
+<div class="flex flex-wrap items-end gap-2">
+	<div class="mr-auto grid gap-1">
+		<h1 class="text-2xl font-bold">{m.nav_profiles()}</h1>
+		<p class="text-muted-foreground">{m.profiles_intro()}</p>
+	</div>
+	<Button onclick={() => open()}><PlusIcon />{m.profile_add()}</Button>
+</div>
+<p class="sr-only" role="status">{status}</p>
+<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+
+<div class="overflow-hidden rounded-lg border bg-card">
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{m.profile_col()}</Table.Head>
+				<Table.Head>{m.profile_level()}</Table.Head>
+				<Table.Head>{m.profile_last_login()}</Table.Head>
+				<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
+			{#each profiles as p (p.id)}
+				<Table.Row>
+					<Table.Head scope="row">
+						<span class="flex items-center gap-2">
+							<Avatar.Root class="size-8"><Avatar.Fallback aria-hidden="true">{initials(p.name)}</Avatar.Fallback></Avatar.Root>
+							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(p)}>{p.name}</Button>
+						</span>
+					</Table.Head>
+					<Table.Cell>{levelLabel(p.level ?? 9)}</Table.Cell>
+					<Table.Cell>{p.lastLogin ? ago(p.lastLogin) : '—'}</Table.Cell>
+					<Table.Cell class="text-right">
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger>
+								{#snippet child({ props })}
+									<Button {...props} variant="ghost" size="icon" aria-label={m.profile_actions({ name: p.name })}><EllipsisIcon /></Button>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="end">
+								<DropdownMenu.Item onSelect={() => open(p)}>{m.terminal_edit()}</DropdownMenu.Item>
+								<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = p)}>{m.profile_delete()}</DropdownMenu.Item>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</Table.Cell>
+				</Table.Row>
+			{/each}
+		</Table.Body>
+	</Table.Root>
+</div>
+
+<Dialog.Root open={editing !== null} onOpenChange={(o) => !o && (editing = null)}>
+	<Dialog.Content class="sm:max-w-md">
+		{#if editing}
+			<form onsubmit={save} class="grid gap-4">
+				<Dialog.Header>
+					<Dialog.Title>{editing.id ? m.profile_edit({ name: editing.name }) : m.profile_add()}</Dialog.Title>
+				</Dialog.Header>
+				<Field.Group>
+					<Field.Field>
+						<Field.Label for="p-name">{m.profile_name()}</Field.Label>
+						<Input id="p-name" bind:value={name} required autocomplete="off" />
+					</Field.Field>
+					<Field.Field>
+						<Field.Label for="p-level">{m.profile_level()}</Field.Label>
+						<NativeSelect.Root id="p-level" class="w-full" value={String(level)} onchange={(e) => (level = Number(e.currentTarget.value))} aria-describedby="p-level-help">
+							{#each levels as l (l)}<NativeSelect.Option value={String(l)}>{levelLabel(l)}</NativeSelect.Option>{/each}
+						</NativeSelect.Root>
+						<Field.Description id="p-level-help">{m.profile_level_help()}</Field.Description>
+					</Field.Field>
+					<Field.Field data-invalid={formError ? true : undefined}>
+						<Field.Label for="p-pin">{editing.id ? m.profile_new_pin_short() : m.login_pin()}</Field.Label>
+						<PinField id="p-pin" bind:value={pin} autocomplete="new-password" describedby="p-pin-help" invalid={!!formError} />
+						<Field.Description id="p-pin-help">{editing.id ? m.profile_pin_keep() : m.login_pin_help()}</Field.Description>
+					</Field.Field>
+				</Field.Group>
+				<div role="alert">{#if formError}<p class="font-semibold text-destructive">{formError}</p>{/if}</div>
+				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={() => (editing = null)}>{m.edit_cancel()}</Button>
+					<Button type="submit">{m.profile_save()}</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<AlertDialog.Root open={deleting !== null} onOpenChange={(o) => !o && (deleting = null)}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.profile_delete()}</AlertDialog.Title>
+			<AlertDialog.Description>{m.profile_confirm_delete({ name: deleting?.name ?? '' })}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" onclick={remove}>{m.profile_delete()}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

@@ -4,8 +4,18 @@
     {
       "name": "eria-ui-app (browser, pretend house)",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["dev"],
+      "runtimeArgs": [
+        "dev"
+      ],
       "port": 1431
+    },
+    {
+      "name": "eria-ui-admin (browser, pretend house)",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "dev:admin"
+      ],
+      "port": 1432
     }
   ]
 }

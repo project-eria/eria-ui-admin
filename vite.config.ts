@@ -4,11 +4,11 @@ import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	plugins: [
 		tailwindcss(),
-		// Static SPA build (build/), embedded by the Tauri app.
-		sveltekit({ adapter: adapter({ fallback: 'index.html' }) }),
+		// Static SPA build (build/, build-admin/ for eria-ui-admin), embedded by the Tauri app.
+		sveltekit({ adapter: adapter({ pages: mode === 'admin' ? 'build-admin' : 'build', fallback: 'index.html' }) }),
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
@@ -19,4 +19,4 @@ export default defineConfig({
 	server: { port: 1431, strictPort: true },
 	clearScreen: false,
 	test: { include: ['src/**/*.test.ts'] }
-});
+}));
