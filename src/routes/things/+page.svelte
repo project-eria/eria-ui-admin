@@ -28,6 +28,7 @@
 	let adding = $state(false);
 	let search = $state('');
 	let filter = $state('all');
+	let group = $state('none');
 
 	const online = $derived(things.filter((t) => t.online).length);
 	const manual = $derived(things.filter((t) => t.manual).length);
@@ -39,6 +40,23 @@
 		)
 	);
 	const capabilityName = (cap: string) => (m as unknown as Record<string, () => string>)[`cap_${cap}`]?.() ?? cap;
+	/** Distinct capabilities of a Thing, "generic" left out. */
+	const capabilitiesOf = (id: string) => [...new Set(app.services.filter((s) => s.thing === id && s.capability !== 'generic').map((s) => s.capability))];
+	/** The shown Things by capability or by node (a Thing is in each of its
+	 * capabilities); the group without a key comes last. */
+	const groups = $derived.by(() => {
+		if (group === 'none' || !shown.length) return [{ key: '', label: '', things: shown }];
+		const byKey = new Map<string, ThingInfo[]>();
+		for (const t of shown) {
+			// By name: two capabilities shown alike ("Volet") make one group.
+			const keys = group === 'node' ? [t.node ?? ''] : [...new Set(capabilitiesOf(t.id).map(capabilityName))];
+			for (const k of keys.length ? keys : ['']) byKey.set(k, [...(byKey.get(k) ?? []), t]);
+		}
+		const none = group === 'node' ? m.things_no_node() : m.things_no_capability();
+		return [...byKey]
+			.map(([key, things]) => ({ key, label: key || none, things }))
+			.sort((a, b) => (!a.key ? 1 : !b.key ? -1 : a.label.localeCompare(b.label)));
+	});
 	/** Capabilities of a Thing, "Lumière variable ×3" when repeated. */
 	function capabilities(id: string) {
 		const counts = new Map<string, number>();
@@ -124,40 +142,58 @@
 		<ToggleGroup.Item value="hidden">{m.things_hidden()}</ToggleGroup.Item>
 		<ToggleGroup.Item value="manual">{m.things_manual_short()}</ToggleGroup.Item>
 	</ToggleGroup.Root>
+	<ToggleGroup.Root type="single" variant="outline" value={group} onValueChange={(v) => (group = v || 'none')} aria-label={m.things_group()}>
+		<ToggleGroup.Item value="none">{m.group_none()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="capability">{m.group_capability()}</ToggleGroup.Item>
+		<ToggleGroup.Item value="node">{m.group_node()}</ToggleGroup.Item>
+	</ToggleGroup.Root>
 </div>
 
-<div class="overflow-hidden rounded-lg border bg-card">
-	<Table.Root>
-		<Table.Caption class="sr-only">{m.things_count({ count: shown.length })}</Table.Caption>
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>{m.thing_col()}</Table.Head>
-				<Table.Head>{m.thing_capabilities()}</Table.Head>
-				<Table.Head>{m.terminal_state()}</Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each shown as t (t.id)}
+{#snippet list(things: ThingInfo[])}
+	<div class="overflow-hidden rounded-lg border bg-card">
+		<Table.Root>
+			<Table.Caption class="sr-only">{m.things_count({ count: things.length })}</Table.Caption>
+			<Table.Header>
 				<Table.Row>
-					<Table.Head scope="row" class="whitespace-normal">
-						<a href="/things/{encodeURIComponent(t.id)}" class="inline-flex min-h-(--control-h) items-center font-semibold underline underline-offset-4">{t.title}</a>
-						<span class="block font-mono text-xs font-normal break-all text-muted-foreground">{t.id}</span>
-					</Table.Head>
-					<Table.Cell class="whitespace-normal">{capabilities(t.id) || '—'}</Table.Cell>
-					<Table.Cell>
-						<span class="flex flex-wrap gap-1.5">
-							<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', t.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{t.online ? m.thing_online() : m.thing_offline()}</Badge>
-							{#if t.hidden}<Badge variant="secondary">{m.thing_hidden()}</Badge>{/if}
-							{#if t.manual}<Badge variant="secondary">{m.thing_manual()}</Badge>{/if}
-						</span>
-					</Table.Cell>
+					<Table.Head>{m.thing_col()}</Table.Head>
+					<Table.Head>{m.thing_capabilities()}</Table.Head>
+					<Table.Head>{m.terminal_state()}</Table.Head>
 				</Table.Row>
-			{:else}
-				<Table.Row><Table.Cell colspan={3} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
-</div>
+			</Table.Header>
+			<Table.Body>
+				{#each things as t (t.id)}
+					<Table.Row>
+						<Table.Head scope="row" class="whitespace-normal">
+							<a href="/things/{encodeURIComponent(t.id)}" class="inline-flex min-h-(--control-h) items-center font-semibold underline underline-offset-4">{t.title}</a>
+							<span class="block font-mono text-xs font-normal break-all text-muted-foreground">{t.id}</span>
+						</Table.Head>
+						<Table.Cell class="whitespace-normal">{capabilities(t.id) || '—'}</Table.Cell>
+						<Table.Cell>
+							<span class="flex flex-wrap gap-1.5">
+								<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', t.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{t.online ? m.thing_online() : m.thing_offline()}</Badge>
+								{#if t.hidden}<Badge variant="secondary">{m.thing_hidden()}</Badge>{/if}
+								{#if t.manual}<Badge variant="secondary">{m.thing_manual()}</Badge>{/if}
+							</span>
+						</Table.Cell>
+					</Table.Row>
+				{:else}
+					<Table.Row><Table.Cell colspan={3} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+	</div>
+{/snippet}
+
+{#each groups as g, i (g.key)}
+	{#if g.label}
+		<section class="grid gap-2" aria-labelledby="group-{i}">
+			<h2 id="group-{i}" class="text-lg font-semibold">{g.label} <span class="font-normal text-muted-foreground">({g.things.length})</span></h2>
+			{@render list(g.things)}
+		</section>
+	{:else}
+		{@render list(g.things)}
+	{/if}
+{/each}
 
 <Dialog.Root bind:open={adding}>
 	<Dialog.Content class="sm:max-w-md">

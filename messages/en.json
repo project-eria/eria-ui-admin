@@ -546,6 +546,12 @@
 	"things_hidden": "Hidden",
 	"things_search": "Search a device",
 	"things_filter": "Filter the devices",
+	"things_group": "Group the devices",
+	"group_none": "No grouping",
+	"group_capability": "By capability",
+	"group_node": "By node",
+	"things_no_node": "Unknown node (added by hand)",
+	"things_no_capability": "No capability",
 	"filter_all": "All",
 	"things_count": [
 		{

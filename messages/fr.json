@@ -546,6 +546,12 @@
 	"things_hidden": "Masqués",
 	"things_search": "Rechercher un appareil",
 	"things_filter": "Filtrer les appareils",
+	"things_group": "Grouper les appareils",
+	"group_none": "Sans groupe",
+	"group_capability": "Par capacité",
+	"group_node": "Par nœud",
+	"things_no_node": "Nœud inconnu (ajoutés à la main)",
+	"things_no_capability": "Sans capacité",
 	"filter_all": "Tous",
 	"things_count": [
 		{

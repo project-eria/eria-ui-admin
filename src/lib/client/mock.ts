@@ -114,7 +114,7 @@ function op(req: Record<string, unknown>): unknown {
 		case 'things':
 			return [...new Set(services.map((s) => s.thing))].map((id) => {
 				const s = services.find((x) => x.thing === id)!;
-				return { id, title: s.label, url: `http://192.168.1.9/${id}`, online: s.online, hidden: id === 'urn:sonnette', manual: id === 'urn:garage' };
+				return { id, title: s.label, url: `http://192.168.1.9/${id}`, node: id === 'urn:garage' ? undefined : id === 'urn:temp' ? 'pi-technique' : 'pi-salon', online: s.online, hidden: id === 'urn:sonnette', manual: id === 'urn:garage' };
 			});
 		case 'td':
 			return td(req.thing as string);

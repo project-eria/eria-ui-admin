@@ -189,6 +189,8 @@ export interface ThingInfo {
 	id: string;
 	title: string;
 	url: string;
+	/** Machine announcing it over mDNS; absent when added by address. */
+	node?: string;
 	online: boolean;
 	hidden: boolean;
 	manual: boolean;
