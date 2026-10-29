@@ -280,7 +280,6 @@
 	"master_token_help": "Gardé par l'app sur cet appareil ; jamais affiché. Laissez vide et enregistrez pour l'oublier.",
 	"master_token_saved": "Jeton du maître enregistré.",
 	"master_token_forgotten": "Jeton du maître oublié.",
-	"master_found": "Maître {id} trouvé.",
 	"master_not_found": "Maître {id} introuvable sur le réseau.",
 	"master_nodes": "Nœuds",
 	"master_last_seen": "vu le {date}",
@@ -704,5 +703,11 @@
 	"admin_title": "Administration ERIA",
 	"nav_manage": "Gestion",
 	"admin_only_heading": "Réservé à l’administration",
-	"admin_only_text": "Cette application est réservée aux profils de niveau 0. Connectez-vous avec un tel profil."
+	"admin_only_text": "Cette application est réservée aux profils de niveau 0. Connectez-vous avec un tel profil.",
+	"master_found_at": "Maître trouvé à {url}.",
+	"master_address": "Adresse du maître",
+	"master_address_help": "Laissez vide pour le trouver sur le réseau local (mDNS). Sinon, par exemple http://192.168.1.11:2021.",
+	"master_address_saved": "Adresse du maître enregistrée.",
+	"master_address_search": "Le maître est recherché sur le réseau local.",
+	"admin_master_without_server": "L'Orchestrateur et le Catalogue parlent directement au maître : ils fonctionnent sans ce serveur."
 }

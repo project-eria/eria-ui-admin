@@ -178,11 +178,6 @@ impl Channel {
         let op = req["op"].as_str().unwrap_or_default().to_string();
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         req["id"] = json!(id);
-        if op == "masterAction"
-            && let Some(token) = self.store.master_token()
-        {
-            req["token"] = json!(token); // the server relays it to the master, never keeps it
-        }
         let (tx, rx) = oneshot::channel();
         self.pending.lock().unwrap().insert(id, tx);
         let sent = match &*self.out.lock().unwrap() {

@@ -363,13 +363,22 @@ export class EriaClient {
 		await this.#request('forgetThing', { thing });
 	}
 
-	/** The eria-manager master as the server sees it (level 0). */
-	master(): Promise<{ id: string; found: boolean; online: boolean }> {
-		return this.#request('master');
+	// The eria-manager master, reached directly by the Rust side on the LAN,
+	// never through eria-ui-server (eria-ui-admin).
+	/** Where the master is: found over mDNS, or the address typed (url null: not found). */
+	masterInfo(): Promise<{ url: string | null; typed: boolean }> {
+		return this.transport.call('master_info');
 	}
-	/** Invokes a master action; the Rust side adds the master token (level 0). */
+	masterRead(name: string): Promise<unknown> {
+		return this.transport.call('master_read', { name });
+	}
+	/** Invokes a master action; the Rust side adds the master token. */
 	masterAction(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
-		return this.#request('masterAction', { name, value });
+		return this.transport.call('master_action', { name, value });
+	}
+	/** The master's address when mDNS can't find it (empty = search again). */
+	async setMasterUrl(url: string) {
+		await this.transport.call('set_master_url', { url });
 	}
 	/** Stores the master token on the Rust side (empty = forget it). */
 	async setMasterToken(token: string) {

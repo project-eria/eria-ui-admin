@@ -66,14 +66,20 @@
 		{ href: '/servers', label: m.nav_servers, icon: ServerIcon }
 	];
 	const manageLinks = [{ href: '/pages', label: m.nav_screens, icon: FilesIcon }];
-	const admin = $derived(isAdmin ? (ADMIN ? adminLinks : manageLinks) : []);
+	const admin = $derived(
+		ADMIN ? (isAdmin ? adminLinks : adminLinks.filter((l) => masterLinks.includes(l.href))) : isAdmin ? manageLinks : []
+	);
 	const pages = $derived(
 		ADMIN ? [] : app.pages.map((p, i) => ({ href: `/page/${p.id}`, label: () => p.title, icon: i === 0 ? HouseIcon : LayoutGridIcon }))
 	);
 	/** The other app's screens, not reachable from this one. */
 	const elsewhere = ADMIN ? [...manageLinks, { href: '/page' }] : adminLinks;
-	// eria-ui-admin shows nothing but the sign-in to anyone below level 0.
-	const gated = $derived(ADMIN && !isAdmin);
+	// eria-ui-admin shows nothing but the sign-in to anyone below level 0,
+	// except the master's screens: they talk to the master directly, under its
+	// token, so they work before any eria-ui-server exists (a new network).
+	const masterLinks = ['/master', '/catalog'];
+	const onMaster = $derived(masterLinks.some((h) => path === h || path.startsWith(`${h}/`)));
+	const gated = $derived(ADMIN && !isAdmin && !onMaster);
 
 	// The breadcrumb, and a unique window title per screen (WCAG 2.4.2).
 	const path = $derived(page.url.pathname);
@@ -192,47 +198,51 @@
 	</Sidebar.Menu>
 {/snippet}
 
+{#snippet connecting()}
+	<Card.Root class="w-full max-w-md">
+		<Card.Header>
+			<Card.Title>{m.connecting()}</Card.Title>
+			<Card.Description>{app.server}</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-3">
+			<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting_to({ server: app.server ?? "" })}</p>
+			<!-- Always in the DOM so the message is announced when it appears. -->
+			<div role="alert">
+				{#if app.refused}
+					<Alert.Root variant="destructive"><Alert.Description>{m.server_incompatible({ status: app.refused })}</Alert.Description></Alert.Root>
+				{/if}
+			</div>
+		</Card.Content>
+		<!-- A server that never answers must not trap the terminal: the other
+		     saved ones stay one click away. -->
+		{#if app.saved.length > 1}
+			<Card.Content>
+				<h2 class="mb-2 text-sm font-semibold">{m.nav_servers()}</h2>
+				<ul class="grid gap-2">
+					{#each app.saved.filter((s) => !s.current) as s (s.id)}
+						<li class="flex items-center gap-2">
+							<span class="size-3 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
+							<span class="grid min-w-0 flex-1">
+								<span class="font-semibold break-words">{s.name}</span>
+								<span class="font-mono text-xs break-all text-muted-foreground">{s.url}</span>
+							</span>
+							<Button size="sm" variant="outline" onclick={() => switchServer(s.id)} aria-label="{m.server_use()} {s.name}">{m.server_use()}</Button>
+						</li>
+					{/each}
+				</ul>
+			</Card.Content>
+		{/if}
+		<Card.Footer>
+			<Button variant="outline" onclick={changeServer}>{m.server_change()}</Button>
+		</Card.Footer>
+	</Card.Root>
+{/snippet}
+
 {#if app.server === null}
 	<Server />
-{:else if app.me === undefined && app.server && app.pages.length === 0}
+{:else if !ADMIN && app.me === undefined && app.server && app.pages.length === 0}
 	<main id="content" class="grid min-h-svh place-items-center p-4">
-		<Card.Root class="w-full max-w-md">
-			<Card.Header>
-				<Card.Title>{m.connecting()}</Card.Title>
-				<Card.Description>{app.server}</Card.Description>
-			</Card.Header>
-			<Card.Content class="flex flex-col gap-3">
-				<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting_to({ server: app.server })}</p>
-				<!-- Always in the DOM so the message is announced when it appears. -->
-				<div role="alert">
-					{#if app.refused}
-						<Alert.Root variant="destructive"><Alert.Description>{m.server_incompatible({ status: app.refused })}</Alert.Description></Alert.Root>
-					{/if}
-				</div>
-			</Card.Content>
-			<!-- A server that never answers must not trap the terminal: the other
-			     saved ones stay one click away. -->
-			{#if app.saved.length > 1}
-				<Card.Content>
-					<h2 class="mb-2 text-sm font-semibold">{m.nav_servers()}</h2>
-					<ul class="grid gap-2">
-						{#each app.saved.filter((s) => !s.current) as s (s.id)}
-							<li class="flex items-center gap-2">
-								<span class="size-3 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
-								<span class="grid min-w-0 flex-1">
-									<span class="font-semibold break-words">{s.name}</span>
-									<span class="font-mono text-xs break-all text-muted-foreground">{s.url}</span>
-								</span>
-								<Button size="sm" variant="outline" onclick={() => switchServer(s.id)} aria-label="{m.server_use()} {s.name}">{m.server_use()}</Button>
-							</li>
-						{/each}
-					</ul>
-				</Card.Content>
-			{/if}
-			<Card.Footer>
-				<Button variant="outline" onclick={changeServer}>{m.server_change()}</Button>
-			</Card.Footer>
-		</Card.Root>
+		{@render connecting()}
 	</main>
 {:else if app.server}
 	<!-- The page stays at the same place in both modes: a theme page asking for
@@ -392,7 +402,10 @@
 					{/each}
 				</div>
 				{#if gated && path !== '/login' && app.me === undefined}
-					<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting()}</p>
+					<div class="grid justify-items-center gap-4">
+						{@render connecting()}
+						<p class="max-w-md text-center">{m.admin_master_without_server()} <a class="underline underline-offset-4" href="/master">{m.nav_master()}</a></p>
+					</div>
 				{:else if gated && path !== '/login'}
 					<Empty.Root>
 						<Empty.Header>

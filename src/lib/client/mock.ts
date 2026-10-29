@@ -118,10 +118,6 @@ function op(req: Record<string, unknown>): unknown {
 			});
 		case 'td':
 			return td(req.thing as string);
-		case 'master':
-			return { id: 'eria-manager', found: true, online: true };
-		case 'masterAction':
-			return masterAction(req.name as string);
 		case 'themes': // listed by the server; not loadable here (no Rust side)
 			return [{ id: 'hex', name: 'Hex', version: '0.2.0', hash: 'x', report: true, aspects: [{ id: 'nuit', name: 'Nuit' }], layouts: ['nid', 'piece'] }];
 		case 'terminals':
@@ -133,8 +129,6 @@ function op(req: Record<string, unknown>): unknown {
 			terminals = terminals.filter((t) => t.id !== v);
 			return true;
 		case 'read':
-			if (req.name === 'nodes') return masterAction('nodes');
-			if (String(req.thing) === 'eria-manager') return masterAction(String(req.name));
 			return values[`${req.thing}/${req.name}`];
 		case 'observe':
 			queueMicrotask(() => void emit('eria://push', { push: 'value', thing: req.thing, property: req.name, value: values[`${req.thing}/${req.name}`] }));
@@ -219,6 +213,13 @@ export function mockRust() {
 					return null;
 				case 'has_master_token':
 					return true;
+				case 'master_info':
+					return { url: 'http://192.168.1.11:2021/', typed: false };
+				case 'master_read':
+				case 'master_action':
+					return masterAction(String(a.name));
+				case 'set_master_url':
+					return null;
 				case 'request':
 					try {
 						return { result: op(a.req as Record<string, unknown>) };

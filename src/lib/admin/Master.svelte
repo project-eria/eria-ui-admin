@@ -17,7 +17,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { act as masterAct, follow, master, saveToken as storeToken } from '#lib/admin/master/master.svelte.ts';
+	import { act as masterAct, follow, master, saveAddress as storeAddress, saveToken as storeToken } from '#lib/admin/master/master.svelte.ts';
 	import type { NodeInfo } from '#lib/admin/master/types.ts';
 	import { validations } from '#lib/admin/master/catalog.ts';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
@@ -26,6 +26,8 @@
 
 	let tab = $state('nodes');
 	let tokenInput = $state('');
+	let addressInput = $state('');
+	let addressError = $state('');
 	let tagEdits = $state<Record<string, string>>({});
 	let deviceTags = $state<Record<string, string>>({});
 	let firmware = $state<Record<string, string>>({});
@@ -69,6 +71,20 @@
 		tokenInput = '';
 		status = master.hasToken ? m.master_token_saved() : m.master_token_forgotten();
 	}
+
+	async function saveAddress(e: SubmitEvent) {
+		e.preventDefault();
+		try {
+			await storeAddress(addressInput);
+			addressError = '';
+			status = master.typed ? m.master_address_saved() : m.master_address_search();
+		} catch (err) {
+			addressError = detail(err);
+		}
+	}
+	$effect(() => {
+		if (master.typed) addressInput = master.url;
+	});
 
 	async function act(name: string, value: Record<string, unknown>, done: string) {
 		try {
@@ -390,7 +406,7 @@
 		<Card.Root class="max-w-xl">
 			<Card.Header>
 				<Card.Title><h2 class="text-lg">{m.master_token()}</h2></Card.Title>
-				<Card.Description>{master.found ? m.master_found({ id: master.id }) : m.master_not_found({ id: master.id })}</Card.Description>
+				<Card.Description>{master.found ? m.master_found_at({ url: master.url }) : m.master_not_found({ id: master.id })}</Card.Description>
 			</Card.Header>
 			<Card.Content>
 				<form onsubmit={saveToken} class="grid gap-3">
@@ -398,6 +414,24 @@
 						<Field.Label for="token">{master.hasToken ? m.master_token_replace() : m.master_token_label()}</Field.Label>
 						<Input id="token" type="password" bind:value={tokenInput} autocomplete="off" aria-describedby="token-help" />
 						<Field.Description id="token-help">{m.master_token_help()}</Field.Description>
+					</Field.Field>
+					<Button type="submit" class="justify-self-start">{m.edit_save()}</Button>
+				</form>
+				<form onsubmit={saveAddress} class="mt-6 grid gap-3" novalidate>
+					<Field.Field data-invalid={addressError ? true : undefined}>
+						<Field.Label for="master-address">{m.master_address()}</Field.Label>
+						<Input
+							id="master-address"
+							type="url"
+							inputmode="url"
+							spellcheck="false"
+							bind:value={addressInput}
+							autocomplete="off"
+							aria-describedby="master-address-help master-address-error"
+							aria-invalid={addressError ? 'true' : undefined}
+						/>
+						<Field.Description id="master-address-help">{m.master_address_help()}</Field.Description>
+						<p id="master-address-error" class="font-semibold text-destructive empty:hidden" role="alert">{addressError}</p>
 					</Field.Field>
 					<Button type="submit" class="justify-self-start">{m.edit_save()}</Button>
 				</form>

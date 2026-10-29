@@ -882,6 +882,7 @@ dependencies = [
  "log",
  "mdns-sd",
  "minisign-verify",
+ "reqwest",
  "rustls",
  "serde",
  "serde_json",

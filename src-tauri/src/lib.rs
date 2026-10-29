@@ -1,15 +1,18 @@
 //! eria-ui-app, Rust side: the channel to eria-ui-server, the servers added
 //! on this terminal (each with its session token, terminal secret and local
-//! copy), and the server discovery. The interface only reaches the network
-//! through the commands below.
+//! copy), the server discovery, and the eria-manager master (reached directly,
+//! eria-ui-admin). The interface only reaches the network through the
+//! commands below.
 
 mod channel;
 mod discovery;
+mod master;
 mod store;
 mod themes;
 
 use channel::Channel;
 use discovery::{Discovery, Found};
+use master::Master;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use store::{ServerView, Store};
@@ -127,6 +130,59 @@ fn has_master_token(store: State<'_, Arc<Store>>) -> bool {
     store.master_token().is_some()
 }
 
+/// Stores the master's address, when mDNS can't find it (empty = search).
+#[tauri::command]
+fn set_master_url(url: String, store: State<'_, Arc<Store>>) -> Result<(), String> {
+    let url = url.trim();
+    if !url.is_empty() {
+        let parsed = url::Url::parse(url).map_err(|_| "invalid master address".to_string())?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err("the address must start with http:// or https://".into());
+        }
+    }
+    store.set_master_url((!url.is_empty()).then(|| url.to_string()));
+    Ok(())
+}
+
+/// Where the master is: {url} (null: not found), {typed} when given by hand.
+#[tauri::command]
+async fn master_info(
+    master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
+    discovery: State<'_, Arc<Discovery>>,
+) -> Result<Value, ()> {
+    let url = master.base(&store, &discovery).await;
+    Ok(json!({ "url": url, "typed": store.master_url().is_some() }))
+}
+
+/// Reads a property of the master.
+#[tauri::command]
+async fn master_read(
+    name: String,
+    master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
+    discovery: State<'_, Arc<Discovery>>,
+) -> Result<Value, String> {
+    let base = master.base(&store, &discovery).await.ok_or("master not found")?;
+    master.read(&base, &name).await
+}
+
+/// Invokes an action of the master; the token is added here, never shown.
+#[tauri::command]
+async fn master_action(
+    name: String,
+    value: Value,
+    master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
+    discovery: State<'_, Arc<Discovery>>,
+) -> Result<Value, String> {
+    let token = store
+        .master_token()
+        .ok_or("no master token: set it in the console")?;
+    let base = master.base(&store, &discovery).await.ok_or("master not found")?;
+    master.act(&base, &name, value, &token).await
+}
+
 #[tauri::command]
 fn connected(channel: State<'_, Arc<Channel>>) -> bool {
     channel.connected()
@@ -159,6 +215,7 @@ pub fn run() {
             app.manage(channel.clone());
             app.manage(discovery.clone());
             app.manage(themes);
+            app.manage(Arc::new(Master::new()));
             channel.start();
             discovery.start(app.handle().clone());
             Ok(())
@@ -190,7 +247,11 @@ pub fn run() {
             cached,
             connected,
             set_master_token,
-            has_master_token
+            has_master_token,
+            set_master_url,
+            master_info,
+            master_read,
+            master_action
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ERIA app");

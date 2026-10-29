@@ -1,12 +1,16 @@
 // The eria-manager master as the admin screens see it (lot 20): its
 // properties, re-read every 5 s while a screen needs them, and its actions
-// (the master token is added on the Rust side).
+// (the master token is added on the Rust side, which reaches the master
+// directly on the LAN, found over mDNS or at a typed address).
 import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
 
 export const master = $state({
-	id: '',
+	id: 'urn:eria:manager:1',
 	found: false,
+	/** Where it was found, or typed. */
+	url: '',
+	typed: false,
 	hasToken: false,
 	nodes: {} as Record<string, NodeInfo>,
 	devices: {} as Record<string, DeviceInfo>,
@@ -29,10 +33,8 @@ export function follow(): () => void {
 	if (users++ === 0) {
 		void (async () => {
 			try {
-				const [info, has] = await Promise.all([client.master(), client.hasMasterToken()]);
-				master.id = info.id;
-				master.found = info.found;
-				master.hasToken = has;
+				master.hasToken = await client.hasMasterToken();
+				await locate();
 				await refresh();
 			} catch (e) {
 				master.error = detail(e);
@@ -45,15 +47,22 @@ export function follow(): () => void {
 	};
 }
 
+/** Looks for the master again (after its address changed). */
+async function locate() {
+	const info = await client.masterInfo();
+	master.found = info.url !== null;
+	master.url = info.url ?? '';
+	master.typed = info.typed;
+}
+
 // ponytail: polled like ui-admin; observe the properties once the master
 // makes them observable.
 export async function refresh() {
 	if (!master.found) return;
-	const thing = client.thing(master.id);
 	// Each property is independent: one failing read must not blank the rest.
-	const read = (name: string, fallback: unknown) => thing.read(name).catch(() => fallback);
+	const read = (name: string, fallback: unknown) => client.masterRead(name).catch(() => fallback);
 	try {
-		const nodes = await thing.read('nodes');
+		const nodes = await client.masterRead('nodes');
 		const [devices, firmwares, catalog, deployments, events] = await Promise.all([
 			read('devices', {}),
 			read('firmwares', {}),
@@ -83,4 +92,11 @@ export async function act(name: string, value: Record<string, unknown> = {}): Pr
 export async function saveToken(token: string) {
 	await client.setMasterToken(token);
 	master.hasToken = token.trim() !== '';
+}
+
+/** Stores the master's address (empty: find it over mDNS), then looks again. */
+export async function saveAddress(url: string) {
+	await client.setMasterUrl(url);
+	await locate();
+	await refresh();
 }

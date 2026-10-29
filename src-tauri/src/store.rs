@@ -31,10 +31,13 @@ struct Saved {
     /// Session of the profile signed in on this server (never shown).
     #[serde(default)]
     token: Option<String>,
-    /// Admin token of this server's eria-manager master, added to
-    /// `masterAction` requests (never shown).
+    /// Admin token of this server's eria-manager master, added to its
+    /// actions (never shown).
     #[serde(default)]
     master_token: Option<String>,
+    /// The master's address when mDNS can't find it (none: found on the LAN).
+    #[serde(default)]
+    master_url: Option<String>,
 }
 
 /// What the interface sees of a saved server: never its secrets.
@@ -122,6 +125,7 @@ impl Store {
             secret,
             token: s.token.take(),
             master_token: s.master_token.take(),
+            master_url: None,
         });
         s.current = Some(id.clone());
         let dir = self.server_dir(&id);
@@ -174,6 +178,7 @@ impl Store {
                 secret: new_secret(),
                 token: None,
                 master_token: None,
+                master_url: None,
             });
         }
         self.save();
@@ -265,6 +270,17 @@ impl Store {
     pub fn set_master_token(&self, token: Option<String>) {
         if let Some(saved) = self.settings.lock().unwrap().current_mut() {
             saved.master_token = token;
+        }
+        self.save();
+    }
+
+    pub fn master_url(&self) -> Option<String> {
+        self.settings.lock().unwrap().current()?.master_url.clone()
+    }
+
+    pub fn set_master_url(&self, url: Option<String>) {
+        if let Some(saved) = self.settings.lock().unwrap().current_mut() {
+            saved.master_url = url;
         }
         self.save();
     }

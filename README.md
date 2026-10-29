@@ -9,6 +9,8 @@ The same source builds two apps: **eria-ui-app** (`com.eria.app`: the house's pa
 their management by level 0) and **eria-ui-admin** (`com.eria.admin`, `--mode admin`:
 terminals, profiles, devices, orchestrator, catalog, servers; level 0 only, anyone else
 only sees the sign-in). Each has its own data folder, so its own terminal secret and servers.
+eria-ui-admin reaches the eria-manager master directly on the LAN (`src-tauri/src/master.rs`),
+never through eria-ui-server.
 
 ## Develop
 

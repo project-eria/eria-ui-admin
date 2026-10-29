@@ -280,7 +280,6 @@
 	"master_token_help": "Kept by the app on this device; never shown. Leave empty and save to forget it.",
 	"master_token_saved": "Master token saved.",
 	"master_token_forgotten": "Master token forgotten.",
-	"master_found": "Master {id} found.",
 	"master_not_found": "Master {id} not found on the network.",
 	"master_nodes": "Nodes",
 	"master_last_seen": "seen {date}",
@@ -704,5 +703,11 @@
 	"admin_title": "ERIA Administration",
 	"nav_manage": "Management",
 	"admin_only_heading": "Administration only",
-	"admin_only_text": "This app is reserved for level 0 profiles. Sign in with such a profile."
+	"admin_only_text": "This app is reserved for level 0 profiles. Sign in with such a profile.",
+	"master_found_at": "Master found at {url}.",
+	"master_address": "Master address",
+	"master_address_help": "Leave empty to find it on the local network (mDNS). Otherwise, for example http://192.168.1.11:2021.",
+	"master_address_saved": "Master address saved.",
+	"master_address_search": "The master is searched for on the local network.",
+	"admin_master_without_server": "The Orchestrator and the Catalog talk to the master directly: they work without this server."
 }
