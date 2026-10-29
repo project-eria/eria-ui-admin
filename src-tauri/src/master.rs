@@ -1,10 +1,11 @@
 //! The eria-manager master, reached directly over HTTP on the LAN, never
-//! through eria-ui-server (which only serves the interfaces): found over mDNS
-//! on the network of the server in use, else at the address typed with its
-//! token. Used by eria-ui-admin's Orchestrator and Catalog.
+//! through eria-ui-server (which only serves the interfaces). eria-ui-admin
+//! connects to masters: found over mDNS on every ERIA network, or typed; the
+//! eria-ui-server of a master is then found from its deployments over mDNS.
 
-use crate::discovery::Discovery;
+use crate::discovery::{Discovery, Found};
 use crate::store::Store;
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -105,6 +106,83 @@ impl Master {
     }
 }
 
+impl Master {
+    /// The eria-ui-server of the master at `base`: announced on the master's
+    /// network, by the node the master deployed it on when there are several.
+    pub async fn server_of(&self, base: &str, discovery: &Discovery) -> Option<String> {
+        let network = self.read(base, "network").await.ok()?;
+        let deployments = self.read(base, "deployments").await.unwrap_or_default();
+        let node = deployments["eria-ui-server"]["placement"]["node"].as_str();
+        pick_server(&discovery.list(), network.as_str().unwrap_or_default(), node)
+    }
+}
+
+/// eria-ui-server announces itself as `ERIA <host name>`, the node's name.
+fn pick_server(found: &[Found], network: &str, node: Option<&str>) -> Option<String> {
+    let same: Vec<&Found> = found
+        .iter()
+        .filter(|f| f.network.as_deref().unwrap_or_default() == network)
+        .collect();
+    if let Some(f) = node.and_then(|n| same.iter().find(|f| f.name == format!("ERIA {n}"))) {
+        return Some(f.url.clone());
+    }
+    (same.len() == 1).then(|| same[0].url.clone())
+}
+
+/// A master found on the LAN, whatever its ERIA network.
+#[derive(Clone, Serialize)]
+pub struct FoundMaster {
+    pub url: String,
+    /// Its machine (TXT `node`), to name it.
+    pub node: Option<String>,
+    pub network: Option<String>,
+}
+
+/// Every master on the LAN: the WoT service types seen (`_wot._tcp`,
+/// `_wot-<network>._tcp`), each browsed for the master's announce.
+pub fn find_masters() -> Vec<FoundMaster> {
+    let mut types = vec!["_wot._tcp.local.".to_string()];
+    if let Ok(daemon) = mdns_sd::ServiceDaemon::new()
+        && let Ok(events) = daemon.browse("_services._dns-sd._udp.local.")
+    {
+        let deadline = Instant::now() + SEARCH;
+        while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+            let Ok(event) = events.recv_timeout(left) else { break };
+            if let mdns_sd::ServiceEvent::ServiceFound(_, ty) = event
+                && network_of_type(&ty).is_some()
+                && !types.contains(&ty)
+            {
+                types.push(ty);
+            }
+        }
+        let _ = daemon.shutdown();
+    }
+    let searches: Vec<_> = types
+        .into_iter()
+        .map(|ty| std::thread::spawn(move || resolve(&ty).map(|(url, node)| (url, node, ty))))
+        .collect();
+    searches
+        .into_iter()
+        .filter_map(|s| s.join().ok().flatten())
+        .map(|(url, node, ty)| FoundMaster {
+            url,
+            node,
+            network: network_of_type(&ty).flatten(),
+        })
+        .collect()
+}
+
+/// `_wot._tcp.local.` → Some(None), `_wot-banc._tcp.local.` → Some(Some("banc")),
+/// any other type → None.
+fn network_of_type(ty: &str) -> Option<Option<String>> {
+    let name = ty.strip_suffix("._tcp.local.")?;
+    match name.strip_prefix("_wot") {
+        Some("") => Some(None),
+        Some(n) => n.strip_prefix('-').filter(|n| !n.is_empty()).map(|n| Some(n.to_string())),
+        None => None,
+    }
+}
+
 /// The ERIA network of the server in use, as it announces it.
 // ponytail: matched on the discovered URL; a server typed by host name falls
 // back to the default network (type the master's address then).
@@ -128,6 +206,11 @@ fn service_type(network: Option<&str>) -> String {
 
 /// Browses `ty` for a few seconds for the master's announce.
 fn browse(ty: &str) -> Option<String> {
+    resolve(ty).map(|(url, _)| url)
+}
+
+/// The master's base URL on `ty`, and its node (TXT `node`).
+fn resolve(ty: &str) -> Option<(String, Option<String>)> {
     let daemon = mdns_sd::ServiceDaemon::new().ok()?;
     let events = daemon.browse(ty).ok()?;
     let deadline = Instant::now() + SEARCH;
@@ -142,7 +225,8 @@ fn browse(ty: &str) -> Option<String> {
         {
             let scheme = info.get_property_val_str("scheme").unwrap_or("http");
             let td = info.get_property_val_str("td").unwrap_or("/");
-            url = Some(base_url(scheme, &ip.to_string(), info.get_port(), td));
+            let node = info.get_property_val_str("node").map(String::from);
+            url = Some((base_url(scheme, &ip.to_string(), info.get_port(), td), node));
             break;
         }
     }
@@ -169,5 +253,29 @@ mod tests {
         assert_eq!(base_url("http", "192.168.1.11", 2021, "/"), "http://192.168.1.11:2021/");
         assert_eq!(base_url("http", "h", 80, "/manager/td"), "http://h:80/manager/");
         assert_eq!(base_url("http", "h", 80, ""), "http://h:80/");
+        assert_eq!(network_of_type("_wot._tcp.local."), Some(None));
+        assert_eq!(network_of_type("_wot-banc._tcp.local."), Some(Some("banc".into())));
+        assert_eq!(network_of_type("_wot-._tcp.local."), None);
+        assert_eq!(network_of_type("_eria-ui._tcp.local."), None);
+    }
+
+    #[test]
+    fn server_of_a_master() {
+        let f = |name: &str, url: &str, net: Option<&str>| Found {
+            name: name.into(),
+            url: url.into(),
+            network: net.map(String::from),
+        };
+        let found = [
+            f("ERIA Core1", "http://192.168.1.11:8090", None),
+            f("ERIA testbench-a7e2", "http://192.168.1.215:8090", Some("banc")),
+            f("ERIA MacBook", "http://192.168.1.201:8090", None),
+        ];
+        // Two on the default network: the master's node decides.
+        assert_eq!(pick_server(&found, "", Some("Core1")).as_deref(), Some("http://192.168.1.11:8090"));
+        assert_eq!(pick_server(&found, "", None), None);
+        // Alone on its network: no need of the node.
+        assert_eq!(pick_server(&found, "banc", None).as_deref(), Some("http://192.168.1.215:8090"));
+        assert_eq!(pick_server(&found, "dummy", Some("x")), None);
     }
 }

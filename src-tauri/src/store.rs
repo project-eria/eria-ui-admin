@@ -18,7 +18,8 @@ pub const PALETTE: [&str; 8] = [
 
 const NAME_MAX: usize = 40;
 
-/// A server added on this terminal.
+/// A server added on this terminal; in eria-ui-admin, a master, with the
+/// eria-ui-server found from it (`url`, empty until found).
 #[derive(Clone, Serialize, Deserialize)]
 struct Saved {
     id: String,
@@ -45,6 +46,9 @@ struct Saved {
 pub struct ServerView {
     pub id: String,
     pub url: String,
+    /// eria-ui-admin: the master this entry stands for.
+    #[serde(rename = "masterUrl")]
+    pub master_url: Option<String>,
     pub name: String,
     pub color: String,
     pub current: bool,
@@ -136,13 +140,15 @@ impl Store {
         }
     }
 
-    /// Address of the server in use; None until one is added.
+    /// Address of the server in use; None until one is added (or, for a
+    /// master, until its server is found).
     pub fn server(&self) -> Option<String> {
         self.settings
             .lock()
             .unwrap()
             .current()
             .map(|s| s.url.clone())
+            .filter(|url| !url.is_empty())
     }
 
     /// The servers added on this terminal, in the order they were added.
@@ -153,6 +159,7 @@ impl Store {
             .map(|x| ServerView {
                 id: x.id.clone(),
                 url: x.url.clone(),
+                master_url: x.master_url.clone(),
                 name: x.name.clone(),
                 color: x.color.clone(),
                 current: s.current.as_deref() == Some(x.id.as_str()),
@@ -183,6 +190,48 @@ impl Store {
         }
         self.save();
         Ok(self.list().into_iter().find(|x| x.id == id).unwrap())
+    }
+
+    /// Adds a master without using it (eria-ui-admin); its server is found
+    /// later (`set_server_url`). `master_url` must already be checked.
+    pub fn add_master(&self, master_url: &str, name: &str, color: &str) -> Result<ServerView, String> {
+        let master_url = master_url.trim().trim_end_matches('/').to_string();
+        let (name, color) = check(name, color)?;
+        let id = new_id();
+        {
+            let mut s = self.settings.lock().unwrap();
+            if s.servers.iter().any(|x| x.master_url.as_deref() == Some(&master_url)) {
+                return Err(format!("{master_url} is already added"));
+            }
+            s.servers.push(Saved {
+                id: id.clone(),
+                url: String::new(),
+                name,
+                color,
+                secret: new_secret(),
+                token: None,
+                master_token: None,
+                master_url: Some(master_url),
+            });
+        }
+        self.save();
+        Ok(self.list().into_iter().find(|x| x.id == id).unwrap())
+    }
+
+    /// Sets the eria-ui-server of the entry in use (empty: none); true when it changed.
+    pub fn set_server_url(&self, url: &str) -> bool {
+        let url = url.trim().trim_end_matches('/');
+        let changed = match self.settings.lock().unwrap().current_mut() {
+            Some(saved) if saved.url != url => {
+                saved.url = url.to_string();
+                true
+            }
+            _ => false,
+        };
+        if changed {
+            self.save();
+        }
+        changed
     }
 
     /// Renames a server or changes its color.

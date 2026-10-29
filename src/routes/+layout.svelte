@@ -42,7 +42,10 @@
 	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import { app, changeServer, currentServer, showAspect, signOut, start, switchServer } from '#lib/state.svelte.ts';
+	import { app, changeServer, currentServer, locate, showAspect, signOut, start, switchServer } from '#lib/state.svelte.ts';
+	import { client } from '#lib/client/eria.ts';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Field from '#lib/components/ui/field/index.js';
 	import { colorVar } from '#lib/servers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -55,6 +58,8 @@
 	const signedIn = $derived(app.me != null && (app.me.level ?? 9) < 9);
 	const isAdmin = $derived(app.me?.level === 0);
 	const server = $derived(currentServer());
+	// The choice screen: no server chosen; eria-ui-admin: no master, or another one asked.
+	const choosing = $derived(ADMIN ? app.choosing || (app.server !== undefined && !server) : app.server === null);
 	const title = ADMIN ? m.admin_title : m.app_title;
 	// Level 0 screens: the pages' management here, the rest in eria-ui-admin.
 	const adminLinks = [
@@ -63,7 +68,7 @@
 		{ href: '/things', label: m.nav_things, icon: CpuIcon },
 		{ href: '/master', label: m.nav_master, icon: NetworkIcon },
 		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
-		{ href: '/servers', label: m.nav_servers, icon: ServerIcon }
+		{ href: '/servers', label: m.nav_masters, icon: ServerIcon }
 	];
 	const manageLinks = [{ href: '/pages', label: m.nav_screens, icon: FilesIcon }];
 	const admin = $derived(
@@ -77,7 +82,7 @@
 	// eria-ui-admin shows nothing but the sign-in to anyone below level 0,
 	// except the master's screens: they talk to the master directly, under its
 	// token, so they work before any eria-ui-server exists (a new network).
-	const masterLinks = ['/master', '/catalog'];
+	const masterLinks = ['/master', '/catalog', '/servers'];
 	const onMaster = $derived(masterLinks.some((h) => path === h || path.startsWith(`${h}/`)));
 	const gated = $derived(ADMIN && !isAdmin && !onMaster);
 
@@ -122,6 +127,21 @@
 	let displayOpen = $state(false);
 	onMount(() => applyDisplay());
 
+	// eria-ui-admin: the server of the master in use, typed when not found.
+	let typedServer = $state('');
+	let typedError = $state('');
+	async function useTypedServer(e: SubmitEvent) {
+		e.preventDefault();
+		try {
+			await client.setServerUrl(typedServer.trim());
+			typedError = '';
+			await locate();
+			app.server = currentServer()?.url || null;
+		} catch (err) {
+			typedError = err instanceof Error ? err.message : String(err);
+		}
+	}
+
 	async function leave() {
 		await signOut();
 		await goto('/');
@@ -130,7 +150,7 @@
 
 <svelte:head>
 	<title>
-		{app.server === null ? `${m.server_heading()} – ${title()}` : current ? `${current.label()} – ${title()}` : title()}
+		{choosing ? `${ADMIN ? m.master_heading() : m.server_heading()} – ${title()}` : current ? `${current.label()} – ${title()}` : title()}
 	</title>
 </svelte:head>
 
@@ -201,11 +221,34 @@
 {#snippet connecting()}
 	<Card.Root class="w-full max-w-md">
 		<Card.Header>
-			<Card.Title>{m.connecting()}</Card.Title>
-			<Card.Description>{app.server}</Card.Description>
+			<Card.Title>{ADMIN ? (server?.name ?? m.connecting()) : m.connecting()}</Card.Title>
+			<Card.Description class="font-mono break-all">{ADMIN ? server?.masterUrl : app.server}</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-3">
-			<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting_to({ server: app.server ?? "" })}</p>
+			{#if ADMIN && !app.server}
+				<!-- eria-ui-admin: the master in use has no server found yet. -->
+				<p role="status" class="flex items-center gap-2"><Spinner />{m.admin_server_searching()}</p>
+				<p>{m.admin_server_none()}</p>
+				<form onsubmit={useTypedServer} class="grid gap-2" novalidate>
+					<Field.Field data-invalid={typedError ? true : undefined}>
+						<Field.Label for="typed-server">{m.admin_server_address()}</Field.Label>
+						<Input
+							id="typed-server"
+							type="url"
+							inputmode="url"
+							spellcheck="false"
+							bind:value={typedServer}
+							aria-describedby="typed-server-help typed-server-error"
+							aria-invalid={typedError ? 'true' : undefined}
+						/>
+						<Field.Description id="typed-server-help">{m.server_address_help()}</Field.Description>
+						<p id="typed-server-error" class="font-semibold text-destructive empty:hidden" role="alert">{typedError}</p>
+					</Field.Field>
+					<Button type="submit" variant="outline" class="justify-self-start">{m.admin_server_use()}</Button>
+				</form>
+			{:else}
+				<p role="status" class="flex items-center gap-2"><Spinner />{m.connecting_to({ server: app.server ?? '' })}</p>
+			{/if}
 			<!-- Always in the DOM so the message is announced when it appears. -->
 			<div role="alert">
 				{#if app.refused}
@@ -217,14 +260,14 @@
 		     saved ones stay one click away. -->
 		{#if app.saved.length > 1}
 			<Card.Content>
-				<h2 class="mb-2 text-sm font-semibold">{m.nav_servers()}</h2>
+				<h2 class="mb-2 text-sm font-semibold">{ADMIN ? m.nav_masters() : m.nav_servers()}</h2>
 				<ul class="grid gap-2">
 					{#each app.saved.filter((s) => !s.current) as s (s.id)}
 						<li class="flex items-center gap-2">
 							<span class="size-3 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
 							<span class="grid min-w-0 flex-1">
 								<span class="font-semibold break-words">{s.name}</span>
-								<span class="font-mono text-xs break-all text-muted-foreground">{s.url}</span>
+								<span class="font-mono text-xs break-all text-muted-foreground">{ADMIN ? s.masterUrl : s.url}</span>
 							</span>
 							<Button size="sm" variant="outline" onclick={() => switchServer(s.id)} aria-label="{m.server_use()} {s.name}">{m.server_use()}</Button>
 						</li>
@@ -233,18 +276,18 @@
 			</Card.Content>
 		{/if}
 		<Card.Footer>
-			<Button variant="outline" onclick={changeServer}>{m.server_change()}</Button>
+			<Button variant="outline" onclick={changeServer}>{ADMIN ? m.master_heading() : m.server_change()}</Button>
 		</Card.Footer>
 	</Card.Root>
 {/snippet}
 
-{#if app.server === null}
+{#if choosing}
 	<Server />
 {:else if !ADMIN && app.me === undefined && app.server && app.pages.length === 0}
 	<main id="content" class="grid min-h-svh place-items-center p-4">
 		{@render connecting()}
 	</main>
-{:else if app.server}
+{:else if app.server || ADMIN}
 	<!-- The page stays at the same place in both modes: a theme page asking for
 	     the whole window must not be destroyed and rebuilt by the switch. -->
 	{#if app.fullscreen}
@@ -303,7 +346,7 @@
 									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="start" class="min-w-64">
-									<DropdownMenu.Label>{m.nav_servers()}</DropdownMenu.Label>
+									<DropdownMenu.Label>{m.nav_masters()}</DropdownMenu.Label>
 									<DropdownMenu.RadioGroup value={server?.id} onValueChange={(id) => id && id !== server?.id && void switchServer(id)}>
 										{#each app.saved as s (s.id)}
 											<DropdownMenu.RadioItem value={s.id} class="gap-2">

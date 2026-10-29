@@ -12,7 +12,7 @@ mod themes;
 
 use channel::Channel;
 use discovery::{Discovery, Found};
-use master::Master;
+use master::{FoundMaster, Master};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use store::{ServerView, Store};
@@ -101,6 +101,66 @@ fn use_server(
     Ok(())
 }
 
+/// eria-ui-admin: the masters on the LAN, on every ERIA network (a few seconds).
+#[tauri::command]
+async fn find_masters() -> Result<Vec<FoundMaster>, ()> {
+    Ok(tokio::task::spawn_blocking(master::find_masters)
+        .await
+        .unwrap_or_default())
+}
+
+/// eria-ui-admin: adds a master (its server is found afterwards).
+#[tauri::command]
+fn add_master(
+    url: String,
+    name: String,
+    color: String,
+    store: State<'_, Arc<Store>>,
+) -> Result<ServerView, String> {
+    check_http(&url)?;
+    store.add_master(&url, &name, &color)
+}
+
+/// eria-ui-admin: looks for the eria-ui-server of the master in use and
+/// connects to it when found; answers its address (null: not found).
+#[tauri::command]
+async fn locate_server(
+    master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
+    discovery: State<'_, Arc<Discovery>>,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<Option<String>, ()> {
+    if let Some(base) = master.base(&store, &discovery).await
+        && let Some(url) = master.server_of(&base, &discovery).await
+        && store.set_server_url(&url)
+    {
+        channel.restart();
+    }
+    Ok(store.server())
+}
+
+/// eria-ui-admin: the master's eria-ui-server, typed when it can't be found.
+#[tauri::command]
+fn set_server_url(
+    url: String,
+    store: State<'_, Arc<Store>>,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<(), String> {
+    channel::ws_url(&url)?;
+    if store.set_server_url(&url) {
+        channel.restart();
+    }
+    Ok(())
+}
+
+fn check_http(url: &str) -> Result<(), String> {
+    let parsed = url::Url::parse(url.trim()).map_err(|_| "invalid address".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("the address must start with http:// or https://".into());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn servers(discovery: State<'_, Arc<Discovery>>) -> Vec<Found> {
     discovery.list()
@@ -135,10 +195,7 @@ fn has_master_token(store: State<'_, Arc<Store>>) -> bool {
 fn set_master_url(url: String, store: State<'_, Arc<Store>>) -> Result<(), String> {
     let url = url.trim();
     if !url.is_empty() {
-        let parsed = url::Url::parse(url).map_err(|_| "invalid master address".to_string())?;
-        if !matches!(parsed.scheme(), "http" | "https") {
-            return Err("the address must start with http:// or https://".into());
-        }
+        check_http(url)?;
     }
     store.set_master_url((!url.is_empty()).then(|| url.to_string()));
     Ok(())
@@ -251,7 +308,11 @@ pub fn run() {
             set_master_url,
             master_info,
             master_read,
-            master_action
+            master_action,
+            find_masters,
+            add_master,
+            locate_server,
+            set_server_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ERIA app");

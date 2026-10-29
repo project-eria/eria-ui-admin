@@ -167,10 +167,11 @@ function masterAction(name: string): unknown {
 }
 
 // Servers added on this pretend terminal (the Rust store)
-let saved = [
-	{ id: 's1', url: 'http://localhost:8090', name: 'Maison', color: 'blue', current: true },
-	{ id: 's2', url: 'http://localhost:8091', name: 'Dummy', color: 'orange', current: false },
-	{ id: 's3', url: 'http://192.168.1.215:8090', name: 'Banc', color: 'green', current: false }
+// In eria-ui-admin, each entry stands for a master (masterUrl), url being its server.
+let saved: { id: string; url: string; name: string; color: string; current: boolean; masterUrl?: string | null }[] = [
+	{ id: 's1', url: 'http://localhost:8090', name: 'Maison', color: 'blue', current: true, masterUrl: 'http://192.168.1.11:2021' },
+	{ id: 's2', url: 'http://localhost:8091', name: 'Dummy', color: 'orange', current: false, masterUrl: 'http://localhost:8121' },
+	{ id: 's3', url: '', name: 'Banc', color: 'green', current: false, masterUrl: 'http://192.168.1.215:2021' }
 ];
 let savedId = 4;
 
@@ -185,7 +186,25 @@ export function mockRust() {
 					setTimeout(() => void emit('eria://push', { push: 'welcome', profile: me, terminal: terminals[0] }));
 					return true;
 				case 'server':
-					return saved.find((s) => s.current)?.url ?? null;
+					return saved.find((s) => s.current)?.url || null;
+				case 'find_masters':
+					return [
+						{ url: 'http://192.168.1.11:2021/', node: 'Core1', network: null },
+						{ url: 'http://192.168.1.215:2021/', node: 'testbench-a7e2', network: 'banc' },
+						{ url: 'http://192.168.1.60:2021/', node: 'chalet', network: 'chalet' }
+					];
+				case 'add_master': {
+					const masterUrl = String(a.url).replace(/\/+$/, '');
+					if (saved.some((s) => s.masterUrl === masterUrl)) throw `${masterUrl} is already added`;
+					const s = { id: `s${savedId++}`, url: '', masterUrl, name: String(a.name).trim(), color: String(a.color), current: false };
+					saved.push(s);
+					return { ...s };
+				}
+				case 'locate_server':
+					return saved.find((s) => s.current)?.url || null;
+				case 'set_server_url':
+					saved = saved.map((s) => (s.current ? { ...s, url: String(a.url) } : s));
+					return null;
 				case 'servers':
 					return [
 						{ name: 'ERIA maison', url: 'http://localhost:8090', network: null },

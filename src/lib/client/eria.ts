@@ -171,6 +171,15 @@ export interface SavedServer {
 	color: string;
 	/** The server in use. */
 	current: boolean;
+	/** eria-ui-admin: the master this entry stands for (`url`: its server, "" until found). */
+	masterUrl?: string | null;
+}
+
+/** eria-ui-admin: a master found on the LAN, on any ERIA network. */
+export interface FoundMaster {
+	url: string;
+	node: string | null;
+	network: string | null;
 }
 
 /** How the client reaches the Rust side (replaced in tests). */
@@ -379,6 +388,22 @@ export class EriaClient {
 	/** The master's address when mDNS can't find it (empty = search again). */
 	async setMasterUrl(url: string) {
 		await this.transport.call('set_master_url', { url });
+	}
+	/** The masters on the LAN, on every ERIA network (takes a few seconds). */
+	findMasters(): Promise<FoundMaster[]> {
+		return this.transport.call('find_masters');
+	}
+	/** Adds a master without using it; its server is found afterwards. */
+	addMaster(url: string, name: string, color: string): Promise<SavedServer> {
+		return this.transport.call('add_master', { url, name, color });
+	}
+	/** Finds the eria-ui-server of the master in use and connects to it (null: not found). */
+	locateServer(): Promise<string | null> {
+		return this.transport.call('locate_server');
+	}
+	/** The eria-ui-server of the master in use, typed when it can't be found. */
+	async setServerUrl(url: string) {
+		await this.transport.call('set_server_url', { url });
 	}
 	/** Stores the master token on the Rust side (empty = forget it). */
 	async setMasterToken(token: string) {

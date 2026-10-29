@@ -23,8 +23,15 @@
 		error = '',
 		/** Shown under the list (e.g. servers already added are left out). */
 		note = '',
-		id = 'server'
-	}: { servers: Found[]; selected?: string; typed?: string; manual?: boolean; error?: string; note?: string; id?: string } = $props();
+		id = 'server',
+		/** eria-ui-admin chooses masters. */
+		kind = 'server'
+	}: { servers: Found[]; selected?: string; typed?: string; manual?: boolean; error?: string; note?: string; id?: string; kind?: 'server' | 'master' } = $props();
+	const t = $derived(
+		kind === 'master'
+			? { searching: m.masters_searching, found: m.masters_found, address: m.master_address, help: m.master_address_example }
+			: { searching: m.server_searching, found: m.server_found, address: m.server_address, help: m.server_address_help }
+	);
 
 	let input = $state<HTMLInputElement | null>(null);
 
@@ -51,11 +58,11 @@
 
 <!-- Always in the DOM so new servers are announced. -->
 <div role="status">
-	{#if servers.length === 0}<p class="flex items-center gap-2 text-muted-foreground"><Spinner />{m.server_searching()}</p>{/if}
+	{#if servers.length === 0}<p class="flex items-center gap-2 text-muted-foreground"><Spinner />{t.searching()}</p>{/if}
 </div>
 {#if servers.length > 0}
 	<Field.Set>
-		<Field.Legend variant="label">{m.server_found()}</Field.Legend>
+		<Field.Legend variant="label">{t.found()}</Field.Legend>
 		<RadioGroup.Root bind:value={selected} class="grid gap-2">
 			{#each servers as server, i (server.url)}
 				<Label
@@ -83,7 +90,7 @@
 	</Collapsible.Trigger>
 	<Collapsible.Content class="pt-2">
 		<Field.Field data-invalid={error ? true : undefined}>
-			<Field.Label for="{id}-address">{m.server_address()}</Field.Label>
+			<Field.Label for="{id}-address">{t.address()}</Field.Label>
 			<Input
 				id="{id}-address"
 				bind:ref={input}
@@ -95,7 +102,7 @@
 				aria-describedby="{id}-address-help {id}-address-error"
 				aria-invalid={error ? 'true' : undefined}
 			/>
-			<Field.Description id="{id}-address-help">{m.server_address_help()}</Field.Description>
+			<Field.Description id="{id}-address-help">{t.help()}</Field.Description>
 		</Field.Field>
 	</Collapsible.Content>
 </Collapsible.Root>
