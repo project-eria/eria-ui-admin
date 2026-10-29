@@ -366,4 +366,10 @@ mod tests {
         assert!(ws_url("ftp://ui.lan").is_err());
         assert!(ws_url("ui.lan").is_err());
     }
+
+    /// wss:// needs a process-level crypto provider, else the channel task panics.
+    #[test]
+    fn tls_provider() {
+        let _ = rustls::ClientConfig::builder(); // panics without one
+    }
 }
