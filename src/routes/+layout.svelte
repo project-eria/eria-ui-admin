@@ -210,6 +210,25 @@
 					{/if}
 				</div>
 			</Card.Content>
+			<!-- A server that never answers must not trap the terminal: the other
+			     saved ones stay one click away. -->
+			{#if app.saved.length > 1}
+				<Card.Content>
+					<h2 class="mb-2 text-sm font-semibold">{m.nav_servers()}</h2>
+					<ul class="grid gap-2">
+						{#each app.saved.filter((s) => !s.current) as s (s.id)}
+							<li class="flex items-center gap-2">
+								<span class="size-3 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
+								<span class="grid min-w-0 flex-1">
+									<span class="font-semibold break-words">{s.name}</span>
+									<span class="font-mono text-xs break-all text-muted-foreground">{s.url}</span>
+								</span>
+								<Button size="sm" variant="outline" onclick={() => switchServer(s.id)} aria-label="{m.server_use()} {s.name}">{m.server_use()}</Button>
+							</li>
+						{/each}
+					</ul>
+				</Card.Content>
+			{/if}
 			<Card.Footer>
 				<Button variant="outline" onclick={changeServer}>{m.server_change()}</Button>
 			</Card.Footer>
