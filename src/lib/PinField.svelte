@@ -1,5 +1,5 @@
 <script lang="ts">
-	// PIN entry (lot 21): one masked box per digit, 4 to 8 digits. The real
+	// PIN entry (lot 21): one masked box per digit, 4 digits (AUTH-DESIGN §3.3). The real
 	// field underneath stays a single input: paste and password managers work,
 	// and it is a password field, so screen readers never speak the digits.
 	import * as InputOTP from '#lib/components/ui/input-otp/index.js';
@@ -18,7 +18,7 @@
 	inputId={id}
 	bind:value
 	bind:inputRef={ref}
-	maxlength={8}
+	maxlength={4}
 	pattern="^[0-9]*$"
 	inputmode="numeric"
 	type="password"

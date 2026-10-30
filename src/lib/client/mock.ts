@@ -5,7 +5,7 @@
 // when import.meta.env.DEV and no Tauri runtime.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import type { Page, Profile, Service, Terminal } from './eria';
+import type { Page, Profile, Service, Terminal, TerminalRecord } from './eria';
 import type { Notice } from '../../sdk';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
@@ -42,18 +42,20 @@ let pages: Page[] = [
 ];
 
 let profiles: Required<Profile>[] = [
-	{ id: 1, name: 'Cédric', level: 0, lastLogin: Date.now() / 1000 - 3600 },
-	{ id: 2, name: 'Anne', level: 5, lastLogin: Date.now() / 1000 - 86400 },
-	{ id: 3, name: 'Invité', level: 9, lastLogin: 0 }
+	{ id: 1, name: 'Administration', level: 0 },
+	{ id: 2, name: 'Cédric', level: 1 },
+	{ id: 3, name: 'Anne', level: 2 }
 ];
 
-let terminals: Terminal[] = [
-	{ id: 't1', code: 'C26SK5', name: 'Mac', type: '', detectedType: 'desktop', lastSeen: Date.now() / 1000, online: true },
-	{ id: 't2', code: 'K7P42Q', name: '', type: '', detectedType: 'wall-tablet', lastSeen: Date.now() / 1000 - 300 },
-	{ id: 't3', code: 'M3X9TB', name: 'Cuisine', type: 'tablet', detectedType: 'tablet', lastSeen: Date.now() / 1000 - 3 * 86400 }
+// What the relay says of this terminal, and auth's records (eria-ui-admin).
+const terminals: Terminal[] = [{ id: 't1', name: 'Mac', type: '', detectedType: 'desktop', homePage: '' }];
+let records: TerminalRecord[] = [
+	{ id: 't1', name: 'Mac', type: 'computer', floor: 1, roomOnly: false, status: 'active', lastSeen: Date.now() / 1000 },
+	{ id: 't2', name: 'Entrée', type: 'fixed', zone: 'entree', floor: 1, roomOnly: false, status: 'pending' },
+	{ id: 't3', name: 'Cuisine', type: 'fixed', zone: 'cuisine', floor: 2, roomOnly: true, status: 'active', lastSeen: Date.now() / 1000 - 3 * 86400 }
 ];
 
-let me: Profile | null = profiles[0];
+let me: Profile | null = profiles[1];
 const resources = () => ({ pages, themes: {}, themeErrors: {} });
 
 /** A pretend TD address of a Thing (eria-ui-admin's Devices). */
@@ -76,28 +78,6 @@ function op(req: Record<string, unknown>): unknown {
 			return notices.filter((n) => n.audience === 'all' || (me?.level ?? 9) < 9);
 		case 'markRead':
 			for (const n of notices) if (v.includes(n.id)) n.read = true;
-			return true;
-		case 'profiles':
-			return profiles.map(({ id, name }) => ({ id, name }));
-		case 'login':
-			me = profiles.find((p) => p.id === req.profile) ?? null;
-			if (req.pin !== '1234') throw { type: 'refused', message: 'wrong PIN' };
-			void emit('eria://push', { push: 'welcome', profile: me, terminal: terminals[0] });
-			return { token: 'x', profile: me };
-		case 'logout':
-			me = null;
-			void emit('eria://push', { push: 'welcome', profile: null, terminal: terminals[0] });
-			return true;
-		case 'adminProfiles':
-			return profiles;
-		case 'createProfile':
-			profiles = [...profiles, { id: profiles.length + 1, name: v.name, level: Number(v.level), lastLogin: 0 }];
-			return profiles.at(-1);
-		case 'updateProfile':
-			profiles = profiles.map((p) => (p.id === v.id ? { ...p, ...v } : p));
-			return profiles.find((p) => p.id === v.id);
-		case 'deleteProfile':
-			profiles = profiles.filter((p) => p.id !== Number(v));
 			return true;
 		case 'page':
 			return pages.find((p) => p.id === v);
@@ -123,14 +103,6 @@ function op(req: Record<string, unknown>): unknown {
 			return td(req.thing as string);
 		case 'themes': // listed by the server; not loadable here (no Rust side)
 			return [{ id: 'hex', name: 'Hex', version: '0.2.0', hash: 'x', report: true, aspects: [{ id: 'nuit', name: 'Nuit' }], layouts: ['nid', 'piece'] }];
-		case 'terminals':
-			return terminals;
-		case 'configureTerminal':
-			terminals = terminals.map((t) => (t.id === v.id ? { ...t, ...v } : t));
-			return terminals.find((t) => t.id === v.id);
-		case 'forgetTerminal':
-			terminals = terminals.filter((t) => t.id !== v);
-			return true;
 		case 'read':
 			return values[`${req.thing}/${req.name}`];
 		case 'observe':
@@ -166,6 +138,46 @@ function masterAction(name: string): unknown {
 			return '09:41:02 starting\n09:41:03 error: td not found\n09:41:08 giving up';
 		default:
 			return {};
+	}
+}
+
+// auth's administration, as the admin session reaches it.
+function adminCall(method: string, path: string, body: unknown): unknown {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	const v = body as any; // loose on purpose: pretend data
+	const id = path.split('/')[3];
+	switch (`${method} ${path.replace(/\/v1\/(\w+)\/[^/]+/, '/v1/$1/:id')}`) {
+		case 'GET /v1/profiles':
+			return profiles;
+		case 'POST /v1/profiles':
+			profiles = [...profiles, { id: profiles.length + 1, name: v.name, level: Number(v.level) }];
+			return profiles.at(-1);
+		case 'PATCH /v1/profiles/:id':
+			profiles = profiles.map((p) => (p.id === Number(id) ? { ...p, ...v } : p));
+			return { ok: true };
+		case 'DELETE /v1/profiles/:id':
+			profiles = profiles.filter((p) => p.id !== Number(id));
+			return { ok: true };
+		case 'GET /v1/terminals':
+			return records;
+		case 'GET /v1/config':
+			return { terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
+		case 'POST /v1/terminals':
+			records = [...records, { ...v, id: `t${records.length + 1}`, status: 'new' }];
+			return { terminal: records.at(-1)!.id, secret: 'x', code: 'K7P42QMX', expires: Date.now() / 1000 + 600 };
+		case 'PATCH /v1/terminals/:id':
+			records = records.map((t) => (t.id === id ? { ...t, ...v } : t));
+			return { ok: true };
+		case 'DELETE /v1/terminals/:id':
+			records = records.filter((t) => t.id !== id);
+			return { ok: true };
+		default: {
+			const op = path.split('/')[4];
+			const status = { confirm: 'active', block: 'blocked', unblock: 'active' }[op as string];
+			if (status) records = records.map((t) => (t.id === id ? { ...t, status: status as TerminalRecord['status'] } : t));
+			if (op === 'enrollment') return { terminal: id, secret: 'x', code: 'P42QMXK7', expires: Date.now() / 1000 + 600 };
+			return { ok: true };
+		}
 	}
 }
 
@@ -267,6 +279,33 @@ export function mockRust() {
 					return masterAction(String(a.name));
 				case 'set_master_url':
 					return null;
+				// auth, through the relay's tunnel (Rust side)
+				case 'sign_in_names':
+					return profiles.filter((p) => p.level > 0).map(({ id, name }) => ({ id, name }));
+				case 'login':
+					if (a.pin !== '4827') throw { type: 'refused', message: 'wrong PIN' };
+					me = profiles.find((p) => p.id === a.profile) ?? null;
+					void emit('eria://profile', me);
+					return me;
+				case 'logout':
+					me = null;
+					void emit('eria://profile', null);
+					return null;
+				case 'profile':
+					return me;
+				case 'enroll':
+				case 'gesture':
+				case 'admin_close':
+				case 'set_yubikey':
+				case 'bootstrap':
+					return null;
+				case 'admin_open':
+					return { request: 'r1', terminal: 'Mac' };
+				case 'admin_validate':
+				case 'admin_session':
+					return true;
+				case 'admin_call':
+					return adminCall(String(a.method), String(a.path), a.body);
 				case 'request':
 					try {
 						return { result: op(a.req as Record<string, unknown>) };

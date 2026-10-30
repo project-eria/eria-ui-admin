@@ -216,6 +216,9 @@ impl Channel {
                 }
                 let mut msg = msg;
                 msg["profile"] = self.profile();
+                if msg["profile"].is_object() {
+                    msg["profile"]["level"] = msg["level"].clone(); // level of the token
+                }
                 self.store.write_cache("profile", &msg["profile"]);
                 self.store.write_cache("terminal", &msg["terminal"]);
                 self.emit_push(msg);

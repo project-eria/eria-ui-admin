@@ -1,8 +1,8 @@
 <script lang="ts">
-	// Profiles (admin, PLAN §5.000, design screen 8 of lot 21): who may sign
-	// in, with which level (0 = everything, 9 = read only). Adding and editing
-	// in a Dialog, deleting from the row menu with a confirmation. The server
-	// keeps at least one level-0 profile.
+	// Profiles (admin session, design screen 8 of lot 21), kept by auth: who
+	// may sign in, with which level (0 = administration, with a passphrase; 1
+	// to 8 with a 4-digit PIN, AUTH-DESIGN §2.1, §3.3). Adding and editing in a
+	// Dialog, deleting from the row menu with a confirmation.
 	import { onMount, tick } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -17,10 +17,10 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import PinField from '#lib/PinField.svelte';
 	import { client, type Profile } from '#lib/client/eria.ts';
-	import { ago, initials, levelLabel } from '#lib/time.ts';
+	import { initials, levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	const levels = Array.from({ length: 10 }, (_, i) => i);
+	const levels = Array.from({ length: 9 }, (_, i) => i);
 
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
@@ -29,7 +29,7 @@
 	let editing = $state<Profile | null>(null);
 	let name = $state('');
 	let level = $state(5);
-	let pin = $state('');
+	let pin = $state(''); // the PIN, or the passphrase at level 0
 	let formError = $state('');
 	let deleting = $state<Profile | null>(null);
 
@@ -55,15 +55,16 @@
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		const isNew = editing!.id === 0;
-		if (isNew ? !/^[0-9]{4,8}$/.test(pin) : pin !== '' && !/^[0-9]{4,8}$/.test(pin)) {
-			formError = m.login_pin_help();
+		const valid = level === 0 ? pin.length >= 12 : /^[0-9]{4}$/.test(pin);
+		if (isNew ? !valid : pin !== '' && !valid) {
+			formError = level === 0 ? m.profile_passphrase() : m.profile_secret();
 			await tick();
 			document.getElementById('p-pin')?.focus();
 			return;
 		}
 		try {
-			if (isNew) await client.createProfile({ name, level, pin });
-			else await client.updateProfile(editing!.id, { name, level, ...(pin ? { pin } : {}) });
+			if (isNew) await client.createProfile({ name, level, secret: pin });
+			else await client.updateProfile(editing!.id, { name, level, ...(pin ? { secret: pin } : {}) });
 			status = isNew ? m.profile_created({ name }) : m.profile_saved({ name });
 			editing = null;
 			await reload();
@@ -101,7 +102,6 @@
 			<Table.Row>
 				<Table.Head>{m.profile_col()}</Table.Head>
 				<Table.Head>{m.profile_level()}</Table.Head>
-				<Table.Head>{m.profile_last_login()}</Table.Head>
 				<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
 			</Table.Row>
 		</Table.Header>
@@ -115,7 +115,6 @@
 						</span>
 					</Table.Head>
 					<Table.Cell>{levelLabel(p.level ?? 9)}</Table.Cell>
-					<Table.Cell>{p.lastLogin ? ago(p.lastLogin) : '—'}</Table.Cell>
 					<Table.Cell class="text-right">
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger>
@@ -155,9 +154,13 @@
 						<Field.Description id="p-level-help">{m.profile_level_help()}</Field.Description>
 					</Field.Field>
 					<Field.Field data-invalid={formError ? true : undefined}>
-						<Field.Label for="p-pin">{editing.id ? m.profile_new_pin_short() : m.login_pin()}</Field.Label>
-						<PinField id="p-pin" bind:value={pin} autocomplete="new-password" describedby="p-pin-help" invalid={!!formError} />
-						<Field.Description id="p-pin-help">{editing.id ? m.profile_pin_keep() : m.login_pin_help()}</Field.Description>
+						<Field.Label for="p-pin">{level === 0 ? m.profile_passphrase() : m.profile_secret()}</Field.Label>
+						{#if level === 0}
+							<Input id="p-pin" type="password" bind:value={pin} autocomplete="new-password" aria-describedby="p-pin-help" aria-invalid={formError ? 'true' : undefined} />
+						{:else}
+							<PinField id="p-pin" bind:value={pin} autocomplete="new-password" describedby="p-pin-help" invalid={!!formError} />
+						{/if}
+						{#if editing.id}<Field.Description id="p-pin-help">{m.profile_secret_keep()}</Field.Description>{/if}
 					</Field.Field>
 				</Field.Group>
 				<div role="alert">{#if formError}<p class="font-semibold text-destructive">{formError}</p>{/if}</div>

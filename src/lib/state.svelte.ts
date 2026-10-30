@@ -1,5 +1,5 @@
 // App-wide reactive state, fed by the backend client.
-import { client, OpError, type Found, type Page, type Profile, type Resources, type SavedServer, type Service, type Terminal } from './client/eria';
+import { client, OpError, type EnrollmentState, type Found, type Page, type Profile, type Resources, type SavedServer, type Service, type Terminal } from './client/eria';
 import { proposedName } from './servers';
 import { setWidgetOptions } from '../widgets';
 import { applyAspect } from './themes';
@@ -38,8 +38,16 @@ export const app = $state({
 	error: '',
 	connected: false,
 	/** HTTP status of the last refused connection, until one succeeds. */
-	refused: null as number | null
+	refused: null as number | null,
+	/** This terminal with auth: none (enter a code), pending (the admin
+	 * confirms), enrolled; undefined until the Rust side knows. */
+	enrollment: undefined as EnrollmentState | undefined,
+	/** eria-ui-admin: the admin session is open (passphrase + YubiKey). */
+	admin: false
 });
+
+/** Who may manage the pages: the parents (level ≤ 1, AUTH-DESIGN §3.6). */
+export const canManagePages = () => (app.me?.level ?? 9) <= 1;
 
 export async function loadServices() {
 	try {
@@ -62,6 +70,13 @@ client.onProfile = (profile) => {
 	if (changed) void loadNotices(); // so do the notices
 };
 client.onThingsChanged = loadServices;
+client.onEnrollment = (state) => (app.enrollment = state);
+
+// A gesture keeps the session open (AUTH-DESIGN §3.2); the client sends at
+// most one every 20 s.
+if (typeof document !== 'undefined')
+	for (const type of ['pointerdown', 'keydown'])
+		document.addEventListener(type, () => app.me && client.gesture(), { passive: true, capture: true });
 client.onRefused = (status) => (app.refused = status);
 /** Terminal type deduced from the screen, shown to the admin as "automatic". */
 export function detectedType(width = screen.width, coarse = matchMedia('(pointer: coarse)').matches): string {
@@ -176,7 +191,10 @@ export async function start() {
 	app.servers = await client.servers();
 	await autoChoose();
 	await showCached();
-	if (ADMIN) void locate();
+	if (ADMIN) {
+		app.admin = await client.adminSession().catch(() => false);
+		void locate();
+	}
 }
 
 /** Shows the local copy of the server in use until it answers. */
@@ -209,7 +227,7 @@ export async function chooseServer(url: string, name?: string, color?: string) {
  * the new one's local copy shows until it answers. */
 export async function switchServer(id: string) {
 	await client.useServer(id);
-	Object.assign(app, { me: undefined, services: [], pages: [], homePage: '', terminal: null, themeErrors: {}, loading: true, refused: null, choosing: false });
+	Object.assign(app, { me: undefined, services: [], pages: [], homePage: '', terminal: null, themeErrors: {}, loading: true, refused: null, choosing: false, enrollment: undefined, admin: false });
 	await loadSaved();
 	app.server = currentServer()?.url || null;
 	await showCached();
@@ -245,6 +263,11 @@ if (ADMIN)
 	}, 10_000);
 
 export async function signOut() {
+	if (ADMIN) {
+		await client.adminClose().catch(() => {});
+		app.admin = false;
+		return;
+	}
 	await client.logout().catch(() => {});
 	app.me = null;
 }

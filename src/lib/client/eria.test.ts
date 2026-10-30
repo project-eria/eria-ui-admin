@@ -69,18 +69,36 @@ test('commands go through the channel; errors keep their type', async () => {
 	expect(err).toMatchObject({ type: 'refused', message: 'read-only property' });
 });
 
-test('the profile follows sign-in, sign-out and each connection', async () => {
-	const rust = fakeRust((req) => (req.op === 'login' ? { result: { profile: { id: 2, name: 'Marlène', level: 1 } } } : { result: true }));
-	const client = new EriaClient(rust.transport);
+test('the profile follows sign-in and sign-out, told by the Rust side', async () => {
+	const rust = fakeRust();
+	const calls: [string, unknown][] = [];
+	const transport: Transport = {
+		...rust.transport,
+		async call<T>(command: string, args?: Record<string, unknown>) {
+			calls.push([command, args]);
+			if (command === 'login') {
+				if (args!.pin !== '4827') throw { type: 'refused', message: 'wrong PIN', retryAfter: 60 };
+				rust.emit('eria://profile', { id: 2, name: 'Marlène', level: 1 });
+				return { id: 2, name: 'Marlène' } as T;
+			}
+			if (command === 'logout') rust.emit('eria://profile', null);
+			return rust.transport.call<T>(command, args);
+		}
+	};
+	const client = new EriaClient(transport);
 	const seen: unknown[] = [];
 	client.onProfile = (p) => seen.push(p?.name ?? null);
 	await client.start();
 
-	rust.emit('eria://push', { push: 'welcome', profile: null, terminal: {} });
-	await client.login(2, '5678');
+	rust.emit('eria://push', { push: 'welcome', profile: null, terminal: { id: 't', name: 'Salon', screen: 'tablet' } });
+	const err = await client.login(2, '0000').catch((e) => e);
+	expect(err).toBeInstanceOf(OpError);
+	expect(err).toMatchObject({ type: 'refused', retryAfter: 60 }); // the terminal waits
+	await client.login(2, '4827');
 	await client.logout();
 	expect(seen).toEqual([null, 'Marlène', null]);
-	expect(rust.requests.find((r) => r.op === 'login')).toEqual({ op: 'login', profile: 2, pin: '5678' });
+	expect(calls.find(([c]) => c === 'login')).toEqual(['login', { profile: 2, pin: '0000' }]);
+	expect(rust.requests).toEqual([]); // never through the relay's channel
 });
 
 test('start returns the local copy and the connection state', async () => {

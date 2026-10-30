@@ -52,8 +52,6 @@ export interface Profile {
 	name: string;
 	/** Access level 0-9 (lower = more rights, 9 = read only). */
 	level?: number;
-	/** Last sign-in (unix seconds), admin list only. */
-	lastLogin?: number;
 }
 
 /** One function of a page (PLAN §5.00); its fields depend on its type. */
@@ -98,19 +96,46 @@ export interface Resources {
 	homePage?: string;
 }
 
+/** This terminal, as the relay describes it (from auth's configuration). */
 export interface Terminal {
 	id: string;
-	code: string;
 	name: string;
-	/** "" = the detected type. */
+	/** Screen size chosen by the admin; "" = the detected one. */
 	type: string;
 	detectedType: string;
-	lastSeen: number;
-	/** An app of this terminal is connected now. */
-	online?: boolean;
 	/** Page opened at start; "" = the house's. */
 	homePage?: string;
 }
+
+/** A terminal record in auth (eria-ui-admin, AUTH-DESIGN §1.2, §2.5). */
+export interface TerminalRecord {
+	id: string;
+	name: string;
+	/** fixed (screen in a room), phone (personal) or computer. */
+	type: 'fixed' | 'phone' | 'computer';
+	/** Room of a fixed screen ("" for the others). */
+	zone?: string;
+	/** Level floor 1-9: the terminal never gives more than this. */
+	floor: number;
+	roomOnly: boolean;
+	/** Owner profile of a phone (0: none). */
+	owner?: number;
+	status: 'new' | 'pending' | 'active' | 'blocked';
+	enrolled?: number;
+	lastSeen?: number;
+}
+
+/** What the terminal is shown to enroll (10 min): the short code to type. */
+export interface Enrollment {
+	terminal: string;
+	secret: string;
+	code: string;
+	expires: number;
+}
+
+/** Enrollment of this terminal: none (enter a code), pending (the admin
+ * confirms), enrolled. */
+export type EnrollmentState = 'none' | 'pending' | 'enrolled';
 
 /** A failed request: its type (offline, refused, timeout, invalid, failed),
  * and seconds to wait when the profile is locked. */
@@ -139,7 +164,7 @@ export interface ThingHandle {
 type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
 
 type Push =
-	| { push: 'welcome'; profile: Profile | null; terminal: Terminal }
+	| { push: 'welcome'; profile: Profile | null; terminal: Terminal; level: number; signedIn: boolean }
 	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
 	| { push: 'event'; thing: string; event: string; value: unknown }
@@ -207,6 +232,11 @@ export interface ThingInfo {
 
 const key = (thing: string, property: string) => `${thing}\n${property}`;
 
+/** The relay's and auth's terminal (screen, detectedScreen) as the screens use it. */
+function toTerminal(t: { id: string; name: string; screen?: string; detectedScreen?: string; homePage?: string }): Terminal {
+	return { id: t.id, name: t.name, type: t.screen ?? '', detectedType: t.detectedScreen ?? '', homePage: t.homePage ?? '' };
+}
+
 export class EriaClient {
 	#listeners = new Map<string, Set<Listener>>();
 	#eventListeners = new Map<string, Set<Listener>>();
@@ -232,6 +262,8 @@ export class EriaClient {
 	onResources: (resources: Resources) => void = () => {};
 	/** This terminal, at each connection and when the admin changes it. */
 	onTerminal: (terminal: Terminal) => void = () => {};
+	/** Whether this terminal is enrolled with auth. */
+	onEnrollment: (state: EnrollmentState) => void = () => {};
 
 	constructor(private transport: Transport = tauri) {}
 
@@ -249,6 +281,8 @@ export class EriaClient {
 			on<Found[]>('eria://servers', (servers) => this.onServers(servers));
 			on<number>('eria://refused', (status) => this.onRefused(status));
 			on<Resources>('eria://resources', (resources) => this.onResources(resources));
+			on<EnrollmentState>('eria://enrollment', (state) => this.onEnrollment(state));
+			on<Profile | null>('eria://profile', (profile) => this.onProfile(profile));
 		}
 		const [cached, connected] = await Promise.all([
 			this.transport.call<Cached>('cached'),
@@ -311,32 +345,112 @@ export class EriaClient {
 		return this.#request('contexts');
 	}
 
+	// --- auth, through the relay's tunnel (the Rust side keeps keys and tokens) ---
+
+	/** Enrolls this terminal with the code shown by the administration. */
+	async enroll(code: string) {
+		await this.transport.call('enroll', { code });
+	}
 	/** Names for the sign-in screen. */
 	signInProfiles(): Promise<Profile[]> {
-		return this.#request('profiles');
+		return this.transport.call('sign_in_names');
 	}
+	/** Rejects with OpError (refused + retryAfter while the terminal waits). */
 	async login(profile: number, pin: string): Promise<Profile> {
-		const { profile: p } = await this.#request<{ profile: Profile }>('login', { profile, pin });
-		this.onProfile(p);
-		return p;
+		try {
+			return await this.transport.call<Profile>('login', { profile, pin });
+		} catch (e) {
+			const err = e as { type?: string; message?: string; retryAfter?: number };
+			throw new OpError(err.message ?? String(e), err.type ?? 'failed', err.retryAfter ?? 0);
+		}
 	}
 	async logout() {
-		await this.#request('logout');
-		this.onProfile(null);
+		await this.transport.call('logout');
+	}
+	#lastGesture = 0;
+	/** A gesture keeps the session open (sent at most every 20 s). */
+	gesture() {
+		const now = Date.now();
+		if (now - this.#lastGesture < 20_000) return;
+		this.#lastGesture = now;
+		void this.transport.call('gesture').catch(() => {});
 	}
 
-	/** Profile management (level 0). */
+	// eria-ui-admin: the admin session (passphrase, then the YubiKey) and
+	// auth's administration, reached with the admin token kept on the Rust side.
+	/** The level 0 passphrase; answers the request the YubiKey must sign. */
+	adminOpen(passphrase: string): Promise<{ request: string; terminal: string }> {
+		return this.transport.call('admin_open', { passphrase });
+	}
+	/** The YubiKey signs (PIV PIN, then touch); the admin session opens. */
+	async adminValidate(request: string, pin: string) {
+		await this.transport.call('admin_validate', { request, pin });
+	}
+	adminSession(): Promise<boolean> {
+		return this.transport.call('admin_session');
+	}
+	async adminClose() {
+		await this.transport.call('admin_close');
+	}
+	adminCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+		return this.transport.call('admin_call', { method, path, body: body ?? null });
+	}
+	/** The first admin of a house: the code of `eria-auth bootstrap`. */
+	async bootstrap(code: string, passphrase: string, yubikey: string, computer: string) {
+		await this.transport.call('bootstrap', { code, passphrase, yubikey, computer });
+	}
+	/** The YubiKey's public key (PEM, ykman piv keys export 9c) on this computer. */
+	async setYubikey(pem: string) {
+		await this.transport.call('set_yubikey', { pem });
+	}
+
+	/** Profile management (admin session). */
 	profiles(): Promise<Profile[]> {
-		return this.#request('adminProfiles');
+		return this.adminCall('GET', '/v1/profiles');
 	}
-	createProfile(p: { name: string; level: number; pin: string }): Promise<Profile> {
-		return this.#request('createProfile', { value: p });
+	/** Level 0 takes a passphrase, the other levels a 4-digit PIN. */
+	createProfile(p: { name: string; level: number; secret: string }): Promise<Profile> {
+		return this.adminCall('POST', '/v1/profiles', p);
 	}
-	async updateProfile(id: number, changes: { name?: string; level?: number; pin?: string }) {
-		await this.#request('updateProfile', { value: { id, ...changes } });
+	async updateProfile(id: number, changes: { name?: string; level?: number; secret?: string }) {
+		await this.adminCall('PATCH', `/v1/profiles/${id}`, changes);
 	}
 	async deleteProfile(id: number) {
-		await this.#request('deleteProfile', { value: id });
+		await this.adminCall('DELETE', `/v1/profiles/${id}`);
+	}
+
+	/** Terminal records (admin session). */
+	terminalRecords(): Promise<TerminalRecord[]> {
+		return this.adminCall('GET', '/v1/terminals');
+	}
+	/** A new terminal and its code (10 min). */
+	createTerminal(t: Omit<TerminalRecord, 'id' | 'status' | 'enrolled' | 'lastSeen'>): Promise<Enrollment> {
+		return this.adminCall('POST', '/v1/terminals', t);
+	}
+	async updateTerminal(id: string, t: Omit<TerminalRecord, 'id' | 'type' | 'status' | 'enrolled' | 'lastSeen'>) {
+		await this.adminCall('PATCH', `/v1/terminals/${id}`, t);
+	}
+	/** A new code for a terminal: consuming it replaces its key. */
+	newEnrollment(id: string): Promise<Enrollment> {
+		return this.adminCall('POST', `/v1/terminals/${id}/enrollment`);
+	}
+	async terminalOp(id: string, op: 'confirm' | 'block' | 'unblock' | 'reset-counter') {
+		await this.adminCall('POST', `/v1/terminals/${id}/${op}`);
+	}
+	async deleteTerminal(id: string) {
+		await this.adminCall('DELETE', `/v1/terminals/${id}`);
+	}
+	/** Screen size ("" = detected) and start page of a terminal. */
+	async setScreen(id: string, screen: string, homePage: string) {
+		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage });
+	}
+	/** Screen and start page of every terminal (auth's configuration). */
+	async screens(): Promise<Terminal[]> {
+		const c = await this.adminCall<{ terminals: { id: string; name: string; screen: string; detectedScreen: string; homePage: string }[] }>(
+			'GET',
+			'/v1/config'
+		);
+		return c.terminals.map(toTerminal);
 	}
 
 	/** One page: shared, or the profile's own. */
@@ -438,19 +552,9 @@ export class EriaClient {
 		return this.#request('themes');
 	}
 
-	/** Terminals and their settings (level 0). */
-	terminals(): Promise<Terminal[]> {
-		return this.#request('terminals');
-	}
-	configureTerminal(change: { id: string; name?: string; type?: string; homePage?: string }): Promise<Terminal> {
-		return this.#request('configureTerminal', { value: change });
-	}
-	/** The house's start page ("" = the first page by title). */
+	/** The house's start page ("" = the first page by title), level ≤ 1. */
 	async setHomePage(id: string) {
 		await this.#request('setHomePage', { value: id });
-	}
-	async forgetTerminal(id: string) {
-		await this.#request('forgetTerminal', { value: id });
 	}
 	/** Type deduced from the screen, shown to the admin as "auto". */
 	async reportType(type: string) {
@@ -536,8 +640,8 @@ export class EriaClient {
 	#receive(msg: Push) {
 		switch (msg.push) {
 			case 'welcome': {
-				const { profile, terminal } = msg as { profile: Profile | null; terminal: Terminal };
-				this.onTerminal(terminal);
+				const { profile, terminal } = msg as { profile: Profile | null; terminal: Parameters<typeof toTerminal>[0] };
+				this.onTerminal(toTerminal(terminal));
 				this.onProfile(profile);
 				break;
 			}

@@ -33,7 +33,7 @@
 		}
 	});
 
-	const press = (digit: string) => pin.length < 8 && (pin += digit);
+	const press = (digit: string) => pin.length < 4 && (pin += digit);
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();

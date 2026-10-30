@@ -23,7 +23,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, OpError, type Element, type Page, type Service } from '#lib/client/eria.ts';
-	import { app, themeOf } from '#lib/state.svelte.ts';
+	import { app, themeOf, canManagePages } from '#lib/state.svelte.ts';
 	import {
 		actionable,
 		baseOf,
@@ -60,7 +60,7 @@
 	const elements = $derived((shown?.elements ?? []).filter((e) => editing || !e.hidden));
 	const columns = $derived(shown?.layout === 'columns');
 	const dirty = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(stored));
-	const canEdit = $derived(app.me?.level === 0);
+	const canEdit = $derived(canManagePages());
 	// Base draws the page: Base pages, and theme pages whose theme failed to load.
 	const inBase = $derived(!shown?.theme || !manifest);
 

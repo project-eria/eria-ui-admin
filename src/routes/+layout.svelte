@@ -42,7 +42,8 @@
 	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import { app, changeServer, currentServer, locate, showAspect, signOut, start, switchServer } from '#lib/state.svelte.ts';
+	import { app, canManagePages, changeServer, currentServer, locate, showAspect, signOut, start, switchServer } from '#lib/state.svelte.ts';
+	import Enroll from '#lib/Enroll.svelte';
 	import { client } from '#lib/client/eria.ts';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -55,8 +56,11 @@
 
 	let { children } = $props();
 
-	const signedIn = $derived(app.me != null && (app.me.level ?? 9) < 9);
-	const isAdmin = $derived(app.me?.level === 0);
+	const signedIn = $derived(ADMIN ? app.admin : app.me != null && (app.me.level ?? 9) < 9);
+	// eria-ui-admin: the admin session; eria-ui-app: the parents, who manage the pages.
+	const isAdmin = $derived(ADMIN ? app.admin : canManagePages());
+	// This terminal is not enrolled with auth yet, or waits for the admin.
+	const enrolling = $derived(!!app.server && (app.enrollment === 'none' || app.enrollment === 'pending'));
 	const server = $derived(currentServer());
 	// The choice screen: no server chosen; eria-ui-admin: no master, or another one asked.
 	const choosing = $derived(ADMIN ? app.choosing || (app.server !== undefined && !server) : app.server === null);
@@ -155,7 +159,22 @@
 </svelte:head>
 
 {#snippet userMenu()}
-	{#if app.me}
+	{#if ADMIN && app.admin}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Sidebar.MenuButton {...props} size="lg">
+						<LockIcon />
+						<span class="truncate font-semibold">{m.admin_session_heading()}</span>
+						<ChevronsUpDownIcon class="ml-auto" />
+					</Sidebar.MenuButton>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content side="top" align="start" class="min-w-56">
+				<DropdownMenu.Item onSelect={leave}>{m.admin_sign_out()}</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{:else if app.me && !ADMIN}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -283,6 +302,8 @@
 
 {#if choosing}
 	<Server />
+{:else if !ADMIN && enrolling}
+	<main id="content" class="grid min-h-svh place-items-center p-4"><Enroll /></main>
 {:else if !ADMIN && app.me === undefined && app.server && app.pages.length === 0}
 	<main id="content" class="grid min-h-svh place-items-center p-4">
 		{@render connecting()}
@@ -300,7 +321,7 @@
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content side="top" align="end" class="min-w-56">
-			{#if app.terminal}<DropdownMenu.Label class="font-mono">{m.this_terminal({ code: app.terminal.code })}</DropdownMenu.Label>{/if}
+			{#if app.terminal}<DropdownMenu.Label class="font-mono">{m.this_terminal({ code: app.terminal.name })}</DropdownMenu.Label>{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={() => (displayOpen = true)}>{m.display_options()}</DropdownMenu.Item>
@@ -389,7 +410,7 @@
 			<Sidebar.Footer>
 				{#if app.terminal}
 					<p class="truncate px-2 font-mono text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-						{m.this_terminal({ code: app.terminal.code })}
+						{m.this_terminal({ code: app.terminal.name })}
 					</p>
 				{/if}
 				<Sidebar.Menu>
@@ -444,7 +465,9 @@
 						<Alert.Root><Alert.Description>{m.theme_refused({ detail: `${id}: ${detail}` })}</Alert.Description></Alert.Root>
 					{/each}
 				</div>
-				{#if gated && path !== '/login' && app.me === undefined}
+				{#if ADMIN && enrolling}
+					<Enroll />
+				{:else if gated && path !== '/login' && !app.connected}
 					<div class="grid justify-items-center gap-4">
 						{@render connecting()}
 						<p class="max-w-md text-center">{m.admin_master_without_server()} <a class="underline underline-offset-4" href="/master">{m.nav_master()}</a></p>
