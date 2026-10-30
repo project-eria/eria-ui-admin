@@ -39,6 +39,9 @@ struct Saved {
     /// The master's address when mDNS can't find it (none: found on the LAN).
     #[serde(default)]
     master_url: Option<String>,
+    /// eria-ui-admin: TD addresses of the Things added by hand on this network.
+    #[serde(default)]
+    things: Vec<String>,
 }
 
 /// What the interface sees of a saved server: never its secrets.
@@ -130,6 +133,7 @@ impl Store {
             token: s.token.take(),
             master_token: s.master_token.take(),
             master_url: None,
+            things: vec![],
         });
         s.current = Some(id.clone());
         let dir = self.server_dir(&id);
@@ -186,6 +190,7 @@ impl Store {
                 token: None,
                 master_token: None,
                 master_url: None,
+                things: vec![],
             });
         }
         self.save();
@@ -212,6 +217,7 @@ impl Store {
                 token: None,
                 master_token: None,
                 master_url: Some(master_url),
+                things: vec![],
             });
         }
         self.save();
@@ -319,6 +325,23 @@ impl Store {
     pub fn set_master_token(&self, token: Option<String>) {
         if let Some(saved) = self.settings.lock().unwrap().current_mut() {
             saved.master_token = token;
+        }
+        self.save();
+    }
+
+    /// The Things added by hand on the network in use (their TD addresses).
+    pub fn things(&self) -> Vec<String> {
+        let s = self.settings.lock().unwrap();
+        s.current().map(|c| c.things.clone()).unwrap_or_default()
+    }
+
+    /// Adds (`keep`) or forgets a Thing added by hand.
+    pub fn keep_thing(&self, url: &str, keep: bool) {
+        if let Some(saved) = self.settings.lock().unwrap().current_mut() {
+            saved.things.retain(|t| t != url);
+            if keep {
+                saved.things.push(url.to_string());
+            }
         }
         self.save();
     }

@@ -1,9 +1,10 @@
 <script lang="ts">
 	// One Thing in the explorer (admin, lot 20a, design screen 10 of lot 21):
 	// tabs for its properties (one row each: read, follow, write folded under
-	// the row), actions, events (live journal) and raw TD, all through the
-	// channel. Pushed values are not announced (A11Y-DECISIONS: no live
-	// updates); command results are.
+	// the row), actions, events (live journal) and raw TD. Read, written and
+	// invoked straight at the addresses of its TD (eria-ui-admin, Rust side);
+	// following live goes through the server, when reached. Pushed values are
+	// not announced (A11Y-DECISIONS: no live updates); command results are.
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -17,10 +18,12 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { client, type ThingInfo } from '#lib/client/eria.ts';
+	import { app } from '#lib/state.svelte.ts';
 	import SchemaField from '#lib/SchemaField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	type Affordance = { title?: string; description?: string; type?: string; unit?: string; readOnly?: boolean; observable?: boolean; input?: object; data?: object; uriVariables?: object };
+	type Form = { href: string; op?: string | string[] };
+	type Affordance = { title?: string; description?: string; type?: string; unit?: string; readOnly?: boolean; observable?: boolean; input?: object; data?: object; uriVariables?: object; forms?: Form[] };
 
 	const id = $derived(decodeURIComponent(page.params.id!));
 	let info = $state<ThingInfo>();
@@ -46,16 +49,30 @@
 
 	onMount(async () => {
 		try {
-			[td, info] = await Promise.all([client.td(id), client.things().then((l) => l.find((t) => t.id === id))]);
+			// The TD's address comes with the link; else from a new scan.
+			const url = page.url.searchParams.get('td') ?? (await client.adminThings()).find((t) => t.id === id)?.url;
+			if (!url) throw new Error(m.thing_not_found());
+			td = await client.adminTd(url);
+			info = { id, title: String(td.title ?? id), url, online: true, hidden: false, manual: page.url.searchParams.has('manual') };
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
 	});
+
+	/** The HTTP address of an affordance for `op`, resolved against the TD's. */
+	function href(a: Affordance, op: string): string {
+		const forms = (a.forms ?? []).map((f) => ({ ...f, url: new URL(f.href, String(td?.base ?? info!.url)) }));
+		const http = forms.filter((f) => f.url.protocol === 'http:' || f.url.protocol === 'https:');
+		const form = http.find((f) => [f.op ?? []].flat().includes(op)) ?? http[0];
+		if (!form) throw new Error(m.thing_no_http());
+		return form.url.toString();
+	}
+	const affordance = (kind: 'properties' | 'actions', name: string) => ((td?.[kind] ?? {}) as Record<string, Affordance>)[name];
 	onDestroy(() => stops.forEach((stop) => stop()));
 
 	async function read(name: string) {
 		try {
-			values[name] = await client.thing(id).read(name);
+			values[name] = await client.thingCall('GET', href(affordance('properties', name), 'readproperty'));
 		} catch (e) {
 			results[`p:${name}`] = m.command_failed({ label: name, detail: detail(e) });
 		}
@@ -80,7 +97,7 @@
 	async function write(e: SubmitEvent, name: string) {
 		e.preventDefault();
 		try {
-			await client.thing(id).write(name, $state.snapshot(edits[name]));
+			await client.thingCall('PUT', href(affordance('properties', name), 'writeproperty'), $state.snapshot(edits[name]));
 			results[`p:${name}`] = m.thing_written({ name });
 			writing = null;
 		} catch (err) {
@@ -91,7 +108,7 @@
 	async function invoke(e: SubmitEvent, name: string) {
 		e.preventDefault();
 		try {
-			const out = await client.thing(id).invoke(name, $state.snapshot(inputs[name]));
+			const out = await client.thingCall('POST', href(affordance('actions', name), 'invokeaction'), $state.snapshot(inputs[name]));
 			results[`a:${name}`] = m.thing_invoked({ name, result: show(out) });
 		} catch (err) {
 			results[`a:${name}`] = m.command_failed({ label: name, detail: detail(err) });
@@ -105,7 +122,7 @@
 
 	async function forget() {
 		try {
-			await client.forgetThing(id);
+			await client.adminForgetThing(info!.url);
 			await goto('/things');
 		} catch (e) {
 			error = m.edit_failed({ detail: detail(e) });
@@ -175,7 +192,7 @@
 								<Table.Cell>
 									<span class="flex flex-wrap justify-end gap-1">
 										<Button size="sm" variant="outline" onclick={() => read(name)}>{m.thing_read()}<span class="sr-only"> {name}</span></Button>
-										{#if p.observable}
+										{#if p.observable && app.connected}
 											<Toggle size="sm" variant="outline" pressed={following.has(`p:${name}`)} onPressedChange={(on) => setFollow('p', name, on)}
 												>{m.thing_follow()}<span class="sr-only"> {name}</span></Toggle
 											>
@@ -230,7 +247,8 @@
 
 		<Tabs.Content value="events" class="grid gap-3">
 			{#if eventList.length === 0}<p class="text-muted-foreground">{m.thing_none()}</p>{/if}
-			<div class="flex flex-wrap gap-2">
+			{#if eventList.length && !app.connected}<p class="text-muted-foreground">{m.thing_follow_needs_server()}</p>{/if}
+			<div class={['flex flex-wrap gap-2', !app.connected && 'hidden']}>
 				{#each eventList as [name, ev] (name)}
 					<Toggle variant="outline" pressed={following.has(`e:${name}`)} onPressedChange={(on) => setFollow('e', name, on)}
 						>{m.thing_follow()} « {ev.title ?? name} »</Toggle

@@ -107,6 +107,21 @@ impl Master {
 }
 
 impl Master {
+    pub fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    /// The mDNS service type of the master's network (its `network`
+    /// property), else of the server in use's.
+    pub async fn service_type(&self, store: &Store, discovery: &Discovery) -> String {
+        if let Some(base) = self.base(store, discovery).await
+            && let Ok(network) = self.read(&base, "network").await
+        {
+            return service_type(network.as_str());
+        }
+        service_type(network_of(store, discovery).as_deref())
+    }
+
     /// The eria-ui-server of the master at `base`: announced on the master's
     /// network, by the node the master deployed it on when there are several.
     pub async fn server_of(&self, base: &str, discovery: &Discovery) -> Option<String> {

@@ -537,7 +537,7 @@
 	"pin_keypad": "Pavé numérique",
 	"pin_erase": "Effacer",
 	"pin_submit": "Valider",
-	"things_intro": "Things trouvés sur le réseau ou ajoutés à la main.",
+	"things_intro": "Things annoncés sur le réseau du maître, et ceux ajoutés à la main sur ce poste.",
 	"things_online": "En ligne",
 	"things_offline": "Hors ligne",
 	"things_manual": "Ajoutés à la main",
@@ -723,5 +723,8 @@
 	"master_add": "Ajouter un maître",
 	"master_already": "Les maîtres déjà ajoutés ne sont pas listés.",
 	"master_remove_body": "Ce poste oubliera ce maître, son jeton et la connexion à son serveur. Le maître lui-même n'est pas touché ; il pourra être ajouté à nouveau.",
-	"master_by_server": "Maître cherché sur le réseau de son serveur"
+	"master_by_server": "Maître cherché sur le réseau de son serveur",
+	"thing_not_found": "Ce Thing n'est plus annoncé sur le réseau.",
+	"thing_no_http": "Ce Thing n'a pas d'adresse HTTP pour cela.",
+	"thing_follow_needs_server": "Suivre en direct passe par le serveur, qui n'est pas joint."
 }

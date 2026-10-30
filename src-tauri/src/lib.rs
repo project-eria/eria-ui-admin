@@ -7,6 +7,7 @@
 mod channel;
 mod discovery;
 mod master;
+mod things;
 mod store;
 mod themes;
 
@@ -151,6 +152,51 @@ fn set_server_url(
         channel.restart();
     }
     Ok(())
+}
+
+/// eria-ui-admin's Devices: the Things of the master's network, from mDNS and
+/// added by hand, each read from its TD (a few seconds).
+#[tauri::command]
+async fn admin_things(
+    master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
+    discovery: State<'_, Arc<Discovery>>,
+) -> Result<Vec<things::ThingInfo>, ()> {
+    let ty = master.service_type(&store, &discovery).await;
+    Ok(things::list(master.http(), ty, store.things()).await)
+}
+
+#[tauri::command]
+async fn admin_td(url: String, master: State<'_, Arc<Master>>) -> Result<Value, String> {
+    things::fetch_td(master.http(), &url).await
+}
+
+/// Adds a Thing by its TD's address or its host; answers the TD's address.
+#[tauri::command]
+async fn admin_add_thing(
+    address: String,
+    master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
+) -> Result<String, String> {
+    let url = things::find_td(master.http(), &address).await?;
+    store.keep_thing(&url, true);
+    Ok(url)
+}
+
+#[tauri::command]
+fn admin_forget_thing(url: String, store: State<'_, Arc<Store>>) {
+    store.keep_thing(&url, false);
+}
+
+/// A property read or write, or an action, sent to the Thing directly.
+#[tauri::command]
+async fn thing_call(
+    method: String,
+    url: String,
+    body: Option<Value>,
+    master: State<'_, Arc<Master>>,
+) -> Result<Value, String> {
+    things::call(master.http(), &method, &url, body).await
 }
 
 fn check_http(url: &str) -> Result<(), String> {
@@ -312,7 +358,12 @@ pub fn run() {
             find_masters,
             add_master,
             locate_server,
-            set_server_url
+            set_server_url,
+            admin_things,
+            admin_td,
+            admin_add_thing,
+            admin_forget_thing,
+            thing_call
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ERIA app");

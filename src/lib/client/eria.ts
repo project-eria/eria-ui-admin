@@ -389,6 +389,26 @@ export class EriaClient {
 	async setMasterUrl(url: string) {
 		await this.transport.call('set_master_url', { url });
 	}
+	// eria-ui-admin's Devices, straight from the LAN (Rust side), not the server.
+	/** The Things of the master's network, announced or added by hand (a few seconds). */
+	async adminThings(): Promise<ThingInfo[]> {
+		const list = await this.transport.call<(Omit<ThingInfo, 'hidden' | 'node'> & { node: string | null })[]>('admin_things');
+		return list.map((t) => ({ ...t, node: t.node ?? undefined, hidden: false }));
+	}
+	adminTd(url: string): Promise<Record<string, unknown>> {
+		return this.transport.call('admin_td', { url });
+	}
+	/** Adds a Thing by its TD's address or host; answers the TD's address. */
+	adminAddThing(address: string): Promise<string> {
+		return this.transport.call('admin_add_thing', { address });
+	}
+	async adminForgetThing(url: string) {
+		await this.transport.call('admin_forget_thing', { url });
+	}
+	/** A read (GET), write (PUT) or action (POST) at an address of a TD's forms. */
+	thingCall(method: 'GET' | 'PUT' | 'POST', url: string, body?: unknown): Promise<unknown> {
+		return this.transport.call('thing_call', { method, url, body: body ?? null });
+	}
 	/** The masters on the LAN, on every ERIA network (takes a few seconds). */
 	findMasters(): Promise<FoundMaster[]> {
 		return this.transport.call('find_masters');

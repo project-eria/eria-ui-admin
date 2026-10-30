@@ -1,7 +1,8 @@
 <script lang="ts">
-	// Devices (admin, lot 20a, design screen 9 of lot 21): every Thing the
-	// server knows, hidden ones included; a summary, search and filters, and
-	// adding one that no mDNS announces.
+	// Devices (admin, lot 20a, design screen 9 of lot 21): every Thing of the
+	// master's network, read straight from the LAN (mDNS) by the Rust side, and
+	// those added by hand on this computer; hidden ones and capabilities come
+	// from the server when it is reached. A summary, search and filters.
 	import { onMount, tick } from 'svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -68,7 +69,8 @@
 
 	async function load() {
 		try {
-			things = await client.things();
+			const [list, known] = await Promise.all([client.adminThings(), app.connected ? client.things().catch(() => []) : []]);
+			things = list.map((t) => ({ ...t, hidden: known.some((k) => k.id === t.id && k.hidden) }));
 			error = '';
 		} catch (e) {
 			error = m.load_error({ detail: e instanceof Error ? e.message : String(e) });
@@ -85,11 +87,11 @@
 		}
 		busy = true;
 		try {
-			const { id } = await client.addThing(address);
+			const url = await client.adminAddThing(address);
 			address = '';
 			adding = false;
 			await load();
-			status = m.thing_added({ id });
+			status = m.thing_added({ id: things.find((t) => t.url === url)?.id ?? url });
 		} catch (err) {
 			addError = m.edit_failed({ detail: err instanceof Error ? err.message : String(err) });
 		} finally {
@@ -164,7 +166,7 @@
 				{#each things as t (t.id)}
 					<Table.Row>
 						<Table.Head scope="row" class="whitespace-normal">
-							<a href="/things/{encodeURIComponent(t.id)}" class="inline-flex min-h-(--control-h) items-center font-semibold underline underline-offset-4">{t.title}</a>
+							<a href="/things/{encodeURIComponent(t.id)}?td={encodeURIComponent(t.url)}{t.manual ? '&manual' : ''}" class="inline-flex min-h-(--control-h) items-center font-semibold underline underline-offset-4">{t.title}</a>
 							<span class="block font-mono text-xs font-normal break-all text-muted-foreground">{t.id}</span>
 						</Table.Head>
 						<Table.Cell class="whitespace-normal">{capabilities(t.id) || '—'}</Table.Cell>

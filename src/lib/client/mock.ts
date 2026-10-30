@@ -56,6 +56,9 @@ let terminals: Terminal[] = [
 let me: Profile | null = profiles[0];
 const resources = () => ({ pages, themes: {}, themeErrors: {} });
 
+/** A pretend TD address of a Thing (eria-ui-admin's Devices). */
+const thingUrl = (id: string) => `http://192.168.1.9/td/${encodeURIComponent(id)}`;
+
 const td = (id: string) => {
 	const s = services.find((x) => x.thing === id);
 	return { id, title: s?.label ?? id, properties: s?.properties ?? {}, actions: s?.actions ?? {}, events: s?.events ?? {} };
@@ -199,6 +202,31 @@ export function mockRust() {
 					const s = { id: `s${savedId++}`, url: '', masterUrl, name: String(a.name).trim(), color: String(a.color), current: false };
 					saved.push(s);
 					return { ...s };
+				}
+				// eria-ui-admin's Devices: the same Things, with HTTP forms
+				case 'admin_things':
+					return (op({ op: 'things' }) as { id: string; title: string; node?: string; online: boolean; manual: boolean }[]).map((t) => ({
+						...t,
+						url: thingUrl(t.id),
+						node: t.node ?? null
+					}));
+				case 'admin_td': {
+					const id = decodeURIComponent(String(a.url).split('/td/')[1]);
+					const d = td(id);
+					const withForms = (kind: string, list: Record<string, object>) =>
+						Object.fromEntries(Object.entries(list).map(([n, x]) => [n, { ...x, forms: [{ href: `${thingUrl(id)}/${kind}/${n}` }] }]));
+					return { ...d, properties: withForms('properties', d.properties), actions: withForms('actions', d.actions) };
+				}
+				case 'admin_add_thing':
+					return thingUrl('urn:garage');
+				case 'admin_forget_thing':
+					return null;
+				case 'thing_call': {
+					const [, id, kind, name] = String(a.url).match(/\/td\/([^/]+)\/(\w+)\/([^/]+)$/) ?? [];
+					const k = `${decodeURIComponent(id)}/${name}`;
+					if (a.method === 'GET') return values[k];
+					if (kind === 'properties') values[k] = a.body;
+					return true;
 				}
 				case 'locate_server':
 					return saved.find((s) => s.current)?.url || null;

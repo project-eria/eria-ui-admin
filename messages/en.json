@@ -537,7 +537,7 @@
 	"pin_keypad": "Keypad",
 	"pin_erase": "Erase",
 	"pin_submit": "Confirm",
-	"things_intro": "Things found on the network or added by hand.",
+	"things_intro": "Things announced on the master's network, and those added by hand on this computer.",
 	"things_online": "Online",
 	"things_offline": "Offline",
 	"things_manual": "Added by hand",
@@ -723,5 +723,8 @@
 	"master_add": "Add a master",
 	"master_already": "Masters already added are not listed.",
 	"master_remove_body": "This computer will forget this master, its token and the connection to its server. The master itself is not touched; it can be added again.",
-	"master_by_server": "Master searched on its server's network"
+	"master_by_server": "Master searched on its server's network",
+	"thing_not_found": "This Thing is no longer announced on the network.",
+	"thing_no_http": "This Thing has no HTTP address for that.",
+	"thing_follow_needs_server": "Following live goes through the server, which is not reached."
 }
