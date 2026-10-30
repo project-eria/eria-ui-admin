@@ -1,15 +1,18 @@
-//! eria-ui-app, Rust side: the channel to eria-ui-server, the servers added
-//! on this terminal (each with its session token, terminal secret and local
-//! copy), the server discovery, and the eria-manager master (reached directly,
-//! eria-ui-admin). The interface only reaches the network through the
-//! commands below.
+//! eria-ui-app, Rust side: the channel to the relay (eria-ui-server) and,
+//! through it, to auth; the servers added on this terminal (each with its
+//! identity key and local copy), the server discovery, and the eria-manager
+//! master (reached directly, eria-ui-admin). The interface only reaches the
+//! network through the commands below; keys and tokens never reach it.
 
+mod auth;
 mod channel;
 mod discovery;
 mod master;
 mod things;
 mod store;
+mod pki;
 mod themes;
+mod yubikey;
 
 use channel::Channel;
 use discovery::{Discovery, Found};
@@ -291,6 +294,100 @@ fn connected(channel: State<'_, Arc<Channel>>) -> bool {
     channel.connected()
 }
 
+// --- auth (AUTH-DESIGN §3), through the relay's tunnel ---
+
+/// Enrolls this terminal with the code shown by the administration.
+#[tauri::command]
+async fn enroll(code: String, channel: State<'_, Arc<Channel>>) -> Result<(), String> {
+    channel.inner().clone().enroll(&code).await
+}
+
+/// Names for the sign-in screen.
+#[tauri::command]
+async fn sign_in_names(channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().sign_in_names().await
+}
+
+/// Signs a person in; error {type, message, retryAfter}.
+#[tauri::command]
+async fn login(profile: i64, pin: String, channel: State<'_, Arc<Channel>>) -> Result<Value, Value> {
+    channel.inner().clone().login(profile, &pin).await
+}
+
+#[tauri::command]
+async fn logout(channel: State<'_, Arc<Channel>>) -> Result<(), ()> {
+    channel.inner().clone().logout().await;
+    Ok(())
+}
+
+/// The person signed in (null: nobody).
+#[tauri::command]
+fn profile(channel: State<'_, Arc<Channel>>) -> Value {
+    channel.profile()
+}
+
+/// A gesture in the interface: keeps the session open.
+#[tauri::command]
+fn gesture(channel: State<'_, Arc<Channel>>) {
+    channel.gesture();
+}
+
+/// eria-ui-admin: the level 0 passphrase; answers {request, terminal}.
+#[tauri::command]
+async fn admin_open(passphrase: String, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().admin_open(&passphrase).await
+}
+
+/// eria-ui-admin: the YubiKey validates the request (PIV PIN, then touch).
+#[tauri::command]
+async fn admin_validate(request: String, pin: String, channel: State<'_, Arc<Channel>>) -> Result<(), String> {
+    channel.inner().clone().admin_validate(&request, &pin).await
+}
+
+#[tauri::command]
+fn admin_session(channel: State<'_, Arc<Channel>>) -> bool {
+    channel.admin_open_now()
+}
+
+#[tauri::command]
+fn admin_close(channel: State<'_, Arc<Channel>>) {
+    channel.admin_close();
+}
+
+/// eria-ui-admin: a request to auth's administration, the admin token added here.
+#[tauri::command]
+async fn admin_call(
+    method: String,
+    path: String,
+    body: Option<Value>,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<Value, String> {
+    if !path.starts_with("/v1/") || !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+        return Err("bad request".into());
+    }
+    channel.inner().clone().admin_call(&method, &path, body).await
+}
+
+/// eria-ui-admin: the first admin of a house.
+#[tauri::command]
+async fn bootstrap(
+    code: String,
+    passphrase: String,
+    yubikey: String,
+    computer: String,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<(), String> {
+    channel.inner().clone().bootstrap(&code, &passphrase, &yubikey, &computer).await
+}
+
+/// eria-ui-admin: the YubiKey's public key (PEM) on another computer.
+#[tauri::command]
+fn set_yubikey(pem: String, store: State<'_, Arc<Store>>) -> Result<(), String> {
+    auth::validator_key(&pem)?;
+    store.set_validator(Some(pem.trim().to_string()));
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -363,7 +460,20 @@ pub fn run() {
             admin_td,
             admin_add_thing,
             admin_forget_thing,
-            thing_call
+            thing_call,
+            enroll,
+            sign_in_names,
+            login,
+            logout,
+            profile,
+            gesture,
+            admin_open,
+            admin_validate,
+            admin_session,
+            admin_close,
+            admin_call,
+            bootstrap,
+            set_yubikey
         ])
         .run(tauri::generate_context!())
         .expect("error while running the ERIA app");

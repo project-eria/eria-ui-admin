@@ -35,3 +35,14 @@ scripts/pack-theme.sh <theme-folder> <out-folder> ~/.tauri/eria.key
   on 2026-10-16 with `pnpm tauri signer generate --ci -p "" -w src-tauri/keys/test.key`.
 - Accepted by **development builds only**; signs the test fixtures and the example themes by
   default. Never use it for a real theme.
+
+## Deployment roots (TLS)
+
+The relays and auth show certificates signed by the master's deployment key
+(AUTH-DESIGN §1.1); the app trusts only these roots and checks the role name.
+
+- [`roots.pem`](roots.pem): the house's roots, from `eria-manager tls-root` on the master
+  (the active deployment key, then its cold spare). **Empty until set: a release build
+  fails without it** (build.rs).
+- [`test-roots.pem`](test-roots.pem): the root of the eria-dummy test house
+  (`src/golang/apps/eria-dummy/pki`), accepted by development builds only.

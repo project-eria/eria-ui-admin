@@ -1,10 +1,15 @@
-//! The single WebSocket to eria-ui-server (PLAN §2.2), owned by the Rust side:
-//! the session token never reaches the interface (AUTH-DESIGN §3.4). The
-//! interface sends requests through the `request` command and receives the
-//! pushes as events; this side keeps the token and the local copy.
+//! The single WebSocket to the relay, eria-ui-server (PLAN §2.2, AUTH-DESIGN
+//! §3.6), owned by the Rust side: keys and tokens never reach the interface
+//! (§3.4). The interface sends requests through the `request` command and
+//! receives the pushes as events; this side keeps the tokens, renews them
+//! with auth through the relay's tunnel, and keeps the local copy.
 
+use crate::auth::{self, Identity};
+use crate::pki;
 use crate::store::Store;
 use crate::themes::Themes;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -12,12 +17,36 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{Notify, mpsc, oneshot};
-use tokio_tungstenite::tungstenite::{self, Message, client::IntoClientRequest, http::HeaderValue};
+use tokio_tungstenite::tungstenite::{self, Message, client::IntoClientRequest};
 
 /// Longest wait for a reply before answering `timeout` to the interface.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRY_MAX: Duration = Duration::from_secs(30);
+/// A person's token lives 5 min: renewed every minute, which also carries the
+/// gestures that keep the session open (§3.2).
+const SESSION_RENEW: Duration = Duration::from_secs(60);
+/// A terminal token lives 72 h: renewed every 6 h (§3.4).
+const TERMINAL_RENEW: Duration = Duration::from_secs(6 * 3600);
+
+/// The person signed in on this terminal (kept in memory only: a restart
+/// signs out).
+#[derive(Clone)]
+pub struct Session {
+    pub id: String,
+    pub profile: Value,
+}
+
+/// The admin session of eria-ui-admin: its token goes to auth only, never to
+/// the relay.
+struct AdminSession {
+    id: String,
+    token: String,
+    at: std::time::Instant,
+}
+
+type Tunnels = HashMap<u64, mpsc::UnboundedSender<Option<Vec<u8>>>>;
 
 pub struct Channel {
     app: AppHandle,
@@ -29,6 +58,14 @@ pub struct Channel {
     connected: AtomicBool,
     /// Reconnect now: the server address changed.
     restart: Notify,
+    /// Bumped at each connection: the token loop of an old one stops.
+    generation: AtomicU64,
+    /// Get a token now: enrolled, signed in or out.
+    wake: Notify,
+    tunnels: Mutex<Tunnels>,
+    session: Mutex<Option<Session>>,
+    admin: Mutex<Option<AdminSession>>,
+    gesture: AtomicBool,
 }
 
 impl Channel {
@@ -42,6 +79,12 @@ impl Channel {
             next_id: AtomicU64::new(1),
             connected: AtomicBool::new(false),
             restart: Notify::new(),
+            generation: AtomicU64::new(0),
+            wake: Notify::new(),
+            tunnels: Mutex::new(HashMap::new()),
+            session: Mutex::new(None),
+            admin: Mutex::new(None),
+            gesture: AtomicBool::new(false),
         })
     }
 
@@ -89,17 +132,15 @@ impl Channel {
 
     /// One connection, until it drops (Err), or the server changes (Ok(true)).
     async fn connect(self: &Arc<Self>, server: &str) -> Result<bool, String> {
-        let mut request = ws_url(server)?
+        let request = ws_url(server)?
             .as_str()
             .into_client_request()
             .map_err(|e| e.to_string())?;
-        let headers = request.headers_mut();
-        headers.insert("X-Eria-Terminal", header(&self.store.secret())?);
-        if let Some(token) = self.store.token() {
-            headers.insert("Authorization", header(&format!("Bearer {token}"))?);
-        }
+        // The relay's certificate is checked against the house's roots and
+        // its role name, whatever its address.
+        let tls = tokio_tungstenite::Connector::Rustls(pki::client_config(pki::ROLE_RELAY)?);
         let (ws, _) = tokio::select! {
-            r = tokio_tungstenite::connect_async(request) => r.map_err(|e| {
+            r = tokio_tungstenite::connect_async_tls_with_config(request, None, false, Some(tls)) => r.map_err(|e| {
                 // Reached a web server that refused the channel: not an
                 // eria-ui-server (or an old one). Tell the interface.
                 if let tungstenite::Error::Http(response) = &e {
@@ -113,6 +154,10 @@ impl Channel {
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         *self.out.lock().unwrap() = Some(tx);
         self.set_connected(true);
+        // Without a token, only the tunnel is open: get one through it.
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let ch = self.clone();
+        tauri::async_runtime::spawn(async move { ch.keep_token(generation).await });
         let result = loop {
             tokio::select! {
                 msg = rx.recv() => match msg {
@@ -131,6 +176,8 @@ impl Channel {
             }
         };
         *self.out.lock().unwrap() = None;
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.tunnels.lock().unwrap().clear(); // their readers end
         result
     }
 
@@ -150,10 +197,25 @@ impl Channel {
                 let ch = self.clone();
                 tauri::async_runtime::spawn(async move { ch.sync_resources(msg).await });
             }
-            Some("welcome") => {
-                if msg["profile"].is_null() && self.store.token().is_some() {
-                    self.store.set_token(None); // the session expired or was revoked
+            Some("tunnel") => {
+                let id = msg["tunnel"].as_u64().unwrap_or_default();
+                let data = STANDARD.decode(msg["data"].as_str().unwrap_or_default()).unwrap_or_default();
+                if let Some(tx) = self.tunnels.lock().unwrap().get(&id) {
+                    let _ = tx.send(Some(data));
                 }
+            }
+            Some("tunnel-closed") => {
+                let id = msg["tunnel"].as_u64().unwrap_or_default();
+                if let Some(tx) = self.tunnels.lock().unwrap().remove(&id) {
+                    let _ = tx.send(None);
+                }
+            }
+            Some("welcome") => {
+                if msg["terminal"].is_null() {
+                    return; // before the token: nothing for the interface yet
+                }
+                let mut msg = msg;
+                msg["profile"] = self.profile();
                 self.store.write_cache("profile", &msg["profile"]);
                 self.store.write_cache("terminal", &msg["terminal"]);
                 self.emit_push(msg);
@@ -199,25 +261,8 @@ impl Channel {
         if let Some(obj) = reply.as_object_mut() {
             obj.remove("id");
         }
-        match op.as_str() {
-            "login" => {
-                if let Some(token) = reply["result"]
-                    .as_object_mut()
-                    .and_then(|r| r.remove("token"))
-                {
-                    self.store.set_token(token.as_str().map(String::from));
-                    self.store
-                        .write_cache("profile", &reply["result"]["profile"]);
-                }
-            }
-            "logout" => {
-                self.store.set_token(None);
-                self.store.write_cache("profile", &Value::Null);
-            }
-            "services" if reply["result"].is_array() => {
-                self.store.write_cache("services", &reply["result"])
-            }
-            _ => {}
+        if op == "services" && reply["result"].is_array() {
+            self.store.write_cache("services", &reply["result"])
         }
         reply
     }
@@ -318,23 +363,354 @@ impl Channel {
     }
 }
 
+// --- Tunnel to auth, and the tokens (AUTH-DESIGN §3.1, §3.4, §3.6) ---
+
+impl Channel {
+    /// A tunnel to auth through the relay: the bytes of a TLS session of this
+    /// side's own, which the relay passes on without reading them.
+    pub async fn tunnel(self: &Arc<Self>) -> Result<tokio::io::DuplexStream, String> {
+        let reply = self.request(json!({"op": "tunnelOpen"})).await;
+        let id = reply["result"]["tunnel"]
+            .as_u64()
+            .ok_or_else(|| format!("no tunnel to auth: {}", reply["error"]["message"]))?;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        self.tunnels.lock().unwrap().insert(id, tx);
+        let (local, pump) = tokio::io::duplex(64 << 10);
+        let (mut from_tls, mut to_tls) = tokio::io::split(pump);
+        let ch = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut buf = vec![0u8; 16 << 10];
+            loop {
+                match from_tls.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let data = STANDARD.encode(&buf[..n]);
+                        let r = ch
+                            .request(json!({"op": "tunnelData", "tunnel": id, "value": data}))
+                            .await;
+                        if !r["error"].is_null() {
+                            break;
+                        }
+                    }
+                }
+            }
+            ch.request(json!({"op": "tunnelClose", "tunnel": id})).await;
+            ch.tunnels.lock().unwrap().remove(&id);
+        });
+        tauri::async_runtime::spawn(async move {
+            while let Some(Some(data)) = rx.recv().await {
+                if to_tls.write_all(&data).await.is_err() {
+                    break;
+                }
+            }
+            let _ = to_tls.shutdown().await;
+        });
+        Ok(local)
+    }
+
+    /// Gives the relay a token, then keeps it fresh: the person's session
+    /// when someone is signed in, else the terminal's own. Stops with its
+    /// connection.
+    async fn keep_token(self: Arc<Self>, generation: u64) {
+        while self.generation.load(Ordering::SeqCst) == generation {
+            let wait = match self.next_token().await {
+                Ok((token, every)) => {
+                    let r = self.request(json!({"op": "token", "value": token})).await;
+                    if !r["error"].is_null() {
+                        log::warn!("token refused by the relay: {}", r["error"]);
+                    }
+                    self.emit_enrollment("enrolled");
+                    every
+                }
+                Err(Enrollment::None) => {
+                    self.emit_enrollment("none");
+                    TERMINAL_RENEW
+                }
+                Err(Enrollment::Pending) => {
+                    self.emit_enrollment("pending");
+                    Duration::from_secs(5)
+                }
+                Err(Enrollment::Failed(e)) => {
+                    log::warn!("no token: {e}");
+                    Duration::from_secs(15)
+                }
+            };
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => {}
+                _ = self.wake.notified() => {}
+            }
+        }
+    }
+
+    async fn next_token(self: &Arc<Self>) -> Result<(String, Duration), Enrollment> {
+        let server = self.store.current_id().ok_or(Enrollment::Failed("no server".into()))?;
+        let Some(id) = Identity::load(&server) else {
+            return Err(Enrollment::None);
+        };
+        let current = self.session.lock().unwrap().clone();
+        if let Some(s) = current {
+            let gesture = self.gesture.swap(false, Ordering::SeqCst);
+            let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &s.id, |m| Ok(id.sign(m)))
+                .await
+                .map_err(Enrollment::Failed)?;
+            let reply = auth::call(self, "POST", "/v1/sessions/renew", None,
+                Some(&json!({"session": s.id, "proof": proof, "gesture": gesture})))
+                .await
+                .map_err(Enrollment::Failed)?;
+            if reply.ok() {
+                return Ok((reply.body["token"].as_str().unwrap_or_default().into(), SESSION_RENEW));
+            }
+            // Ended (inactivity, 2 h, revoked): back to the terminal's token.
+            self.set_session(None);
+        }
+        let proof = match auth::proof(self, &id.kid(), auth::DOMAIN_TERMINAL, "", |m| Ok(id.sign(m))).await {
+            Err(e) if e == auth::DENIED => return Err(Enrollment::None), // key unknown: enroll again
+            r => r.map_err(Enrollment::Failed)?,
+        };
+        let reply = auth::call(self, "POST", "/v1/terminal-token", None, Some(&json!({"proof": proof})))
+            .await
+            .map_err(Enrollment::Failed)?;
+        match reply.status {
+            200 => Ok((reply.body["token"].as_str().unwrap_or_default().into(), TERMINAL_RENEW)),
+            403 => Err(Enrollment::Pending), // waits for the admin, or blocked
+            _ => Err(Enrollment::Failed(reply.error())),
+        }
+    }
+
+    fn emit_enrollment(&self, state: &str) {
+        let _ = self.app.emit("eria://enrollment", state);
+    }
+
+    /// The person signed in, for the interface (null: nobody).
+    pub fn profile(&self) -> Value {
+        self.session
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|s| s.profile.clone())
+            .unwrap_or(Value::Null)
+    }
+
+    fn set_session(&self, session: Option<Session>) {
+        let profile = session.as_ref().map(|s| s.profile.clone()).unwrap_or(Value::Null);
+        *self.session.lock().unwrap() = session;
+        self.store.write_cache("profile", &profile);
+        let _ = self.app.emit("eria://profile", profile);
+    }
+
+    /// A gesture in the interface: it keeps the session open (§3.2).
+    pub fn gesture(&self) {
+        self.gesture.store(true, Ordering::SeqCst);
+    }
+
+    fn server_id(&self) -> Result<String, String> {
+        self.store.current_id().ok_or_else(|| "no server".to_string())
+    }
+
+    /// Enrolls this terminal with the code shown by the administration (QR
+    /// secret or short code): a new identity key, bound by auth; the
+    /// terminal then waits for the admin's confirmation (§1.2).
+    pub async fn enroll(self: &Arc<Self>, code: &str) -> Result<(), String> {
+        let server = self.server_id()?;
+        let id = Identity::create(&server)?;
+        let reply = auth::call(self, "POST", "/v1/enroll", None,
+            Some(&json!({"code": code.trim(), "identity": id.key_in()})))
+            .await?;
+        if !reply.ok() {
+            Identity::forget(&server);
+            return Err("code refused or expired".into());
+        }
+        self.set_session(None);
+        self.wake.notify_one();
+        Ok(())
+    }
+
+    /// The names for the sign-in screen.
+    pub async fn sign_in_names(self: &Arc<Self>) -> Result<Value, String> {
+        let reply = auth::call(self, "GET", "/v1/profiles/names", None, None).await?;
+        reply.ok().then_some(reply.body).ok_or_else(|| "auth unreachable".into())
+    }
+
+    /// Signs a person in with the PIN; the terminal waits after a wrong one.
+    pub async fn login(self: &Arc<Self>, profile: i64, pin: &str) -> Result<Value, Value> {
+        let fail = |kind: &str, msg: String, retry: Option<u64>| {
+            json!({"type": kind, "message": msg, "retryAfter": retry.unwrap_or(0)})
+        };
+        let server = self.server_id().map_err(|e| fail("failed", e, None))?;
+        let id = Identity::load(&server).ok_or_else(|| fail("refused", "terminal not enrolled".into(), None))?;
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_SESSION, &profile.to_string(), |m| Ok(id.sign(m)))
+            .await
+            .map_err(|e| fail("offline", e, None))?;
+        let reply = auth::call(self, "POST", "/v1/sessions", None,
+            Some(&json!({"proof": proof, "profile": profile, "pin": pin})))
+            .await
+            .map_err(|e| fail("offline", e, None))?;
+        match reply.status {
+            200 => {}
+            429 => return Err(fail("refused", "wrong PIN: wait before trying again".into(), reply.retry_after)),
+            _ => return Err(fail("refused", "wrong PIN".into(), None)),
+        }
+        let names = self.sign_in_names().await.unwrap_or(Value::Null);
+        let name = names
+            .as_array()
+            .and_then(|l| l.iter().find(|p| p["id"] == profile))
+            .map(|p| p["name"].clone())
+            .unwrap_or(Value::Null);
+        let profile = json!({"id": profile, "name": name});
+        self.set_session(Some(Session {
+            id: reply.body["session"].as_str().unwrap_or_default().into(),
+            profile: profile.clone(),
+        }));
+        let token = reply.body["token"].as_str().unwrap_or_default();
+        self.request(json!({"op": "token", "value": token})).await;
+        self.wake.notify_one(); // renewals from now on
+        Ok(profile)
+    }
+
+    pub async fn logout(self: &Arc<Self>) {
+        let ended = self.session.lock().unwrap().take();
+        if let Some(s) = ended {
+            let ch = self.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = auth::call(&ch, "POST", "/v1/sessions/end", None, Some(&json!({"session": s.id}))).await;
+            });
+        }
+        self.set_session(None);
+        self.wake.notify_one(); // the terminal's token again
+    }
+
+    // --- eria-ui-admin: the admin session (§3.5) ---
+
+    /// The level 0 passphrase: auth opens a request a validator must sign.
+    pub async fn admin_open(self: &Arc<Self>, passphrase: &str) -> Result<Value, String> {
+        let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_ADMIN_OPEN, "", |m| Ok(id.sign(m))).await?;
+        let reply = auth::call(self, "POST", "/v1/admin/open", None,
+            Some(&json!({"proof": proof, "passphrase": passphrase})))
+            .await?;
+        match reply.status {
+            200 => Ok(reply.body),
+            429 => Err(format!("wrong passphrase: wait {} s", reply.retry_after.unwrap_or(60))),
+            _ => Err("refused".into()),
+        }
+    }
+
+    /// The YubiKey signs the request (PIV PIN, then touch), then the session
+    /// opens on this computer's proof.
+    pub async fn admin_validate(self: &Arc<Self>, request: &str, pin: &str) -> Result<(), String> {
+        let pem = self.store.validator().ok_or("no YubiKey registered on this computer")?;
+        let raw = auth::validator_key(&pem)?;
+        let kid = auth::kid("p256", &raw);
+        let pin = pin.to_string();
+        let proof = auth::proof(self, &kid, auth::DOMAIN_VALIDATE, request, |m| {
+            tokio::task::block_in_place(|| crate::yubikey::sign(&pin, m))
+        })
+        .await?;
+        let reply = auth::call(self, "POST", "/v1/admin/validate", None,
+            Some(&json!({"request": request, "proof": proof})))
+            .await?;
+        if !reply.ok() {
+            return Err("validation refused".into());
+        }
+        let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_ADMIN_OPEN, request, |m| Ok(id.sign(m))).await?;
+        let reply = auth::call(self, "POST", "/v1/admin/session", None,
+            Some(&json!({"request": request, "proof": proof})))
+            .await?;
+        if !reply.ok() {
+            return Err("admin session refused".into());
+        }
+        *self.admin.lock().unwrap() = Some(AdminSession {
+            id: reply.body["session"].as_str().unwrap_or_default().into(),
+            token: reply.body["token"].as_str().unwrap_or_default().into(),
+            at: std::time::Instant::now(),
+        });
+        Ok(())
+    }
+
+    pub fn admin_open_now(&self) -> bool {
+        self.admin.lock().unwrap().is_some()
+    }
+
+    pub fn admin_close(&self) {
+        *self.admin.lock().unwrap() = None;
+    }
+
+    /// A request of the administration to auth, with the admin token; the
+    /// token is renewed when old, each request counting as a gesture.
+    pub async fn admin_call(self: &Arc<Self>, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+        let (session, mut token, old) = {
+            let guard = self.admin.lock().unwrap();
+            let a = guard.as_ref().ok_or("no admin session")?;
+            (a.id.clone(), a.token.clone(), a.at.elapsed() > Duration::from_secs(180))
+        };
+        if old {
+            let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
+            let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &session, |m| Ok(id.sign(m))).await?;
+            let reply = auth::call(self, "POST", "/v1/sessions/renew", None,
+                Some(&json!({"session": session, "proof": proof, "gesture": true})))
+                .await?;
+            if !reply.ok() {
+                self.admin_close();
+                return Err("admin session ended".into());
+            }
+            token = reply.body["token"].as_str().unwrap_or_default().into();
+            *self.admin.lock().unwrap() = Some(AdminSession { id: session, token: token.clone(), at: std::time::Instant::now() });
+        }
+        let reply = auth::call(self, method, path, Some(&token), body.as_ref()).await?;
+        if reply.status == 403 {
+            self.admin_close();
+            return Err("admin session ended".into());
+        }
+        if !reply.ok() {
+            return Err(reply.error());
+        }
+        Ok(reply.body)
+    }
+
+    /// The first admin of a house (§3.5): the one-time code printed by
+    /// eria-auth bootstrap, the level 0 passphrase, the YubiKey's public key
+    /// (ykman piv keys export 9c); this computer is enrolled at once.
+    pub async fn bootstrap(self: &Arc<Self>, code: &str, passphrase: &str, yubikey_pem: &str, computer: &str) -> Result<(), String> {
+        let server = self.server_id()?;
+        let raw = auth::validator_key(yubikey_pem)?;
+        let id = Identity::create(&server)?;
+        let reply = auth::call(self, "POST", "/v1/bootstrap", None, Some(&json!({
+            "code": code.trim(), "passphrase": passphrase,
+            "validator": {"alg": "p256", "key": STANDARD.encode(&raw)}, "validatorName": "yubikey",
+            "computer": computer.trim(), "identity": id.key_in(),
+        })))
+        .await?;
+        if !reply.ok() {
+            Identity::forget(&server);
+            return Err(if reply.status == 403 { "code refused or expired".into() } else { reply.error() });
+        }
+        self.store.set_validator(Some(yubikey_pem.trim().to_string()));
+        self.wake.notify_one();
+        Ok(())
+    }
+}
+
+/// Why there is no token yet.
+enum Enrollment {
+    /// No identity key, or auth no longer knows it: enroll with a code.
+    None,
+    /// Enrolled, waiting for the admin's confirmation (or blocked).
+    Pending,
+    Failed(String),
+}
+
 fn error(kind: &str, message: &str) -> Value {
     json!({"error": {"type": kind, "message": message}})
 }
 
-fn header(value: &str) -> Result<HeaderValue, String> {
-    HeaderValue::from_str(value).map_err(|e| e.to_string())
-}
-
-/// The channel's address. Release builds require TLS; plain HTTP is for
-/// development on the LAN only (PLAN §10).
+/// The channel's address: always TLS, with the relay's role certificate
+/// (AUTH-DESIGN §3.6); an address typed in http:// is reached in wss:// too.
 pub fn ws_url(server: &str) -> Result<url::Url, String> {
     let mut url =
         url::Url::parse(server.trim()).map_err(|_| "invalid server address".to_string())?;
     let scheme = match url.scheme() {
-        "https" => "wss",
-        "http" if cfg!(debug_assertions) => "ws",
-        "http" => return Err("this build requires a secure (https) server".into()),
+        "https" | "http" => "wss",
         _ => return Err("the address must start with http:// or https://".into()),
     };
     url.set_scheme(scheme)
@@ -352,7 +728,7 @@ mod tests {
     fn channel_address() {
         assert_eq!(
             ws_url("http://192.168.1.215:8090").unwrap().as_str(),
-            "ws://192.168.1.215:8090/api/ws"
+            "wss://192.168.1.215:8090/api/ws"
         );
         assert_eq!(
             ws_url(" https://ui.lan/x?y ").unwrap().as_str(),

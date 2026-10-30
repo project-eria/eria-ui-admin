@@ -1,8 +1,8 @@
 //! What the app keeps between launches, in its data folder: the servers
 //! added on this terminal (one per ERIA network, NETWORK-PLAN §3.6), each
-//! with its terminal secret, session token, master token and local copy of
-//! the resources shown at start before the server answers (PLAN §10). One
-//! server is used at a time; switching keeps every other one's session.
+//! with its master token and local copy of the resources shown at start
+//! before the server answers (PLAN §10). One server is used at a time. The
+//! identity key of the terminal is in the system keychain (auth.rs).
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
@@ -26,12 +26,6 @@ struct Saved {
     url: String,
     name: String,
     color: String,
-    /// Identifies this terminal to this server only (never shown to the
-    /// interface): a server never learns the secret given to another.
-    secret: String,
-    /// Session of the profile signed in on this server (never shown).
-    #[serde(default)]
-    token: Option<String>,
     /// Admin token of this server's eria-manager master, added to its
     /// actions (never shown).
     #[serde(default)]
@@ -42,6 +36,10 @@ struct Saved {
     /// eria-ui-admin: TD addresses of the Things added by hand on this network.
     #[serde(default)]
     things: Vec<String>,
+    /// eria-ui-admin: public key of the admin's YubiKey (PEM), which signs
+    /// the validations on this computer.
+    #[serde(default)]
+    validator: Option<String>,
 }
 
 /// What the interface sees of a saved server: never its secrets.
@@ -68,10 +66,6 @@ struct Settings {
     #[serde(default, skip_serializing)]
     server: Option<String>,
     #[serde(default, skip_serializing)]
-    secret: String,
-    #[serde(default, skip_serializing)]
-    token: Option<String>,
-    #[serde(default, skip_serializing)]
     master_token: Option<String>,
 }
 
@@ -87,8 +81,8 @@ impl Settings {
     }
 }
 
-// ponytail: secrets and tokens live in a file only the user can read; they
-// move to the system keychain with the auth service (lot 19).
+// ponytail: the master token lives in a file only the user can read; it goes
+// with the admin session to the master (§4.7 lot 1f).
 pub struct Store {
     dir: PathBuf,
     settings: Mutex<Settings>,
@@ -110,7 +104,7 @@ impl Store {
     }
 
     /// The single server of older versions becomes the first of the list,
-    /// with its secret, sessions and local copy.
+    /// with its local copy.
     fn migrate(&self) {
         let mut guard = self.settings.lock().unwrap();
         let s = &mut *guard;
@@ -119,21 +113,15 @@ impl Store {
             return;
         }
         let id = new_id();
-        let secret = if s.secret.is_empty() {
-            new_secret()
-        } else {
-            std::mem::take(&mut s.secret)
-        };
         s.servers.push(Saved {
             id: id.clone(),
             name: default_name(&url),
             url,
             color: PALETTE[0].to_string(),
-            secret,
-            token: s.token.take(),
             master_token: s.master_token.take(),
             master_url: None,
             things: vec![],
+            validator: None,
         });
         s.current = Some(id.clone());
         let dir = self.server_dir(&id);
@@ -186,11 +174,10 @@ impl Store {
                 url,
                 name,
                 color,
-                secret: new_secret(),
-                token: None,
                 master_token: None,
                 master_url: None,
                 things: vec![],
+                validator: None,
             });
         }
         self.save();
@@ -213,11 +200,10 @@ impl Store {
                 url: String::new(),
                 name,
                 color,
-                secret: new_secret(),
-                token: None,
                 master_token: None,
                 master_url: Some(master_url),
                 things: vec![],
+                validator: None,
             });
         }
         self.save();
@@ -297,18 +283,18 @@ impl Store {
             .unwrap_or(&PALETTE[0])
     }
 
-    pub fn secret(&self) -> String {
-        let s = self.settings.lock().unwrap();
-        s.current().map(|x| x.secret.clone()).unwrap_or_default()
+    /// Id of the server in use: the identity key of this terminal is per server.
+    pub fn current_id(&self) -> Option<String> {
+        self.settings.lock().unwrap().current.clone()
     }
 
-    pub fn token(&self) -> Option<String> {
-        self.settings.lock().unwrap().current()?.token.clone()
+    pub fn validator(&self) -> Option<String> {
+        self.settings.lock().unwrap().current()?.validator.clone()
     }
 
-    pub fn set_token(&self, token: Option<String>) {
+    pub fn set_validator(&self, pem: Option<String>) {
         if let Some(saved) = self.settings.lock().unwrap().current_mut() {
-            saved.token = token;
+            saved.validator = pem;
         }
         self.save();
     }
@@ -409,12 +395,6 @@ pub fn default_name(url: &str) -> String {
         .unwrap_or_else(|| url.to_string())
 }
 
-fn new_secret() -> String {
-    let mut raw = [0u8; 16]; // 128 bits
-    getrandom::fill(&mut raw).expect("no system random source");
-    URL_SAFE_NO_PAD.encode(raw)
-}
-
 fn new_id() -> String {
     let mut raw = [0u8; 6];
     getrandom::fill(&mut raw).expect("no system random source");
@@ -468,22 +448,14 @@ mod tests {
 
         store.use_server(&home.id).unwrap();
         assert_eq!(store.server().as_deref(), Some("http://maison:8090"));
-        store.set_token(Some("home".into()));
         store.write_cache("services", &serde_json::json!(["home"]));
-        let home_secret = store.secret();
 
         store.use_server(&dummy.id).unwrap();
-        assert!(store.token().is_none() && store.read_cache("services").is_none());
-        assert_ne!(store.secret(), home_secret, "one secret per server");
+        assert!(store.read_cache("services").is_none());
         assert!(store.remove(&dummy.id).is_err(), "the server in use stays");
 
         let again = Store::open(dir.clone());
         again.use_server(&home.id).unwrap();
-        assert_eq!(
-            again.token().as_deref(),
-            Some("home"),
-            "sessions survive switching"
-        );
         assert_eq!(
             again.read_cache("services"),
             Some(serde_json::json!(["home"]))
@@ -510,12 +482,6 @@ mod tests {
         let list = store.list();
         assert_eq!(list.len(), 1);
         assert!(list[0].current && list[0].name == "192.168.1.5" && list[0].color == "blue");
-        assert_eq!(
-            store.secret(),
-            "old-secret",
-            "the server still knows this terminal"
-        );
-        assert_eq!(store.token().as_deref(), Some("t"));
         assert_eq!(store.master_token().as_deref(), Some("m"));
         assert_eq!(store.read_cache("services"), Some(serde_json::json!([1])));
 
