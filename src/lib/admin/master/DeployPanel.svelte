@@ -4,7 +4,7 @@
 	// app: change version or placement, edit the config, remove it. Shown in
 	// the Catalogue's Dialog; every change asks in an AlertDialog (lot 21).
 	// An ESP32 firmware goes to devices by their tags (DESIGN §12.5): no node.
-	import { act } from './master.svelte.ts';
+	import { act, master } from './master.svelte.ts';
 	import { deployableVersions, deviceCompat, isFirmware, latestStable, nodeCompat, placeholders, versionLess, type DeviceCompat, type NodeCompat } from './catalog';
 	import type { CatalogApp, DeploymentInfo, DeviceInfo, NodeInfo, PlacementInfo } from './types';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -115,7 +115,8 @@
 		busy = true;
 		try {
 			await act(action, value);
-			const done = m.master_done({ action, subject: name });
+			const done = master.done || m.master_done({ action, subject: name });
+			master.done = '';
 			if (ondone) ondone(done);
 			else message = done;
 		} catch (e) {

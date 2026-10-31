@@ -606,7 +606,11 @@ impl Channel {
         let kid = auth::kid("p256", &raw);
         let pin = pin.to_string();
         let proof = auth::proof(self, &kid, auth::DOMAIN_VALIDATE, request, |m| {
-            tokio::task::block_in_place(|| crate::yubikey::sign(&pin, m))
+            tokio::task::block_in_place(|| {
+                crate::yubikey::sign(&pin, m, || {
+                    let _ = self.app.emit("eria://yubikey", "touch");
+                })
+            })
         })
         .await?;
         let reply = auth::call(self, "POST", "/v1/admin/validate", None,

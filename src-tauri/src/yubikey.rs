@@ -1,25 +1,30 @@
 //! The admin's YubiKey, in PIV mode (AUTH-DESIGN §3.5): slot 9c, ECDSA
 //! P-256, PIN then touch for each signature. It signs SHA-256(message), the
 //! digest computed here; the signature is turned from DER into r ‖ s.
+//! Errors the interface explains are codes: `yubikey:absent`,
+//! `yubikey:pin:<tries left>`, `yubikey:blocked`, `yubikey:timeout`.
 
 use sha2::{Digest, Sha256};
 
 const SELECT_PIV: [u8; 10] = [0x00, 0xA4, 0x04, 0x00, 0x05, 0xA0, 0x00, 0x00, 0x03, 0x08];
 
-/// Signs msg with the key of slot 9c, after checking the PIV PIN. Blocks
-/// until the key is touched.
-pub fn sign(pin: &str, msg: &[u8]) -> Result<Vec<u8>, String> {
-    let ctx = pcsc::Context::establish(pcsc::Scope::User).map_err(|e| format!("smart cards: {e}"))?;
-    let readers = ctx.list_readers_owned().map_err(|e| format!("smart cards: {e}"))?;
+const ABSENT: &str = "yubikey:absent";
+
+/// Signs msg with the key of slot 9c, after checking the PIV PIN; `touch` is
+/// called once the PIN is accepted, when the key starts blinking. Blocks
+/// until the key is touched (15 s at most).
+pub fn sign(pin: &str, msg: &[u8], touch: impl FnOnce()) -> Result<Vec<u8>, String> {
+    let ctx = pcsc::Context::establish(pcsc::Scope::User).map_err(|_| ABSENT)?;
+    let readers = ctx.list_readers_owned().map_err(|_| ABSENT)?;
     let reader = readers
         .iter()
         .find(|r| r.to_string_lossy().contains("Yubi"))
         .or(readers.first())
-        .ok_or("no YubiKey found: plug it in")?;
+        .ok_or(ABSENT)?;
     let card = ctx
         .connect(reader, pcsc::ShareMode::Shared, pcsc::Protocols::ANY)
-        .map_err(|e| format!("YubiKey: {e}"))?;
-    send(&card, &SELECT_PIV)?;
+        .map_err(|_| ABSENT)?;
+    send(&card, &SELECT_PIV).map_err(|_| ABSENT)?;
 
     // VERIFY: the PIN, padded with 0xFF to 8 bytes.
     if pin.is_empty() || pin.len() > 8 {
@@ -30,19 +35,25 @@ pub fn sign(pin: &str, msg: &[u8]) -> Result<Vec<u8>, String> {
     verify.resize(13, 0xFF);
     match send(&card, &verify) {
         Ok(_) => {}
-        Err(Status(0x6983)) => return Err("PIV PIN blocked: unblock it with the PUK".into()),
+        Err(Status(0x6983)) => return Err("yubikey:blocked".into()),
         Err(Status(sw)) if sw & 0xFFF0 == 0x63C0 => {
-            return Err(format!("wrong PIV PIN, {} tries left", sw & 0x0F));
+            return Err(format!("yubikey:pin:{}", sw & 0x0F));
         }
         Err(e) => return Err(e.into()),
     }
+    touch();
 
     // GENERAL AUTHENTICATE, ECC P-256 (0x11), slot 9c: sign the digest.
     let digest = Sha256::digest(msg);
     let mut auth = vec![0x00, 0x87, 0x11, 0x9C, 0x26, 0x7C, 0x24, 0x82, 0x00, 0x81, 0x20];
     auth.extend_from_slice(&digest);
     auth.push(0x00);
-    let resp = send(&card, &auth).map_err(String::from)?;
+    // Not touched in time: "security status not satisfied".
+    // ponytail: 6982 as read in Yubico's docs, check it on the key.
+    let resp = send(&card, &auth).map_err(|e| match e {
+        Status(0x6982) => "yubikey:timeout".to_string(),
+        e => e.into(),
+    })?;
     let der = tlv(&resp, 0x7C).and_then(|inner| tlv(inner, 0x82)).ok_or("unexpected YubiKey answer")?;
     let sig = p256::ecdsa::Signature::from_der(der).map_err(|_| "unreadable YubiKey signature")?;
     Ok(sig.to_bytes().to_vec())

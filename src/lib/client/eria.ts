@@ -264,6 +264,8 @@ export class EriaClient {
 	onTerminal: (terminal: Terminal) => void = () => {};
 	/** Whether this terminal is enrolled with auth. */
 	onEnrollment: (state: EnrollmentState) => void = () => {};
+	/** The YubiKey took the PIN and blinks: touch it now. */
+	onYubikeyTouch: () => void = () => {};
 
 	constructor(private transport: Transport = tauri) {}
 
@@ -282,6 +284,7 @@ export class EriaClient {
 			on<number>('eria://refused', (status) => this.onRefused(status));
 			on<Resources>('eria://resources', (resources) => this.onResources(resources));
 			on<EnrollmentState>('eria://enrollment', (state) => this.onEnrollment(state));
+			on<string>('eria://yubikey', () => this.onYubikeyTouch());
 			on<Profile | null>('eria://profile', (profile) => this.onProfile(profile));
 		}
 		const [cached, connected] = await Promise.all([

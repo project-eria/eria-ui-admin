@@ -113,6 +113,17 @@ function op(req: Record<string, unknown>): unknown {
 	}
 }
 
+// The YubiKey: 123456 signs after a touch; 000000 is wrong (2 tries left),
+// 111111 is not touched in time, 222222 finds no key.
+async function yubikey(pin: string): Promise<string> {
+	if (pin === '222222') throw 'yubikey:absent';
+	if (pin !== '123456' && pin !== '111111') throw 'yubikey:pin:2';
+	void emit('eria://yubikey', 'touch');
+	await new Promise((r) => setTimeout(r, 2500));
+	if (pin === '111111') throw 'yubikey:timeout';
+	return 'ok';
+}
+
 // The master: two nodes, one app failed, one device waiting.
 function masterAction(name: string): unknown {
 	const now = new Date().toISOString();
@@ -280,8 +291,8 @@ export function mockRust() {
 						return { order: { id: 'ch1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } } } } };
 					return masterAction(String(a.name));
 				case 'master_validate':
-					if (a.pin !== '123456') throw 'wrong PIN';
-					return 'ok';
+				case 'admin_validate':
+					return yubikey(String(a.pin));
 				case 'master_forget':
 					return null;
 				case 'set_master_url':
@@ -308,7 +319,6 @@ export function mockRust() {
 					return null;
 				case 'admin_open':
 					return { request: 'r1', terminal: 'Mac' };
-				case 'admin_validate':
 				case 'admin_session':
 					return true;
 				case 'admin_call':

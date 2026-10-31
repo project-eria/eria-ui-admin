@@ -22,7 +22,7 @@ use master::{FoundMaster, Master};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use store::{ServerView, Store};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use themes::Themes;
 
 /// Sends one request on the channel; answers {result} or {error: {type, message}}.
@@ -299,9 +299,15 @@ async fn master_validate(
     pin: String,
     master: State<'_, Arc<Master>>,
     channel: State<'_, Arc<Channel>>,
+    app: tauri::AppHandle,
 ) -> Result<Value, String> {
     let (_, msg) = master.order(&id).ok_or("no such order")?;
-    let sig = tauri::async_runtime::spawn_blocking(move || yubikey::sign(&pin, msg.as_bytes()))
+    let app = app.clone();
+    let sig = tauri::async_runtime::spawn_blocking(move || {
+        yubikey::sign(&pin, msg.as_bytes(), || {
+            let _ = app.emit("eria://yubikey", "touch");
+        })
+    })
         .await
         .map_err(|e| e.to_string())??;
     let token = channel.inner().clone().admin_token().await?;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	// Catalog (admin, lot 20c, design screen 12 of lot 21): every published
 	// ERIA app on a card with its state; search, filters, and the deploy
 	// panel in a large Dialog.
@@ -66,7 +67,9 @@
 	</div>
 	<Button variant="outline" onclick={refreshCatalog}><RefreshCwIcon />{m.catalog_refresh()}</Button>
 </div>
-<p class="font-semibold empty:hidden" role="status">{status}</p>
+<p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
+	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
+</p>
 <div role="alert" class="grid gap-2">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
 	{#if master.catalog.error}<p class="font-semibold text-destructive">{m.catalog_error({ detail: master.catalog.error })}</p>{/if}

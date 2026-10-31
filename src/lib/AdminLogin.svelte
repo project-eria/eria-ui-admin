@@ -1,22 +1,21 @@
 <script lang="ts">
-	// Opening the administration (AUTH-DESIGN §3.5): the level 0 passphrase
-	// typed here, then the YubiKey's signature (its PIV PIN, then a touch).
+	// Opening the administration (AUTH-DESIGN §3.5, design « Moment
+	// YubiKey »): the level 0 passphrase, then the YubiKey's PIN and a touch.
 	// The admin token stays on the Rust side.
-	// ponytail: functional screen, to be designed with the rest (lot 1g).
 	import { goto } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
+	import Steps from './Steps.svelte';
+	import YubikeyPrompt from './YubikeyPrompt.svelte';
 	import { client } from './client/eria.ts';
 	import { app } from './state.svelte.ts';
 	import { m } from './paraglide/messages.js';
 
 	let passphrase = $state('');
 	let request = $state('');
-	let pin = $state('');
 	let pem = $state('');
 	let error = $state('');
 	let busy = $state(false);
@@ -36,21 +35,15 @@
 		}
 	}
 
-	async function validate(e: SubmitEvent) {
-		e.preventDefault();
-		busy = true;
-		error = '';
+	async function sign(pin: string) {
 		try {
 			await client.adminValidate(request, pin);
-			app.admin = true;
-			await goto('/');
 		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
-			needsKey = error.includes('no YubiKey');
-		} finally {
-			pin = '';
-			busy = false;
+			needsKey = String(err).includes('no YubiKey registered');
+			throw err;
 		}
+		app.admin = true;
+		await goto('/');
 	}
 
 	async function setKey(e: SubmitEvent) {
@@ -66,42 +59,34 @@
 </script>
 
 <div class="grid place-items-center py-6">
-	<Card.Root class="w-full max-w-md">
-		<Card.Header><Card.Title><h1 class="text-xl font-bold">{m.admin_login_heading()}</h1></Card.Title></Card.Header>
-		{#if !request}
-			<form onsubmit={open} novalidate class="grid gap-6">
-				<Card.Content>
-					<Field.Field data-invalid={error ? true : undefined}>
-						<Field.Label for="passphrase">{m.admin_login_passphrase()}</Field.Label>
-						<Input id="passphrase" type="password" autocomplete="current-password" bind:value={passphrase} aria-describedby="admin-error" />
-					</Field.Field>
-				</Card.Content>
-				<Card.Footer><Button type="submit" disabled={busy}>{m.admin_login_next()}</Button></Card.Footer>
-			</form>
-		{:else if needsKey}
-			<form onsubmit={setKey} novalidate class="grid gap-6">
-				<Card.Content>
+	<Card.Root class="w-full max-w-xl">
+		<Card.Header>
+			<Card.Title><h1 class="text-2xl font-bold">{m.admin_login_heading()}</h1></Card.Title>
+			<Card.Description>{m.admin_open_intro()}</Card.Description>
+		</Card.Header>
+		<Card.Content class="grid gap-5">
+			{#if needsKey}
+				<form onsubmit={setKey} novalidate class="grid gap-5">
 					<Field.Field>
 						<Field.Label for="yk-pem">{m.bootstrap_yubikey()}</Field.Label>
-						<Textarea id="yk-pem" rows={4} class="font-mono text-xs" spellcheck="false" bind:value={pem} aria-describedby="yk-help" />
-						<Field.Description id="yk-help">{m.admin_login_no_yubikey()}</Field.Description>
+						<Textarea id="yk-pem" rows={4} class="font-mono text-xs" spellcheck="false" bind:value={pem} aria-describedby="yk-pem-help" />
+						<Field.Description id="yk-pem-help">{m.admin_login_no_yubikey()}</Field.Description>
 					</Field.Field>
-				</Card.Content>
-				<Card.Footer><Button type="submit">{m.admin_login_set_yubikey()}</Button></Card.Footer>
-			</form>
-		{:else}
-			<form onsubmit={validate} novalidate class="grid gap-6">
-				<Card.Content class="grid gap-3">
-					<p>{m.admin_login_yubikey()}</p>
+					<Button type="submit" class="justify-self-end">{m.admin_login_set_yubikey()}</Button>
+				</form>
+			{:else if !request}
+				<Steps steps={[m.admin_login_passphrase(), m.yk_step_pin(), m.yk_step_touch()]} current={0} />
+				<form onsubmit={open} novalidate class="grid gap-5">
 					<Field.Field data-invalid={error ? true : undefined}>
-						<Field.Label for="yk-pin">{m.admin_login_pin()}</Field.Label>
-						<Input id="yk-pin" type="password" inputmode="numeric" autocomplete="off" bind:value={pin} aria-describedby="admin-error" />
+						<Field.Label for="passphrase">{m.admin_login_passphrase()}</Field.Label>
+						<Input id="passphrase" type="password" autocomplete="current-password" class="h-11" bind:value={passphrase} aria-describedby="admin-error" aria-invalid={error ? 'true' : undefined} />
 					</Field.Field>
-					{#if busy}<p role="status" class="flex items-center gap-2"><Spinner />{m.admin_login_waiting()}</p>{/if}
-				</Card.Content>
-				<Card.Footer><Button type="submit" disabled={busy}>{m.admin_login_validate()}</Button></Card.Footer>
-			</form>
-		{/if}
-		<Card.Content><p id="admin-error" class="font-semibold text-destructive empty:hidden" role="alert">{error}</p></Card.Content>
+					<p id="admin-error" class="font-semibold text-destructive empty:hidden" role="alert">{error}</p>
+					<Button type="submit" class="justify-self-end" disabled={busy || passphrase === ''}>{m.admin_open_continue()}</Button>
+				</form>
+			{:else}
+				<YubikeyPrompt before={[m.admin_login_passphrase()]} {sign} back={{ label: m.admin_back(), run: () => (request = '') }} bind:busy />
+			{/if}
+		</Card.Content>
 	</Card.Root>
 </div>

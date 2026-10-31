@@ -15,6 +15,8 @@ export const master = $state({
 	typed: false,
 	/** The order waiting for the YubiKey, shown by OrderDialog. */
 	order: null as Order | null,
+	/** What the last validated order did, for the screen that asked it. */
+	done: '',
 	nodes: {} as Record<string, NodeInfo>,
 	devices: {} as Record<string, DeviceInfo>,
 	firmwares: {} as Record<string, CatalogInfo>,
