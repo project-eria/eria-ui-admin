@@ -5,7 +5,6 @@
 	import { onMount } from 'svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
@@ -73,12 +72,6 @@
 	{#if master.catalog.error}<p class="font-semibold text-destructive">{m.catalog_error({ detail: master.catalog.error })}</p>{/if}
 	{#if master.error}<p class="font-semibold text-destructive">{m.master_unreachable({ detail: master.error })}</p>{/if}
 </div>
-{#if !master.hasToken}
-	<Alert.Root>
-		<Alert.Title>{m.catalog_token_needed()}</Alert.Title>
-		<Alert.Action><Button size="sm" variant="outline" href="/master">{m.nav_master()}</Button></Alert.Action>
-	</Alert.Root>
-{/if}
 
 <div class="flex flex-wrap items-center gap-2">
 	<InputGroup.Root class="w-full sm:w-72">

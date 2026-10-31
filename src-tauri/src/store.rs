@@ -26,10 +26,6 @@ struct Saved {
     url: String,
     name: String,
     color: String,
-    /// Admin token of this server's eria-manager master, added to its
-    /// actions (never shown).
-    #[serde(default)]
-    master_token: Option<String>,
     /// The master's address when mDNS can't find it (none: found on the LAN).
     #[serde(default)]
     master_url: Option<String>,
@@ -65,8 +61,6 @@ struct Settings {
     // Before the server list (a single server): read once, then dropped.
     #[serde(default, skip_serializing)]
     server: Option<String>,
-    #[serde(default, skip_serializing)]
-    master_token: Option<String>,
 }
 
 impl Settings {
@@ -118,7 +112,6 @@ impl Store {
             name: default_name(&url),
             url,
             color: PALETTE[0].to_string(),
-            master_token: s.master_token.take(),
             master_url: None,
             things: vec![],
             validator: None,
@@ -174,7 +167,6 @@ impl Store {
                 url,
                 name,
                 color,
-                master_token: None,
                 master_url: None,
                 things: vec![],
                 validator: None,
@@ -200,7 +192,6 @@ impl Store {
                 url: String::new(),
                 name,
                 color,
-                master_token: None,
                 master_url: Some(master_url),
                 things: vec![],
                 validator: None,
@@ -299,21 +290,6 @@ impl Store {
         self.save();
     }
 
-    pub fn master_token(&self) -> Option<String> {
-        self.settings
-            .lock()
-            .unwrap()
-            .current()?
-            .master_token
-            .clone()
-    }
-
-    pub fn set_master_token(&self, token: Option<String>) {
-        if let Some(saved) = self.settings.lock().unwrap().current_mut() {
-            saved.master_token = token;
-        }
-        self.save();
-    }
 
     /// The Things added by hand on the network in use (their TD addresses).
     pub fn things(&self) -> Vec<String> {
@@ -482,7 +458,6 @@ mod tests {
         let list = store.list();
         assert_eq!(list.len(), 1);
         assert!(list[0].current && list[0].name == "192.168.1.5" && list[0].color == "blue");
-        assert_eq!(store.master_token().as_deref(), Some("m"));
         assert_eq!(store.read_cache("services"), Some(serde_json::json!([1])));
 
         let saved = fs::read_to_string(dir.join("settings.json")).unwrap();

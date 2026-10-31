@@ -14,6 +14,8 @@ mod pki;
 mod themes;
 mod yubikey;
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use channel::Channel;
 use discovery::{Discovery, Found};
 use master::{FoundMaster, Master};
@@ -227,17 +229,6 @@ fn cached(store: State<'_, Arc<Store>>) -> Value {
     })
 }
 
-/// Stores the master's admin token (empty = forget it).
-#[tauri::command]
-fn set_master_token(token: String, store: State<'_, Arc<Store>>) {
-    let token = token.trim();
-    store.set_master_token((!token.is_empty()).then(|| token.to_string()));
-}
-
-#[tauri::command]
-fn has_master_token(store: State<'_, Arc<Store>>) -> bool {
-    store.master_token().is_some()
-}
 
 /// Stores the master's address, when mDNS can't find it (empty = search).
 #[tauri::command]
@@ -261,19 +252,23 @@ async fn master_info(
     Ok(json!({ "url": url, "typed": store.master_url().is_some() }))
 }
 
-/// Reads a property of the master.
+/// Reads a property of the master, with the admin token.
 #[tauri::command]
 async fn master_read(
     name: String,
     master: State<'_, Arc<Master>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
+    channel: State<'_, Arc<Channel>>,
 ) -> Result<Value, String> {
+    let token = channel.inner().clone().admin_token().await?;
     let base = master.base(&store, &discovery).await.ok_or("master not found")?;
-    master.read(&base, &name).await
+    master.read(&base, &name, Some(&token)).await
 }
 
-/// Invokes an action of the master; the token is added here, never shown.
+/// Invokes an action of the master with the admin token, never shown. An
+/// order answers {order: {id, verb, facts}}: it runs once the YubiKey signs
+/// it (`master_validate`).
 #[tauri::command]
 async fn master_action(
     name: String,
@@ -281,12 +276,42 @@ async fn master_action(
     master: State<'_, Arc<Master>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
+    channel: State<'_, Arc<Channel>>,
 ) -> Result<Value, String> {
-    let token = store
-        .master_token()
-        .ok_or("no master token: set it in the console")?;
+    let token = channel.inner().clone().admin_token().await?;
     let base = master.base(&store, &discovery).await.ok_or("master not found")?;
-    master.act(&base, &name, value, &token).await
+    let validator = store
+        .validator()
+        .and_then(|pem| auth::validator_key(&pem).ok())
+        .map(|raw| auth::kid("p256", &raw))
+        .unwrap_or_default();
+    match master.act(&base, &name, value, &token, &validator).await? {
+        Ok(out) => Ok(out),
+        Err(o) => Ok(json!({"order": {"id": o.challenge, "verb": o.verb, "facts": o.facts}})),
+    }
+}
+
+/// Signs an order with the YubiKey (its PIV PIN, then a touch) and sends it:
+/// the master runs it. A wrong PIN keeps the order for another try.
+#[tauri::command]
+async fn master_validate(
+    id: String,
+    pin: String,
+    master: State<'_, Arc<Master>>,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<Value, String> {
+    let (_, msg) = master.order(&id).ok_or("no such order")?;
+    let sig = tauri::async_runtime::spawn_blocking(move || yubikey::sign(&pin, msg.as_bytes()))
+        .await
+        .map_err(|e| e.to_string())??;
+    let token = channel.inner().clone().admin_token().await?;
+    master.validate(&id, &URL_SAFE_NO_PAD.encode(sig), &token).await
+}
+
+/// The admin gave up an order: forgotten here, it expires at the master.
+#[tauri::command]
+fn master_forget(id: String, master: State<'_, Arc<Master>>) {
+    master.forget_order(&id);
 }
 
 #[tauri::command]
@@ -446,12 +471,12 @@ pub fn run() {
             servers,
             cached,
             connected,
-            set_master_token,
-            has_master_token,
             set_master_url,
             master_info,
             master_read,
             master_action,
+            master_validate,
+            master_forget,
             find_masters,
             add_master,
             locate_server,

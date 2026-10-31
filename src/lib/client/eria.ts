@@ -495,9 +495,18 @@ export class EriaClient {
 	masterRead(name: string): Promise<unknown> {
 		return this.transport.call('master_read', { name });
 	}
-	/** Invokes a master action; the Rust side adds the master token. */
+	/** Invokes a master action with the admin token (Rust side). An order
+	 * answers {order}: it runs once validated with `masterValidate`. */
 	masterAction(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
 		return this.transport.call('master_action', { name, value });
+	}
+	/** Signs an order with the YubiKey (PIN, then touch): the master runs it. */
+	masterValidate(id: string, pin: string): Promise<unknown> {
+		return this.transport.call('master_validate', { id, pin });
+	}
+	/** Gives up an order. */
+	async masterForget(id: string) {
+		await this.transport.call('master_forget', { id });
 	}
 	/** The master's address when mDNS can't find it (empty = search again). */
 	async setMasterUrl(url: string) {
@@ -538,13 +547,6 @@ export class EriaClient {
 	/** The eria-ui-server of the master in use, typed when it can't be found. */
 	async setServerUrl(url: string) {
 		await this.transport.call('set_server_url', { url });
-	}
-	/** Stores the master token on the Rust side (empty = forget it). */
-	async setMasterToken(token: string) {
-		await this.transport.call('set_master_token', { token });
-	}
-	hasMasterToken(): Promise<boolean> {
-		return this.transport.call('has_master_token');
 	}
 
 	/** Themes installed on the server (level 0). */

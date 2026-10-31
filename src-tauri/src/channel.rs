@@ -639,10 +639,10 @@ impl Channel {
         *self.admin.lock().unwrap() = None;
     }
 
-    /// A request of the administration to auth, with the admin token; the
-    /// token is renewed when old, each request counting as a gesture.
-    pub async fn admin_call(self: &Arc<Self>, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
-        let (session, mut token, old) = {
+    /// The admin token, renewed when old, each use counting as a gesture.
+    /// It goes to auth and to the master (§3.5), never to the relay.
+    pub async fn admin_token(self: &Arc<Self>) -> Result<String, String> {
+        let (session, token, old) = {
             let guard = self.admin.lock().unwrap();
             let a = guard.as_ref().ok_or("no admin session")?;
             (a.id.clone(), a.token.clone(), a.at.elapsed() > Duration::from_secs(180))
@@ -657,9 +657,16 @@ impl Channel {
                 self.admin_close();
                 return Err("admin session ended".into());
             }
-            token = reply.body["token"].as_str().unwrap_or_default().into();
+            let token: String = reply.body["token"].as_str().unwrap_or_default().into();
             *self.admin.lock().unwrap() = Some(AdminSession { id: session, token: token.clone(), at: std::time::Instant::now() });
+            return Ok(token);
         }
+        Ok(token)
+    }
+
+    /// A request of the administration to auth, with the admin token.
+    pub async fn admin_call(self: &Arc<Self>, method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
+        let token = self.admin_token().await?;
         let reply = auth::call(self, method, path, Some(&token), body.as_ref()).await?;
         if reply.status == 403 {
             self.admin_close();

@@ -1,7 +1,9 @@
 // The eria-manager master as the admin screens see it (lot 20): its
 // properties, re-read every 5 s while a screen needs them, and its actions
-// (the master token is added on the Rust side, which reaches the master
-// directly on the LAN, found over mDNS or at a typed address).
+// (the admin token is added on the Rust side, which reaches the master
+// directly on the LAN, found over mDNS or at a typed address). An order
+// (deploy, accept, write a config) waits in `master.order` until the admin
+// signs it with the YubiKey in OrderDialog (AUTH-DESIGN §3.5).
 import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
 
@@ -11,7 +13,8 @@ export const master = $state({
 	/** Where it was found, or typed. */
 	url: '',
 	typed: false,
-	hasToken: false,
+	/** The order waiting for the YubiKey, shown by OrderDialog. */
+	order: null as Order | null,
 	nodes: {} as Record<string, NodeInfo>,
 	devices: {} as Record<string, DeviceInfo>,
 	firmwares: {} as Record<string, CatalogInfo>,
@@ -33,7 +36,6 @@ export function follow(): () => void {
 	if (users++ === 0) {
 		void (async () => {
 			try {
-				master.hasToken = await client.hasMasterToken();
 				await locate();
 				await refresh();
 			} catch (e) {
@@ -82,16 +84,25 @@ export async function refresh() {
 	}
 }
 
-/** Invokes a master action, then re-reads the master. */
-export async function act(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
-	const out = await client.masterAction(name, value);
-	await refresh();
-	return out;
+export interface Order {
+	id: string;
+	verb: string;
+	/** What the signature covers, as the master computed it. */
+	facts: Record<string, unknown>;
+	done: (out: unknown) => void;
+	failed: (e: Error) => void;
 }
 
-export async function saveToken(token: string) {
-	await client.setMasterToken(token);
-	master.hasToken = token.trim() !== '';
+/** Invokes a master action, then re-reads the master. An order resolves
+ * once validated, and fails when given up. */
+export async function act(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
+	let out = await client.masterAction(name, value);
+	const order = (out as { order?: { id: string; verb: string; facts: Record<string, unknown> } } | null)?.order;
+	if (order) {
+		out = await new Promise((done, failed) => (master.order = { ...order, done, failed }));
+	}
+	await refresh();
+	return out;
 }
 
 /** Stores the master's address (empty: find it over mDNS), then looks again. */

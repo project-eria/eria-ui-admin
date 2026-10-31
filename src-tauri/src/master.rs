@@ -21,6 +21,16 @@ pub struct Master {
     http: reqwest::Client,
     /// Base URL found per mDNS service type, forgotten when it stops answering.
     found: Mutex<HashMap<String, String>>,
+    /// Orders waiting for the YubiKey, by challenge: the master's base and
+    /// the message to sign, challenge ‖ verb ‖ facts (AUTH-DESIGN §3.5).
+    orders: Mutex<HashMap<String, (String, String)>>,
+}
+
+/// An order the master asks to validate, as the interface shows it.
+pub struct Order {
+    pub challenge: String,
+    pub verb: String,
+    pub facts: Value,
 }
 
 impl Master {
@@ -31,6 +41,7 @@ impl Master {
                 .build()
                 .expect("HTTP client"),
             found: Mutex::default(),
+            orders: Mutex::default(),
         }
     }
 
@@ -53,31 +64,74 @@ impl Master {
         Some(url)
     }
 
-    /// Reads a property of the master.
-    pub async fn read(&self, base: &str, name: &str) -> Result<Value, String> {
-        let reply = self.http.get(format!("{base}{name}")).send().await;
-        self.answer(reply).await
+    /// Reads a property of the master; without a token, only its network.
+    pub async fn read(&self, base: &str, name: &str, token: Option<&str>) -> Result<Value, String> {
+        let mut req = self.http.get(format!("{base}{name}"));
+        if let Some(token) = token {
+            req = req.bearer_auth(token);
+        }
+        self.answer(req.send().await).await
     }
 
-    /// Invokes an action of the master, with the admin's token in its input.
+    /// Invokes an action of the master with the admin token. An order is not
+    /// run yet: the master answers what `validator` (the YubiKey's kid) must
+    /// sign, kept here for `validate`.
     pub async fn act(
         &self,
         base: &str,
         name: &str,
-        mut input: Value,
+        input: Value,
         token: &str,
-    ) -> Result<Value, String> {
-        if !input.is_object() {
-            input = json!({});
-        }
-        input["token"] = json!(token);
+        validator: &str,
+    ) -> Result<Result<Value, Order>, String> {
+        let input = if input.is_object() { input } else { json!({}) };
         let reply = self
             .http
             .post(format!("{base}{name}"))
+            .bearer_auth(token)
+            .header("Eria-Validator", validator)
             .json(&input)
             .send()
             .await;
+        let body = self.answer(reply).await?;
+        let order = &body["order"];
+        let (Some(challenge), Some(verb), Some(facts)) =
+            (order["challenge"].as_str(), order["verb"].as_str(), order["facts"].as_str())
+        else {
+            return Ok(Ok(body));
+        };
+        self.orders.lock().unwrap().insert(
+            challenge.to_string(),
+            (base.to_string(), format!("{challenge}{verb}{facts}")),
+        );
+        Ok(Err(Order {
+            challenge: challenge.into(),
+            verb: verb.into(),
+            facts: serde_json::from_str(facts).unwrap_or(Value::Null),
+        }))
+    }
+
+    /// The message an order's validator signs, and the master it goes to.
+    pub fn order(&self, challenge: &str) -> Option<(String, String)> {
+        self.orders.lock().unwrap().get(challenge).cloned()
+    }
+
+    /// Sends the signature of an order: the master runs it.
+    pub async fn validate(&self, challenge: &str, sig: &str, token: &str) -> Result<Value, String> {
+        let (base, _) = self.order(challenge).ok_or("no such order")?;
+        let reply = self
+            .http
+            .post(format!("{base}validateOrder"))
+            .bearer_auth(token)
+            .json(&json!({"challenge": challenge, "sig": sig}))
+            .send()
+            .await;
+        self.orders.lock().unwrap().remove(challenge); // one try per signature
         self.answer(reply).await
+    }
+
+    pub fn forget_order(&self, challenge: &str) {
+        self.orders.lock().unwrap().remove(challenge);
     }
 
     async fn answer(&self, reply: reqwest::Result<reqwest::Response>) -> Result<Value, String> {
@@ -115,7 +169,7 @@ impl Master {
     /// property), else of the server in use's.
     pub async fn service_type(&self, store: &Store, discovery: &Discovery) -> String {
         if let Some(base) = self.base(store, discovery).await
-            && let Ok(network) = self.read(&base, "network").await
+            && let Ok(network) = self.read(&base, "network", None).await
         {
             return service_type(network.as_str());
         }
@@ -125,8 +179,10 @@ impl Master {
     /// The eria-ui-server of the master at `base`: announced on the master's
     /// network, by the node the master deployed it on when there are several.
     pub async fn server_of(&self, base: &str, discovery: &Discovery) -> Option<String> {
-        let network = self.read(base, "network").await.ok()?;
-        let deployments = self.read(base, "deployments").await.unwrap_or_default();
+        let network = self.read(base, "network", None).await.ok()?;
+        // ponytail: deployments need the admin token, before any session the
+        // first server of the network is taken.
+        let deployments = self.read(base, "deployments", None).await.unwrap_or_default();
         let node = deployments["eria-ui-server"]["placement"]["node"].as_str();
         pick_server(&discovery.list(), network.as_str().unwrap_or_default(), node)
     }

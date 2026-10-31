@@ -52,6 +52,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { initials } from '#lib/time.ts';
 	import { ADMIN } from '#lib/mode.ts';
+	import OrderDialog from '#lib/admin/OrderDialog.svelte';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
@@ -495,4 +496,5 @@
 		</Sidebar.Inset>
 	</Sidebar.Provider>
 	<DisplayOptions bind:open={displayOpen} />
+	{#if ADMIN}<OrderDialog />{/if}
 {/if}

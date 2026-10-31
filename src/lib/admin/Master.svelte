@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Orchestrator (admin, lot 20b-c, design screen 3 of lot 21): a summary
 	// first (failed apps, KPI cards), then tabs for the nodes, the devices the
-	// master manages, its events and the access token. Logs open in a Sheet,
-	// every irreversible action asks in an AlertDialog. The master token stays
-	// on the Rust side.
+	// master manages, its events and its address. Logs open in a Sheet, every
+	// irreversible action asks in an AlertDialog. The admin token stays on the
+	// Rust side; orders are signed by the YubiKey (OrderDialog).
 	import { onMount } from 'svelte';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import * as Alert from '#lib/components/ui/alert/index.js';
@@ -17,7 +17,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { act as masterAct, follow, master, saveAddress as storeAddress, saveToken as storeToken } from '#lib/admin/master/master.svelte.ts';
+	import { act as masterAct, follow, master, saveAddress as storeAddress } from '#lib/admin/master/master.svelte.ts';
 	import type { NodeInfo } from '#lib/admin/master/types.ts';
 	import { validations } from '#lib/admin/master/catalog.ts';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
@@ -25,7 +25,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	let tab = $state('nodes');
-	let tokenInput = $state('');
 	let addressInput = $state('');
 	let addressError = $state('');
 	let tagEdits = $state<Record<string, string>>({});
@@ -63,13 +62,6 @@
 
 	function ask(title: string, text: string, run: () => void, destructive = false) {
 		asking = { title, text, destructive, run };
-	}
-
-	async function saveToken(e: SubmitEvent) {
-		e.preventDefault();
-		await storeToken(tokenInput);
-		tokenInput = '';
-		status = master.hasToken ? m.master_token_saved() : m.master_token_forgotten();
 	}
 
 	async function saveAddress(e: SubmitEvent) {
@@ -171,13 +163,6 @@
 		</Alert.Action>
 	</Alert.Root>
 {/each}
-{#if master.found && !master.hasToken}
-	<Alert.Root>
-		<CircleAlertIcon />
-		<Alert.Title>{m.master_no_token()}</Alert.Title>
-		<Alert.Action><Button size="sm" variant="outline" onclick={() => (tab = 'access')}>{m.master_token()}</Button></Alert.Action>
-	</Alert.Root>
-{/if}
 
 <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={m.master_summary()}>
 	<li>
@@ -221,7 +206,7 @@
 		<Tabs.Trigger value="nodes">{m.master_nodes()}</Tabs.Trigger>
 		<Tabs.Trigger value="devices">{m.master_devices()}</Tabs.Trigger>
 		<Tabs.Trigger value="events">{m.master_events()}</Tabs.Trigger>
-		<Tabs.Trigger value="access">{m.master_token()}</Tabs.Trigger>
+		<Tabs.Trigger value="access">{m.master_address()}</Tabs.Trigger>
 	</Tabs.List>
 
 	<Tabs.Content value="nodes" class="grid gap-4">
@@ -405,19 +390,11 @@
 	<Tabs.Content value="access">
 		<Card.Root class="max-w-xl">
 			<Card.Header>
-				<Card.Title><h2 class="text-lg">{m.master_token()}</h2></Card.Title>
+				<Card.Title><h2 class="text-lg">{m.master_address()}</h2></Card.Title>
 				<Card.Description>{master.found ? m.master_found_at({ url: master.url }) : m.master_not_found({ id: master.id })}</Card.Description>
 			</Card.Header>
 			<Card.Content>
-				<form onsubmit={saveToken} class="grid gap-3">
-					<Field.Field>
-						<Field.Label for="token">{master.hasToken ? m.master_token_replace() : m.master_token_label()}</Field.Label>
-						<Input id="token" type="password" bind:value={tokenInput} autocomplete="off" aria-describedby="token-help" />
-						<Field.Description id="token-help">{m.master_token_help()}</Field.Description>
-					</Field.Field>
-					<Button type="submit" class="justify-self-start">{m.edit_save()}</Button>
-				</form>
-				<form onsubmit={saveAddress} class="mt-6 grid gap-3" novalidate>
+				<form onsubmit={saveAddress} class="grid gap-3" novalidate>
 					<Field.Field data-invalid={addressError ? true : undefined}>
 						<Field.Label for="master-address">{m.master_address()}</Field.Label>
 						<Input

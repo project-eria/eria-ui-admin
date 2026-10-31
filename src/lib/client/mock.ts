@@ -270,8 +270,6 @@ export function mockRust() {
 				case 'use_server':
 					saved = saved.map((s) => ({ ...s, current: s.id === a.id }));
 					return null;
-				case 'has_master_token':
-					return true;
 				case 'master_info':
 					return { url: 'http://192.168.1.11:2021/', typed: false };
 				case 'master_read':
