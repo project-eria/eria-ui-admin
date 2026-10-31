@@ -121,7 +121,10 @@ export interface TerminalRecord {
 	/** Owner profile of a phone (0: none). */
 	owner?: number;
 	status: 'new' | 'pending' | 'active' | 'blocked';
+	/** When the code was typed (unix seconds). */
 	enrolled?: number;
+	/** The app and system that typed it, as they said: shown, never trusted. */
+	device?: string;
 	lastSeen?: number;
 }
 
@@ -427,10 +430,10 @@ export class EriaClient {
 		return this.adminCall('GET', '/v1/terminals');
 	}
 	/** A new terminal and its code (10 min). */
-	createTerminal(t: Omit<TerminalRecord, 'id' | 'status' | 'enrolled' | 'lastSeen'>): Promise<Enrollment> {
+	createTerminal(t: Omit<TerminalRecord, 'id' | 'status' | 'enrolled' | 'device' | 'lastSeen'>): Promise<Enrollment> {
 		return this.adminCall('POST', '/v1/terminals', t);
 	}
-	async updateTerminal(id: string, t: Omit<TerminalRecord, 'id' | 'type' | 'status' | 'enrolled' | 'lastSeen'>) {
+	async updateTerminal(id: string, t: Omit<TerminalRecord, 'id' | 'type' | 'status' | 'enrolled' | 'device' | 'lastSeen'>) {
 		await this.adminCall('PATCH', `/v1/terminals/${id}`, t);
 	}
 	/** A new code for a terminal: consuming it replaces its key. */
@@ -442,6 +445,10 @@ export class EriaClient {
 	}
 	async deleteTerminal(id: string) {
 		await this.adminCall('DELETE', `/v1/terminals/${id}`);
+	}
+	/** Revokes every terminal but this computer; the YubiKey signs it. */
+	revokeAll(pin: string): Promise<{ revoked: number }> {
+		return this.transport.call('admin_revoke_all', { pin });
 	}
 	/** Screen size ("" = detected) and start page of a terminal. */
 	async setScreen(id: string, screen: string, homePage: string) {

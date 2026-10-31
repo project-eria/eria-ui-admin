@@ -517,7 +517,7 @@ impl Channel {
         let server = self.server_id()?;
         let id = Identity::create(&server)?;
         let reply = auth::call(self, "POST", "/v1/enroll", None,
-            Some(&json!({"code": code.trim(), "identity": id.key_in()})))
+            Some(&json!({"code": code.trim(), "identity": id.key_in(), "device": device()})))
             .await?;
         if !reply.ok() {
             Identity::forget(&server);
@@ -684,6 +684,23 @@ impl Channel {
         Ok(reply.body)
     }
 
+    /// Revokes every terminal but this computer (§1.2), signed by the
+    /// YubiKey (PIV PIN, then touch).
+    pub async fn admin_revoke_all(self: &Arc<Self>, pin: &str) -> Result<Value, String> {
+        let pem = self.store.validator().ok_or("no YubiKey registered on this computer")?;
+        let kid = auth::kid("p256", &auth::validator_key(&pem)?);
+        let pin = pin.to_string();
+        let proof = auth::proof(self, &kid, auth::DOMAIN_REVOKE_ALL, "", |m| {
+            tokio::task::block_in_place(|| {
+                crate::yubikey::sign(&pin, m, || {
+                    let _ = self.app.emit("eria://yubikey", "touch");
+                })
+            })
+        })
+        .await?;
+        self.admin_call("POST", "/v1/terminals/revoke-all", Some(json!({"proof": proof}))).await
+    }
+
     /// The first admin of a house (§3.5): the one-time code printed by
     /// eria-auth bootstrap, the level 0 passphrase, the YubiKey's public key
     /// (ykman piv keys export 9c); this computer is enrolled at once.
@@ -759,4 +776,10 @@ mod tests {
     fn tls_provider() {
         let _ = rustls::ClientConfig::builder(); // panics without one
     }
+}
+
+/// What this app tells auth at enrollment, shown to the admin before
+/// confirming: its version and system.
+fn device() -> String {
+    format!("eria-ui-app {} · {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS)
 }

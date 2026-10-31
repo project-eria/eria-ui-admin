@@ -24,6 +24,7 @@ pub const DOMAIN_SESSION: &str = "eria-session-v1";
 pub const DOMAIN_RENEW: &str = "eria-renew-v1";
 pub const DOMAIN_ADMIN_OPEN: &str = "eria-admin-open-v1";
 pub const DOMAIN_VALIDATE: &str = "eria-admin-validate-v1";
+pub const DOMAIN_REVOKE_ALL: &str = "eria-revoke-all-v1";
 
 const KEYCHAIN_SERVICE: &str = "eria";
 const MAX_REPLY: usize = 4 << 20;

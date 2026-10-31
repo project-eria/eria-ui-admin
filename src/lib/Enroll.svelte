@@ -1,33 +1,39 @@
 <script lang="ts">
-	// Enrollment (AUTH-DESIGN §1.2): this terminal is not known to auth yet.
-	// Type the code shown by the administration; then wait for the admin to
-	// confirm. eria-ui-admin also offers the first admin of a new house (the
-	// one-time code of `eria-auth bootstrap`).
-	// ponytail: functional screens, to be designed with the rest (lot 1e).
+	// Enrollment (AUTH-DESIGN §1.2, design « Écrans terminaux »): this terminal
+	// is not known to auth yet. Type the code shown by the administration, in
+	// 8 boxes like it is shown there; then wait for the admin's confirmation,
+	// telling them the time it was typed. eria-ui-admin also offers the first
+	// admin of a new house (the one-time code of `eria-auth bootstrap`).
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
+	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
+	import * as InputOTP from '#lib/components/ui/input-otp/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { client } from './client/eria.ts';
 	import { app } from './state.svelte.ts';
 	import { ADMIN } from './mode.ts';
 	import { m } from './paraglide/messages.js';
 
 	let code = $state('');
-	let error = $state('');
+	let refused = $state(false);
 	let busy = $state(false);
+	// When the code was accepted, to tell the admin; unknown after a restart.
+	let typedAt = $state('');
 
 	async function enroll(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
-		error = '';
+		refused = false;
 		try {
 			await client.enroll(code);
+			typedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 			app.enrollment = 'pending';
 		} catch {
-			error = m.enroll_refused();
+			refused = true;
+			code = '';
 		} finally {
 			busy = false;
 		}
@@ -52,39 +58,81 @@
 
 <div class="grid justify-items-center gap-6 py-6">
 	{#if app.enrollment === 'pending'}
-		<Card.Root class="w-full max-w-md">
-			<Card.Header><Card.Title><h1 class="text-xl font-bold">{m.enroll_pending_heading()}</h1></Card.Title></Card.Header>
-			<Card.Content><p role="status" class="flex items-center gap-2"><Spinner />{m.enroll_pending_text()}</p></Card.Content>
+		<Card.Root class="w-full max-w-lg">
+			<Card.Content class="grid justify-items-center gap-5 text-center">
+				<svg aria-hidden="true" width="120" height="120" viewBox="0 0 120 120">
+					<circle cx="60" cy="60" r="52" class="fill-muted" />
+					<rect x="34" y="30" width="52" height="60" rx="8" class="fill-card stroke-foreground" stroke-width="3" />
+					<path d="M46 50h28M46 60h28M46 70h16" class="stroke-muted-foreground" stroke-width="3" stroke-linecap="round" />
+					<circle cx="84" cy="84" r="16" class="fill-ring" />
+					<path d="M84 76v8l5 3" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+				</svg>
+				<div role="status" class="grid gap-2">
+					<h1 class="text-2xl font-bold">{m.enroll_pending_heading()}</h1>
+					<p class="text-lg">{m.enroll_pending_text()}</p>
+				</div>
+				{#if typedAt}
+					<div class="grid w-full gap-1 rounded-lg bg-muted p-4 text-left">
+						<p class="font-semibold">{m.enroll_pending_time({ time: typedAt })}</p>
+						<p class="text-muted-foreground">{m.enroll_pending_why()}</p>
+					</div>
+				{/if}
+				<p class="flex items-center gap-2 text-muted-foreground">
+					<LoaderIcon class="size-5 motion-safe:animate-spin" aria-hidden="true" />{m.enroll_pending_auto()}
+				</p>
+			</Card.Content>
 		</Card.Root>
 	{:else}
-		<Card.Root class="w-full max-w-md">
-			<form onsubmit={enroll} novalidate class="grid gap-6">
+		<Card.Root class="w-full max-w-lg">
+			<form onsubmit={enroll} novalidate class="grid gap-5">
 				<Card.Header>
-					<Card.Title><h1 class="text-xl font-bold">{m.enroll_heading()}</h1></Card.Title>
-					<Card.Description>{m.enroll_text()}</Card.Description>
+					<Card.Title><h1 class="text-2xl font-bold">{m.enroll_heading()}</h1></Card.Title>
 				</Card.Header>
-				<Card.Content>
-					<Field.Field data-invalid={error ? true : undefined}>
+				<Card.Content class="grid gap-5">
+					<div role="alert" class="empty:hidden">
+						{#if refused}
+							<div class="flex items-start gap-3 rounded-lg bg-destructive/10 p-4 text-destructive">
+								<CircleAlertIcon class="size-6 shrink-0" aria-hidden="true" />
+								<div class="grid gap-1.5 text-foreground">
+									<p class="text-lg font-bold text-destructive">{m.enroll_refused()}</p>
+									<p>{m.enroll_refused_text()}</p>
+									<p class="font-semibold">{m.enroll_refused_warn()}</p>
+								</div>
+							</div>
+						{/if}
+					</div>
+					{#if !refused}<p class="text-lg">{m.enroll_text()}</p>{/if}
+					<Field.Field>
 						<Field.Label for="enroll-code">{m.enroll_code()}</Field.Label>
-						<Input
-							id="enroll-code"
+						<InputOTP.Root
+							inputId="enroll-code"
 							bind:value={code}
+							maxlength={8}
+							pattern="^[A-Za-z0-9]*$"
+							pasteTransformer={(text) => text.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}
 							autocomplete="one-time-code"
-							autocapitalize="characters"
 							spellcheck="false"
-							aria-describedby="enroll-help enroll-error"
-							aria-invalid={error ? 'true' : undefined}
-						/>
+							aria-describedby="enroll-help"
+						>
+							{#snippet children({ cells })}
+								<InputOTP.Group>
+									{#each cells.slice(0, 4) as cell, i (i)}<InputOTP.Slot {cell} class="size-12 font-mono text-2xl font-bold uppercase" />{/each}
+								</InputOTP.Group>
+								<InputOTP.Separator />
+								<InputOTP.Group>
+									{#each cells.slice(4) as cell, i (i)}<InputOTP.Slot {cell} class="size-12 font-mono text-2xl font-bold uppercase" />{/each}
+								</InputOTP.Group>
+							{/snippet}
+						</InputOTP.Root>
 						<Field.Description id="enroll-help">{m.enroll_code_help()}</Field.Description>
-						<p id="enroll-error" class="font-semibold text-destructive empty:hidden" role="alert">{error}</p>
 					</Field.Field>
 				</Card.Content>
-				<Card.Footer><Button type="submit" disabled={busy}>{m.enroll_submit()}</Button></Card.Footer>
+				<Card.Footer class="justify-end"><Button type="submit" disabled={busy || code.length < 8}>{m.enroll_submit()}</Button></Card.Footer>
 			</form>
 		</Card.Root>
 
 		{#if ADMIN}
-			<Card.Root class="w-full max-w-md">
+			<Card.Root class="w-full max-w-lg">
 				<form onsubmit={bootstrap} novalidate class="grid gap-6">
 					<Card.Header>
 						<Card.Title><h2 class="text-xl font-bold">{m.bootstrap_heading()}</h2></Card.Title>

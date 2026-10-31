@@ -51,8 +51,9 @@ let profiles: Required<Profile>[] = [
 const terminals: Terminal[] = [{ id: 't1', name: 'Mac', type: '', detectedType: 'desktop', homePage: '' }];
 let records: TerminalRecord[] = [
 	{ id: 't1', name: 'Mac', type: 'computer', floor: 1, roomOnly: false, status: 'active', lastSeen: Date.now() / 1000 },
-	{ id: 't2', name: 'Entrée', type: 'fixed', zone: 'entree', floor: 1, roomOnly: false, status: 'pending' },
-	{ id: 't3', name: 'Cuisine', type: 'fixed', zone: 'cuisine', floor: 2, roomOnly: true, status: 'active', lastSeen: Date.now() / 1000 - 3 * 86400 }
+	{ id: 't2', name: 'Entrée', type: 'fixed', zone: 'entree', floor: 1, roomOnly: false, status: 'pending', enrolled: Date.now() / 1000 - 120, device: 'eria-ui-app 0.4 · android' },
+	{ id: 't3', name: 'Cuisine', type: 'fixed', zone: 'cuisine', floor: 2, roomOnly: true, status: 'active', lastSeen: Date.now() / 1000 - 4 * 86400 },
+	{ id: 't4', name: 'Salle de bain', type: 'fixed', zone: 'sdb', floor: 5, roomOnly: false, status: 'blocked' }
 ];
 
 let me: Profile | null = profiles[1];
@@ -157,6 +158,10 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const v = body as any; // loose on purpose: pretend data
 	const id = path.split('/')[3];
+	if (path === '/v1/terminals/revoke-all') {
+		records = records.map((t) => (t.id === 't1' ? t : { ...t, status: 'blocked' }));
+		return { revoked: records.length - 1 };
+	}
 	switch (`${method} ${path.replace(/\/v1\/(\w+)\/[^/]+/, '/v1/$1/:id')}`) {
 		case 'GET /v1/profiles':
 			return profiles;
@@ -175,6 +180,11 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 			return { terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
 		case 'POST /v1/terminals':
 			records = [...records, { ...v, id: `t${records.length + 1}`, status: 'new' }];
+			{
+				// The pretend terminal types the code 6 s later.
+				const id = records.at(-1)!.id;
+				setTimeout(() => (records = records.map((t) => (t.id === id ? { ...t, status: 'pending', enrolled: Date.now() / 1000, device: 'eria-ui-app 0.4 · android' } : t))), 6000);
+			}
 			return { terminal: records.at(-1)!.id, secret: 'x', code: 'K7P42QMX', expires: Date.now() / 1000 + 600 };
 		case 'PATCH /v1/terminals/:id':
 			records = records.map((t) => (t.id === id ? { ...t, ...v } : t));
@@ -202,6 +212,8 @@ let saved: { id: string; url: string; name: string; color: string; current: bool
 let savedId = 4;
 
 export function mockRust() {
+	// ?enroll: this pretend terminal is not enrolled yet.
+	if (location.search.includes('enroll')) setTimeout(() => void emit('eria://enrollment', 'none'), 500);
 	mockIPC(
 		(cmd, args) => {
 			const a = args as Record<string, unknown>;
@@ -293,6 +305,8 @@ export function mockRust() {
 				case 'master_validate':
 				case 'admin_validate':
 					return yubikey(String(a.pin));
+				case 'admin_revoke_all':
+					return yubikey(String(a.pin)).then(() => adminCall('POST', '/v1/terminals/revoke-all', null));
 				case 'master_forget':
 					return null;
 				case 'set_master_url':
@@ -312,6 +326,9 @@ export function mockRust() {
 				case 'profile':
 					return me;
 				case 'enroll':
+					// A code starting with X is refused (mistyped, expired or used).
+					if (String(a.code).toUpperCase().startsWith('X')) throw 'code refused or expired';
+					return null;
 				case 'gesture':
 				case 'admin_close':
 				case 'set_yubikey':

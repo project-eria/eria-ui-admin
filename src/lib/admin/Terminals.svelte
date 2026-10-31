@@ -1,11 +1,12 @@
 <script lang="ts">
-	// Terminals (admin session, design screen 2), kept by auth (AUTH-DESIGN
-	// §1.2, §2.5): adding one gives the code to type on it (10 min); an
-	// enrolled terminal waits for the admin's confirmation. Each has a kind
-	// (fixed screen, personal phone, computer), a room for a fixed screen, a
-	// level floor, "this room only", an owner for a phone, and its screen size
-	// and start page. Details in a Sheet over the table.
-	// ponytail: functional screen, to be designed again (lot 1g).
+	// Terminals (admin session, design « Écrans terminaux »), kept by auth
+	// (AUTH-DESIGN §1.2, §2.5): adding one shows the code to type on it (10
+	// min) in EnrollDialog, which follows it until typed; an enrolled terminal
+	// waits in « À confirmer » at the top, with when and what typed the code.
+	// The fleet below says how each is doing; revoking them all takes the
+	// YubiKey. Each has a kind (fixed screen, personal phone, computer), a room
+	// for a fixed screen, a level floor, "this room only", an owner for a
+	// phone, and its screen size and start page, edited in a Sheet.
 	import { onMount } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -15,10 +16,13 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import EnrollDialog from './EnrollDialog.svelte';
+	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { client, type Enrollment, type Profile, type Terminal, type TerminalRecord } from '#lib/client/eria.ts';
 	import { ago } from '#lib/time.ts';
@@ -36,8 +40,12 @@
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
 	let error = $state('');
-	// The code just made for a terminal, shown until dismissed.
-	let code = $state<(Enrollment & { name: string }) | null>(null);
+	// The code just made for a terminal, followed until typed (EnrollDialog).
+	let code = $state<Enrollment | null>(null);
+	const enrolling = $derived(code ? terminals.find((t) => t.id === code!.terminal) : undefined);
+	let refusing = $state(false); // deleting a pending terminal: « Refuser »
+	let revoking = $state(false);
+	let revokeBusy = $state(false);
 	// Sheet: the terminal edited (id "" = a new one) and its draft.
 	let editing = $state<Row | null>(null);
 	let draft = $state({ name: '', type: 'fixed' as TerminalRecord['type'], zone: '', floor: 1, roomOnly: false, owner: 0, screen: '', home: '' });
@@ -46,6 +54,13 @@
 
 	const order = { pending: 0, new: 1, blocked: 2, active: 3 };
 	const sorted = $derived([...terminals].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)));
+	const pending = $derived(sorted.filter((t) => t.status === 'pending'));
+	const fleet = $derived(sorted.filter((t) => t.status !== 'pending'));
+	const time = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const summary = (t: TerminalRecord) => [kindName(t.type), t.zone, m.level_n({ level: t.floor })].filter(Boolean).join(' · ');
+	// An active terminal renews its token every few hours: 3 days of silence is news.
+	const STALE = 3 * 86400;
+	const staleDays = (t: TerminalRecord) => (t.status === 'active' && t.lastSeen && Date.now() / 1000 - t.lastSeen > STALE ? Math.floor((Date.now() / 1000 - t.lastSeen) / 86400) : 0);
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	// Polled: a terminal enrolls or reports its screen while this list is open.
@@ -94,8 +109,7 @@
 		};
 		try {
 			if (!editing.id) {
-				const enrollment = await client.createTerminal({ ...settings, type: draft.type });
-				code = { ...enrollment, name: settings.name };
+				code = await client.createTerminal({ ...settings, type: draft.type });
 			} else {
 				await client.updateTerminal(editing.id, settings);
 				if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home);
@@ -120,15 +134,34 @@
 
 	async function newCode(t: Row) {
 		try {
-			code = { ...(await client.newEnrollment(t.id)), name: t.name };
+			code = await client.newEnrollment(t.id);
 		} catch (err) {
 			error = m.edit_failed({ detail: detail(err) });
 		}
 	}
 
+	async function confirmEnrolled(t: Row) {
+		code = null;
+		await act(t, 'confirm');
+	}
+
+	function refuse(t: Row) {
+		code = null;
+		refusing = true;
+		deleting = t;
+	}
+
+	async function revokeAll(pin: string) {
+		const { revoked } = await client.revokeAll(pin);
+		revoking = false;
+		status = m.revoke_all_done({ count: revoked });
+		await load();
+	}
+
 	async function remove() {
 		const t = deleting!;
 		deleting = null;
+		refusing = false;
 		try {
 			await client.deleteTerminal(t.id);
 			status = m.terminal_done({ name: t.name });
@@ -146,78 +179,127 @@
 	</div>
 	<Button onclick={() => open()}><PlusIcon />{m.terminal_add()}</Button>
 </div>
-<p class="sr-only" role="status">{status}</p>
-<div role="alert" class="grid gap-2">
-	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
-	{#if code}
-		<Alert.Root>
-			<Alert.Title>{code.name}</Alert.Title>
-			<Alert.Description>
-				{m.terminal_code_show({ code: '' })}<span class="font-mono text-lg font-bold tracking-widest">{code.code}</span>
-			</Alert.Description>
-			<Alert.Action><Button size="sm" variant="outline" onclick={() => (code = null)}>{m.dismiss()}</Button></Alert.Action>
-		</Alert.Root>
-	{/if}
-</div>
+<p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
+	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
+</p>
+<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-<div class="overflow-hidden rounded-lg border bg-card">
-	<Table.Root>
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>{m.terminal_col()}</Table.Head>
-				<Table.Head>{m.terminal_kind()}</Table.Head>
-				<Table.Head>{m.terminal_zone()}</Table.Head>
-				<Table.Head>{m.terminal_state()}</Table.Head>
-				<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each sorted as t (t.id)}
+{#if pending.length}
+	<section aria-labelledby="pending" class="grid gap-3">
+		<h2 id="pending" class="text-lg font-bold">{m.terminals_pending({ count: pending.length })}</h2>
+		{#each pending as t (t.id)}
+			<div class="flex flex-wrap items-center gap-4 rounded-xl border-2 border-warning bg-card px-5 py-4">
+				<div class="grid flex-[1_1_22rem] gap-1">
+					<p class="text-lg font-bold">{t.name}</p>
+					<p class="text-muted-foreground">
+						{m.terminal_typed({ kind: kindName(t.type) + (t.zone ? ` · ${t.zone}` : ''), time: time(t.enrolled ?? 0), when: ago(t.enrolled ?? 0) })}{t.device ? ` · ${t.device}` : ''}
+					</p>
+					<p>{m.terminal_confirm_only()}</p>
+				</div>
+				<div class="flex gap-2">
+					<Button variant="outline" class="border-destructive text-destructive" onclick={() => refuse(t)}>{m.terminal_refuse()}</Button>
+					<Button onclick={() => act(t, 'confirm')}>{m.terminal_confirm()}</Button>
+				</div>
+			</div>
+		{/each}
+	</section>
+{/if}
+
+<section aria-labelledby="fleet" class="grid gap-3">
+	<h2 id="fleet" class="text-lg font-bold">{m.terminals_park({ count: fleet.length })}</h2>
+	<div class="overflow-hidden rounded-xl border bg-card">
+		<Table.Root>
+			<Table.Header>
 				<Table.Row>
-					<Table.Head scope="row">
-						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(t)}>{t.name}</Button>
-					</Table.Head>
-					<Table.Cell>{kindName(t.type)}</Table.Cell>
-					<Table.Cell>{t.zone || '—'}</Table.Cell>
-					<Table.Cell>
-						<Badge variant="outline" class="gap-1.5">
-							<span
-								class={['size-2 rounded-full', t.status === 'active' ? 'bg-success' : t.status === 'blocked' ? 'bg-destructive' : 'bg-warning']}
-								aria-hidden="true"
-							></span>
-							{statusName(t.status)}{t.status === 'active' && t.lastSeen ? ` · ${m.terminal_seen({ when: ago(t.lastSeen) })}` : ''}
-						</Badge>
-					</Table.Cell>
-					<Table.Cell class="text-right">
-						{#if t.status === 'pending'}<Button size="sm" onclick={() => act(t, 'confirm')}>{m.terminal_confirm()}</Button>{/if}
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger>
-								{#snippet child({ props })}
-									<Button {...props} variant="ghost" size="icon" aria-label={m.terminal_actions({ name: t.name })}><EllipsisIcon /></Button>
-								{/snippet}
-							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="end">
-								<DropdownMenu.Group>
-									<DropdownMenu.Item onSelect={() => open(t)}>{m.terminal_edit()}</DropdownMenu.Item>
-									<DropdownMenu.Item onSelect={() => newCode(t)}>{m.terminal_new_code()}</DropdownMenu.Item>
-									{#if t.status === 'active'}
-										<DropdownMenu.Item onSelect={() => act(t, 'reset-counter')}>{m.terminal_reset_counter()}</DropdownMenu.Item>
-										<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>
-									{:else if t.status === 'blocked'}
-										<DropdownMenu.Item onSelect={() => act(t, 'unblock')}>{m.terminal_unblock()}</DropdownMenu.Item>
-									{/if}
-									<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = t)}>{m.terminal_delete()}</DropdownMenu.Item>
-								</DropdownMenu.Group>
-							</DropdownMenu.Content>
-						</DropdownMenu.Root>
-					</Table.Cell>
+					<Table.Head>{m.terminal_col()}</Table.Head>
+					<Table.Head>{m.terminal_kind()}</Table.Head>
+					<Table.Head>{m.terminal_zone()}</Table.Head>
+					<Table.Head>{m.terminal_state()}</Table.Head>
+					<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
 				</Table.Row>
-			{:else}
-				<Table.Row><Table.Cell colspan={5} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
-</div>
+			</Table.Header>
+			<Table.Body>
+				{#each fleet as t (t.id)}
+					{@const stale = staleDays(t)}
+					<Table.Row>
+						<Table.Head scope="row">
+							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(t)}>{t.name}</Button>
+							{#if t.id === app.terminal?.id}<span class="font-normal text-muted-foreground"> {m.terminal_this()}</span>{/if}
+						</Table.Head>
+						<Table.Cell>{kindName(t.type)}</Table.Cell>
+						<Table.Cell>{t.zone || '—'}</Table.Cell>
+						<Table.Cell>
+							{#if t.status === 'blocked'}
+								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
+							{:else if stale}
+								<span class="inline-flex items-center gap-2 rounded-full bg-warning/10 px-2.5 py-1 font-semibold text-warning">
+									<TriangleAlertIcon class="size-4" aria-hidden="true" />{m.terminal_stale({ days: stale })}
+								</span>
+							{:else if t.status === 'active'}
+								<span class="inline-flex items-center gap-2 font-semibold text-success"><span class="size-2.5 rounded-full bg-success" aria-hidden="true"></span>{statusName('active')}</span>
+								{#if t.lastSeen}<span class="text-muted-foreground"> · {m.terminal_seen({ when: ago(t.lastSeen) })}</span>{/if}
+							{:else}
+								<span class="text-muted-foreground">{m.terminal_no_code()}</span>
+							{/if}
+						</Table.Cell>
+						<Table.Cell class="text-right">
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button {...props} variant="ghost" size="icon" aria-label={m.terminal_actions({ name: t.name })}><EllipsisIcon /></Button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="end">
+									<DropdownMenu.Group>
+										<DropdownMenu.Item onSelect={() => open(t)}>{m.terminal_edit()}</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={() => newCode(t)}>{m.terminal_new_code()}</DropdownMenu.Item>
+										{#if t.status === 'active'}
+											<DropdownMenu.Item onSelect={() => act(t, 'reset-counter')}>{m.terminal_reset_counter()}</DropdownMenu.Item>
+											<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>
+										{:else if t.status === 'blocked'}
+											<DropdownMenu.Item onSelect={() => act(t, 'unblock')}>{m.terminal_unblock()}</DropdownMenu.Item>
+										{/if}
+										<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = t)}>{m.terminal_delete()}</DropdownMenu.Item>
+									</DropdownMenu.Group>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						</Table.Cell>
+					</Table.Row>
+				{:else}
+					<Table.Row><Table.Cell colspan={5} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
+	</div>
+</section>
+
+<section aria-labelledby="revoke" class="flex flex-wrap items-center gap-4 rounded-xl border border-destructive bg-card px-5 py-4">
+	<div class="grid flex-[1_1_22rem] gap-1">
+		<h2 id="revoke" class="text-lg font-bold">{m.revoke_all_heading()}</h2>
+		<p class="text-muted-foreground">{m.revoke_all_text()}</p>
+	</div>
+	<Button variant="outline" class="border-destructive text-destructive" onclick={() => (revoking = true)}>{m.revoke_all_button()}</Button>
+</section>
+
+<EnrollDialog
+	enrollment={code}
+	record={enrolling}
+	summary={enrolling ? summary(enrolling) : ''}
+	onnewcode={() => enrolling && newCode(enrolling)}
+	onconfirm={() => enrolling && confirmEnrolled(enrolling)}
+	onrefuse={() => enrolling && refuse(enrolling)}
+	onclose={() => (code = null)}
+/>
+
+<Dialog.Root open={revoking} onOpenChange={(o) => !o && !revokeBusy && (revoking = false)}>
+	<Dialog.Content class="gap-5 sm:max-w-lg" showCloseButton={false}>
+		<Dialog.Header>
+			<Dialog.Title class="text-xl">{m.revoke_all_heading()}</Dialog.Title>
+			<Dialog.Description>{m.revoke_all_text()}</Dialog.Description>
+		</Dialog.Header>
+		<YubikeyPrompt sign={revokeAll} back={{ label: m.edit_cancel(), run: () => (revoking = false) }} bind:busy={revokeBusy} />
+	</Dialog.Content>
+</Dialog.Root>
 
 <Sheet.Root open={editing !== null} onOpenChange={(o) => !o && (editing = null)}>
 	<Sheet.Content side="right">
@@ -295,15 +377,15 @@
 	</Sheet.Content>
 </Sheet.Root>
 
-<AlertDialog.Root open={deleting !== null} onOpenChange={(o) => !o && (deleting = null)}>
+<AlertDialog.Root open={deleting !== null} onOpenChange={(o) => !o && ((deleting = null), (refusing = false))}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>{m.terminal_delete()}</AlertDialog.Title>
-			<AlertDialog.Description>{m.terminal_confirm_delete({ name: deleting?.name ?? '' })}</AlertDialog.Description>
+			<AlertDialog.Title>{refusing ? m.terminal_refuse() : m.terminal_delete()}</AlertDialog.Title>
+			<AlertDialog.Description>{(refusing ? m.terminal_refuse_confirm : m.terminal_confirm_delete)({ name: deleting?.name ?? '' })}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={remove}>{m.terminal_delete()}</AlertDialog.Action>
+			<AlertDialog.Action variant="destructive" onclick={remove}>{refusing ? m.terminal_refuse() : m.terminal_delete()}</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

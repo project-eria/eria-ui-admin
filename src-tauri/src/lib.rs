@@ -399,6 +399,12 @@ async fn admin_call(
     channel.inner().clone().admin_call(&method, &path, body).await
 }
 
+/// eria-ui-admin: revokes every terminal but this computer, with the YubiKey.
+#[tauri::command]
+async fn admin_revoke_all(pin: String, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().admin_revoke_all(&pin).await
+}
+
 /// eria-ui-admin: the first admin of a house.
 #[tauri::command]
 async fn bootstrap(
@@ -482,6 +488,7 @@ pub fn run() {
             master_read,
             master_action,
             master_validate,
+            admin_revoke_all,
             master_forget,
             find_masters,
             add_master,
