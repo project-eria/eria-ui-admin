@@ -628,7 +628,7 @@ impl Channel {
         let server = self.server_id().map_err(|e| fail("failed", e))?;
         let bio = Bio::load(&server).ok_or_else(|| fail("refused", "no bio key: Face ID changed or not set up".into()))?;
         let proof = auth::proof(self, &bio.kid(), auth::DOMAIN_SESSION, "", |m| {
-            tokio::task::block_in_place(|| bio.sign(m))
+            tokio::task::block_in_place(|| bio.sign(m, "Ouvrir votre session ERIA"))
         })
         .await
         .map_err(|e| fail("refused", e))?;
@@ -768,6 +768,71 @@ impl Channel {
             return Err(reply.error());
         }
         Ok(reply.body)
+    }
+
+    /// The admin's phone: the admin requests it may validate (its identity
+    /// proof; auth refuses a phone that is no validator).
+    pub async fn validations(self: &Arc<Self>) -> Result<Value, String> {
+        let id = Identity::load(&self.server_id()?).ok_or("not enrolled")?;
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_PENDING, "", |m| Ok(id.sign(m))).await?;
+        let reply = auth::call(self, "POST", "/v1/validations", None, Some(&json!({"proof": proof}))).await?;
+        reply.ok().then_some(reply.body.clone()).ok_or_else(|| reply.error())
+    }
+
+    /// The admin's phone validates a request with Face ID: the prompt says
+    /// what, from auth's own list (never from the interface).
+    pub async fn validate_admin(self: &Arc<Self>, request: &str) -> Result<(), String> {
+        let list = self.validations().await?;
+        let v = list
+            .as_array()
+            .and_then(|l| l.iter().find(|v| v["request"] == request))
+            .ok_or("no such request, or expired")?;
+        let reason = format!("Ouvrir une session admin sur {}", v["origin"].as_str().unwrap_or("?"));
+        let bio = Bio::load(&self.server_id()?).ok_or("no bio key: Face ID changed or not set up")?;
+        let proof = auth::proof(self, &bio.kid(), auth::DOMAIN_VALIDATE, request, |m| {
+            tokio::task::block_in_place(|| bio.sign(m, &reason))
+        })
+        .await?;
+        let reply = auth::call(self, "POST", "/v1/admin/validate", None,
+            Some(&json!({"request": request, "proof": proof})))
+            .await?;
+        reply.ok().then_some(()).ok_or_else(|| "validation refused".into())
+    }
+
+    /// eria-ui-admin waits for the phone: the session opens once the request
+    /// is validated (false: not yet).
+    pub async fn admin_session_ready(self: &Arc<Self>, request: &str) -> Result<bool, String> {
+        let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_ADMIN_OPEN, request, |m| Ok(id.sign(m))).await?;
+        let reply = auth::call(self, "POST", "/v1/admin/session", None,
+            Some(&json!({"request": request, "proof": proof})))
+            .await?;
+        if !reply.ok() {
+            return Ok(false);
+        }
+        *self.admin.lock().unwrap() = Some(AdminSession {
+            id: reply.body["session"].as_str().unwrap_or_default().into(),
+            token: reply.body["token"].as_str().unwrap_or_default().into(),
+            at: std::time::Instant::now(),
+        });
+        Ok(true)
+    }
+
+    /// Makes a phone a validator of the admin's requests, signed by the
+    /// YubiKey (§3.5).
+    pub async fn admin_set_validator(self: &Arc<Self>, terminal: &str, pin: &str) -> Result<Value, String> {
+        let pem = self.store.validator().ok_or("no YubiKey registered on this computer")?;
+        let kid = auth::kid("p256", &auth::validator_key(&pem)?);
+        let pin = pin.to_string();
+        let proof = auth::proof(self, &kid, auth::DOMAIN_ADD_VALIDATOR, terminal, |m| {
+            tokio::task::block_in_place(|| {
+                crate::yubikey::sign(&pin, m, || {
+                    let _ = self.app.emit("eria://yubikey", "touch");
+                })
+            })
+        })
+        .await?;
+        self.admin_call("POST", &format!("/v1/terminals/{terminal}/validator"), Some(json!({"proof": proof}))).await
     }
 
     /// Revokes every terminal but this computer (§1.2), signed by the

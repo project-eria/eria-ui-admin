@@ -125,6 +125,8 @@ export interface TerminalRecord {
 	enrolled?: number;
 	/** The app and system that typed it, as they said: shown, never trusted. */
 	device?: string;
+	/** A phone whose Face ID validates the admin's requests. */
+	validator?: boolean;
 	lastSeen?: number;
 }
 
@@ -132,6 +134,15 @@ export interface TerminalRecord {
  * until the admin types it, 10 min. */
 export interface EnrollmentRequest {
 	code: string;
+	expires: number;
+}
+
+/** An admin request the admin's phone may validate (AUTH-DESIGN §3.5). */
+export interface Validation {
+	request: string;
+	kind: 'admin-session';
+	/** The computer that asks. */
+	origin: string;
 	expires: number;
 }
 
@@ -387,7 +398,26 @@ export class EriaClient {
 			throw new OpError(err.message ?? String(e), err.type ?? 'failed', 0);
 		}
 	}
-	/** Names for the sign-in screen. */
+	/** The admin's phone: the requests it may validate (rejects when it is no validator). */
+	validations(): Promise<Validation[]> {
+		return this.transport.call('validations');
+	}
+	/** The admin's phone validates a request: iOS shows Face ID with what it validates. */
+	async validateAdmin(request: string) {
+		await this.transport.call('validate_admin', { request });
+	}
+	/** eria-ui-admin: whether the phone validated the request; the session is then open. */
+	adminSessionReady(request: string): Promise<boolean> {
+		return this.transport.call('admin_session_ready', { request });
+	}
+	/** Makes a phone a validator of the admin's requests; the YubiKey signs it. */
+	async setValidator(terminal: string, pin: string) {
+		await this.transport.call('admin_set_validator', { terminal, pin });
+	}
+	async removeValidator(terminal: string) {
+		await this.adminCall('DELETE', `/v1/terminals/${terminal}/validator`);
+	}
+
 	signInProfiles(): Promise<Profile[]> {
 		return this.transport.call('sign_in_names');
 	}

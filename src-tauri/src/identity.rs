@@ -94,7 +94,7 @@ mod computer {
         pub fn key_in(&self) -> Value {
             Value::Null
         }
-        pub fn sign(&self, _msg: &[u8]) -> Result<Vec<u8>, String> {
+        pub fn sign(&self, _msg: &[u8], _reason: &str) -> Result<Vec<u8>, String> {
             Err("no biometric key on a computer".into())
         }
     }
@@ -127,6 +127,10 @@ mod iphone {
     #[cfg(not(target_abi = "sim"))]
     use security_framework::key::Token;
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey};
+    use core_foundation::base::{CFType, CFTypeRef, TCFType};
+    use objc2::rc::Retained;
+    use objc2_foundation::NSString;
+    use objc2_local_authentication::LAContext;
     use serde_json::{Value, json};
     use std::ops::Deref;
 
@@ -150,11 +154,17 @@ mod iphone {
         }
 
         fn load(label: &str) -> Option<EnclaveKey> {
+            Self::load_with(label, None)
+        }
+
+        /// The key, its uses authenticated with ctx (the Face ID prompt's text).
+        fn load_with(label: &str, ctx: Option<CFType>) -> Option<EnclaveKey> {
             let found = ItemSearchOptions::new()
                 .class(ItemClass::key())
                 .key_class(KeyClass::private())
                 .label(label)
                 .load_refs(true)
+                .local_authentication_context(ctx)
                 .search()
                 .ok()?;
             found.into_iter().find_map(|r| match r {
@@ -243,7 +253,7 @@ mod iphone {
         }
     }
 
-    pub struct Bio(EnclaveKey);
+    pub struct Bio(EnclaveKey, String);
 
     impl Deref for Bio {
         type Target = EnclaveKey;
@@ -260,7 +270,8 @@ mod iphone {
         /// None when there is none, or when the enrolled faces or fingers
         /// changed (the key is then void, §1.2 « nouvelle clé biométrique »).
         pub fn load(server: &str) -> Option<Bio> {
-            EnclaveKey::load(&Self::label(server)).map(Bio)
+            let label = Self::label(server);
+            EnclaveKey::load(&label).map(|k| Bio(k, label))
         }
 
         /// Fails without Face ID or Touch ID set up: the phone stays an
@@ -269,22 +280,34 @@ mod iphone {
             #[cfg(target_abi = "sim")]
             return Err(format!("no biometric key in the simulator ({server})"));
             #[cfg(not(target_abi = "sim"))]
-            EnclaveKey::create(
-                &Self::label(server),
-                ProtectionMode::AccessibleWhenPasscodeSetThisDeviceOnly,
-                PRIVATE_KEY_USAGE | BIOMETRY_CURRENT_SET,
-            )
-            .map(Bio)
+            {
+                let label = Self::label(server);
+                EnclaveKey::create(
+                    &label,
+                    ProtectionMode::AccessibleWhenPasscodeSetThisDeviceOnly,
+                    PRIVATE_KEY_USAGE | BIOMETRY_CURRENT_SET,
+                )
+                .map(|k| Bio(k, label))
+            }
         }
 
         pub fn forget(server: &str) {
             EnclaveKey::forget(&Self::label(server));
         }
 
-        /// Shows iOS's Face ID or Touch ID prompt and blocks until it is
-        /// answered; refused or cancelled, an error.
-        pub fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, String> {
-            self.0.try_sign(msg)
+        /// Shows iOS's Face ID or Touch ID prompt with `reason` (what is
+        /// signed, written by the Rust side, never by the interface) and
+        /// blocks until it is answered; refused or cancelled, an error.
+        pub fn sign(&self, msg: &[u8], reason: &str) -> Result<Vec<u8>, String> {
+            // SAFETY: a fresh LAContext, only used on this thread; an
+            // Objective-C object is a CFTypeRef (toll-free retain/release).
+            let ctx = unsafe {
+                let ctx = LAContext::new();
+                ctx.setLocalizedReason(&NSString::from_str(reason));
+                CFType::wrap_under_get_rule(Retained::as_ptr(&ctx) as CFTypeRef)
+            };
+            let key = EnclaveKey::load_with(&self.1, Some(ctx)).ok_or("the biometric key is gone")?;
+            key.try_sign(msg)
         }
     }
 }

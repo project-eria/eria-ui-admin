@@ -53,7 +53,8 @@ let records: TerminalRecord[] = [
 	{ id: 't1', name: 'Mac', type: 'computer', floor: 1, roomOnly: false, status: 'active', lastSeen: Date.now() / 1000 },
 	{ id: 't2', name: 'Entrée', type: 'fixed', zone: 'entree', floor: 1, roomOnly: false, status: 'pending', enrolled: Date.now() / 1000 - 120, device: 'eria-ui-app 0.4 · android' },
 	{ id: 't3', name: 'Cuisine', type: 'fixed', zone: 'cuisine', floor: 2, roomOnly: true, status: 'active', lastSeen: Date.now() / 1000 - 4 * 86400 },
-	{ id: 't4', name: 'Salle de bain', type: 'fixed', zone: 'sdb', floor: 5, roomOnly: false, status: 'blocked' }
+	{ id: 't4', name: 'Salle de bain', type: 'fixed', zone: 'sdb', floor: 5, roomOnly: false, status: 'blocked' },
+	{ id: 't5', name: 'iPhone Cédric', type: 'phone', floor: 1, roomOnly: false, owner: 2, status: 'active', lastSeen: Date.now() / 1000 }
 ];
 
 // Enrollment requests of terminals waiting for the admin (AUTH-DESIGN §1.2).
@@ -354,6 +355,17 @@ export function mockRust() {
 					me = profiles[1] ?? null;
 					void emit('eria://profile', me);
 					return me;
+				case 'validations':
+					if (!location.search.includes('bio')) throw 'denied';
+					return [{ request: 'q1', kind: 'admin-session', origin: 'MacOS25', expires: Date.now() / 1000 + 280 }];
+				case 'validate_admin':
+					return null;
+				case 'admin_session_ready':
+					return false;
+				case 'admin_set_validator':
+					return yubikey(String(a.pin)).then(() => {
+						records = records.map((t) => (t.id === a.terminal ? { ...t, validator: true } : t));
+					});
 				case 'ask_enrollment':
 					return { code: 'K7Q2X', expires: Date.now() / 1000 + 600 };
 				case 'enrollment_request':

@@ -42,6 +42,9 @@
 	// RequestDialog: the request typed for (from the list), or the terminal enrolled again.
 	let enrolling = $state<{ request?: string; existing?: Row } | null>(null);
 	let revoking = $state(false);
+	// A phone made a validator of the admin's requests: the YubiKey signs it.
+	let validatorFor = $state<Row | null>(null);
+	let validatorBusy = $state(false);
 	let revokeBusy = $state(false);
 	// Sheet: the terminal edited and its draft.
 	let editing = $state<Row | null>(null);
@@ -130,6 +133,24 @@
 		await load();
 	}
 
+	async function makeValidator(pin: string) {
+		const t = validatorFor!;
+		await client.setValidator(t.id, pin);
+		validatorFor = null;
+		status = m.validator_done({ name: t.name });
+		await load();
+	}
+
+	async function unmakeValidator(t: Row) {
+		try {
+			await client.removeValidator(t.id);
+			status = m.terminal_done({ name: t.name });
+			await load();
+		} catch (err) {
+			error = m.edit_failed({ detail: detail(err) });
+		}
+	}
+
 	async function revokeAll(pin: string) {
 		const { revoked } = await client.revokeAll(pin);
 		revoking = false;
@@ -198,6 +219,7 @@
 						<Table.Head scope="row">
 							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(t)}>{t.name}</Button>
 							{#if t.id === app.terminal?.id}<span class="font-normal text-muted-foreground"> {m.terminal_this()}</span>{/if}
+							{#if t.validator}<span class="ml-1 rounded-full bg-primary px-2 py-0.5 text-sm font-semibold text-primary-foreground">{m.terminal_validator()}</span>{/if}
 						</Table.Head>
 						<Table.Cell>{kindName(t.type)}</Table.Cell>
 						<Table.Cell>{t.zone || '—'}</Table.Cell>
@@ -228,6 +250,13 @@
 										<DropdownMenu.Item onSelect={() => open(t)}>{m.terminal_edit()}</DropdownMenu.Item>
 										<!-- Never this computer: its key carries the admin session (auth refuses it too). -->
 										{#if t.id !== app.terminal?.id}<DropdownMenu.Item onSelect={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</DropdownMenu.Item>{/if}
+										{#if t.type === 'phone' && t.status === 'active'}
+											{#if t.validator}
+												<DropdownMenu.Item onSelect={() => unmakeValidator(t)}>{m.terminal_unmake_validator()}</DropdownMenu.Item>
+											{:else}
+												<DropdownMenu.Item onSelect={() => (validatorFor = t)}>{m.terminal_make_validator()}</DropdownMenu.Item>
+											{/if}
+										{/if}
 										{#if t.status === 'active'}
 											<DropdownMenu.Item onSelect={() => act(t, 'reset-counter')}>{m.terminal_reset_counter()}</DropdownMenu.Item>
 											<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>
@@ -265,6 +294,16 @@
 	onclose={() => (enrolling = null)}
 	ondone={enrolled}
 />
+
+<Dialog.Root open={validatorFor !== null} onOpenChange={(o) => !o && !validatorBusy && (validatorFor = null)}>
+	<Dialog.Content class="gap-5 sm:max-w-lg" showCloseButton={false}>
+		<Dialog.Header>
+			<Dialog.Title class="text-xl">{m.validator_heading({ name: validatorFor?.name ?? '' })}</Dialog.Title>
+			<Dialog.Description>{m.validator_text()}</Dialog.Description>
+		</Dialog.Header>
+		<YubikeyPrompt sign={makeValidator} back={{ label: m.edit_cancel(), run: () => (validatorFor = null) }} bind:busy={validatorBusy} />
+	</Dialog.Content>
+</Dialog.Root>
 
 <Dialog.Root open={revoking} onOpenChange={(o) => !o && !revokeBusy && (revoking = false)}>
 	<Dialog.Content class="gap-5 sm:max-w-lg" showCloseButton={false}>

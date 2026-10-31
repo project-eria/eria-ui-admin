@@ -53,6 +53,7 @@
 	import { initials } from '#lib/time.ts';
 	import { ADMIN } from '#lib/mode.ts';
 	import OrderDialog from '#lib/admin/OrderDialog.svelte';
+	import Validations from '#lib/Validations.svelte';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
@@ -466,6 +467,8 @@
 						<Alert.Root><Alert.Description>{m.theme_refused({ detail: `${id}: ${detail}` })}</Alert.Description></Alert.Root>
 					{/each}
 				</div>
+				<!-- The admin's phone: requests to validate with Face ID, above everything. -->
+				{#if !ADMIN}<Validations />{/if}
 				{#if ADMIN && enrolling}
 					<Enroll />
 				{:else if gated && path !== '/login' && !app.connected}

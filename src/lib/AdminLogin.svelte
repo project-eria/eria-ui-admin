@@ -8,6 +8,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import Steps from './Steps.svelte';
 	import YubikeyPrompt from './YubikeyPrompt.svelte';
 	import { client } from './client/eria.ts';
@@ -34,6 +35,21 @@
 			busy = false;
 		}
 	}
+
+	// Meanwhile the admin's phone may validate it with Face ID: the session
+	// opens as soon as it has.
+	$effect(() => {
+		if (!request) return;
+		const asked = request;
+		const timer = setInterval(async () => {
+			if (await client.adminSessionReady(asked).catch(() => false)) {
+				clearInterval(timer);
+				app.admin = true;
+				await goto('/');
+			}
+		}, 2000);
+		return () => clearInterval(timer);
+	});
 
 	async function sign(pin: string) {
 		try {
@@ -85,6 +101,10 @@
 					<Button type="submit" class="justify-self-end" disabled={busy || passphrase === ''}>{m.admin_open_continue()}</Button>
 				</form>
 			{:else}
+				<p role="status" class="flex items-center gap-2.5 rounded-lg border border-dashed border-input px-4 py-3">
+					<LoaderIcon class="size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />{m.admin_wait_phone()}
+				</p>
+				<h2 class="font-semibold">{m.admin_or_yubikey()}</h2>
 				<YubikeyPrompt before={[m.admin_login_passphrase()]} {sign} back={{ label: m.admin_back(), run: () => (request = '') }} bind:busy />
 			{/if}
 		</Card.Content>

@@ -832,5 +832,21 @@
 	"login_bio_text": "This phone opens its owner's session with Face ID or Touch ID.",
 	"login_bio_button": "Sign in with Face ID",
 	"login_bio_failed": "Face ID did not succeed: try again.",
-	"login_bio_changed": "This phone's biometry changed: its key is no longer valid. The administrator must validate the new one."
+	"login_bio_changed": "This phone's biometry changed: its key is no longer valid. The administrator must validate the new one.",
+	"validation_heading": "Admin session asked",
+	"validation_text": "On {origin}: someone typed the administration's passphrase.",
+	"validation_expires": "Expires in {minutes} min",
+	"validation_ignore": "Ignore",
+	"validation_approve": "Validate with Face ID",
+	"validation_done": "Validated: the admin session opens on {origin}.",
+	"validation_failed": "Not validated: {detail}",
+	"validation_warn": "Validate only if it is you, at that computer.",
+	"admin_wait_phone": "Validate on your phone: it shows the request, Face ID signs it.",
+	"admin_or_yubikey": "Or with the YubiKey",
+	"terminal_validator": "Validator",
+	"terminal_make_validator": "Validate the admin with this phone…",
+	"terminal_unmake_validator": "Remove the validator role",
+	"validator_heading": "Make “{name}” a validator",
+	"validator_text": "This phone will open admin sessions with Face ID, instead of the YubiKey. The YubiKey confirms it.",
+	"validator_done": "“{name}” now validates admin sessions."
 }

@@ -46,6 +46,11 @@ bytes = "1.12.1"
 keyring = "4.2.0"
 pcsc = "2.9.0"
 
-# iPhone: the identity key in the Secure Enclave.
+# iPhone: the keys in the Secure Enclave; LocalAuthentication gives the
+# Face ID prompt its own text (what is validated).
 [target.'cfg(target_os = "ios")'.dependencies]
 security-framework = "3.7.0"
+core-foundation = "0.10.1"
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", features = ["NSString"] }
+objc2-local-authentication = { version = "0.3.2", features = ["LAContext"] }

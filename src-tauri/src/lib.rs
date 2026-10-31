@@ -424,6 +424,30 @@ async fn admin_call(
     channel.inner().clone().admin_call(&method, &path, body).await
 }
 
+/// The admin's phone: the admin requests it may validate.
+#[tauri::command]
+async fn validations(channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().validations().await
+}
+
+/// The admin's phone validates a request with Face ID.
+#[tauri::command]
+async fn validate_admin(request: String, channel: State<'_, Arc<Channel>>) -> Result<(), String> {
+    channel.inner().clone().validate_admin(&request).await
+}
+
+/// eria-ui-admin: whether the phone validated the request (the session is then open).
+#[tauri::command]
+async fn admin_session_ready(request: String, channel: State<'_, Arc<Channel>>) -> Result<bool, String> {
+    channel.inner().clone().admin_session_ready(&request).await
+}
+
+/// eria-ui-admin: makes a phone a validator, with the YubiKey.
+#[tauri::command]
+async fn admin_set_validator(terminal: String, pin: String, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().admin_set_validator(&terminal, &pin).await
+}
+
 /// eria-ui-admin: revokes every terminal but this computer, with the YubiKey.
 #[tauri::command]
 async fn admin_revoke_all(pin: String, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
@@ -515,6 +539,10 @@ pub fn run() {
             master_action,
             master_validate,
             admin_revoke_all,
+            validations,
+            validate_admin,
+            admin_session_ready,
+            admin_set_validator,
             master_forget,
             find_masters,
             add_master,
