@@ -15,8 +15,14 @@ export default defineConfig(({ mode }) => ({
 			strategy: ['preferredLanguage', 'baseLocale']
 		})
 	],
-	// Served to the Tauri window in development (src-tauri/tauri.conf.json).
-	server: { port: 1431, strictPort: true },
+	// Served to the Tauri window in development (src-tauri/tauri.conf.json);
+	// on a phone, `tauri ios dev` gives the Mac's address the phone reaches.
+	server: {
+		port: 1431,
+		strictPort: true,
+		host: process.env.TAURI_DEV_HOST || false,
+		hmr: process.env.TAURI_DEV_HOST ? { protocol: 'ws', host: process.env.TAURI_DEV_HOST, port: 1421 } : undefined
+	},
 	clearScreen: false,
 	test: { include: ['src/**/*.test.ts'] }
 }));

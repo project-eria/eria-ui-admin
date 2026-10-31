@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The relay and auth live on the LAN: iOS asks once before reaching them. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ERIA rejoint le serveur de la maison sur le réseau local.</string>
+	<!-- Servers found over mDNS: the default network and the test house. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_wot._tcp</string>
+		<string>_wot-dummy._tcp</string>
+	</array>
+	<!-- The Secure Enclave key is unlocked by the phone itself; Face ID comes with the biometric key (lot 1h-b). -->
+</dict>
+</plist>

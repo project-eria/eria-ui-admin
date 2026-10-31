@@ -15,7 +15,8 @@
     "test": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && vitest run",
     "tauri": "tauri",
     "admin": "tauri dev -c src-tauri/tauri.admin.conf.json",
-    "admin:build": "tauri build -c src-tauri/tauri.admin.conf.json"
+    "admin:build": "tauri build -c src-tauri/tauri.admin.conf.json",
+    "ios": "sh scripts/ios.sh"
   },
   "license": "MIT",
   "dependencies": {
