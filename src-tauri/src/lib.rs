@@ -7,6 +7,7 @@
 mod auth;
 mod channel;
 mod discovery;
+mod identity;
 mod master;
 mod things;
 mod store;

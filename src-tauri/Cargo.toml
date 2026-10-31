@@ -35,10 +35,17 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring
 hyper = { version = "1.12.0", features = ["client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 http-body-util = "0.1.5"
-keyring = "4.2.0"
 ed25519-dalek = "3.0.0"
 p256 = { version = "0.14.0", features = ["pkcs8", "pem", "ecdsa"] }
-pcsc = "2.9.0"
 rustls-pki-types = { version = "1.15.1", features = ["std"] }
 sha2 = "0.11.1"
 bytes = "1.12.1"
+
+# Computers: the identity key in the system keychain, the admin's YubiKey.
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+keyring = "4.2.0"
+pcsc = "2.9.0"
+
+# iPhone: the identity key in the Secure Enclave.
+[target.'cfg(target_os = "ios")'.dependencies]
+security-framework = "3.7.0"
