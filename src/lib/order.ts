@@ -1,0 +1,22 @@
+// An order to the master as the admin reads it (AUTH-DESIGN §3.5), on the
+// computer and on the admin's phone alike: what it does, and its
+// fingerprints shortened to 8 hex characters in two groups, to recognise
+// them (the full sha256 is signed).
+import { m } from './paraglide/messages.js';
+
+const text = (v: unknown) => (v == null ? '' : String(v));
+const short = (v: unknown) => text(v).slice(0, 4) + ' ' + text(v).slice(4, 8);
+
+export function orderSummary(verb: string, f: Record<string, unknown>): string {
+	const says = (m as unknown as Record<string, (p: Record<string, string>) => string>)[`order_${verb}`];
+	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node) }) : verb;
+}
+
+/** The signed facts, fingerprints shortened: artifacts by platform, sha256, configHash. */
+export function orderDetails(f: Record<string, unknown>): [string, string][] {
+	const rows: [string, string][] = [];
+	for (const [platform, a] of Object.entries((f.assets ?? {}) as Record<string, { sha256: string }>)) rows.push([platform, short(a.sha256)]);
+	if (f.sha256) rows.push(['sha256', short(f.sha256)]);
+	if (f.configHash) rows.push(['config', short(f.configHash)]);
+	return rows;
+}

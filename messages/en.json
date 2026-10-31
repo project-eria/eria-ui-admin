@@ -763,7 +763,7 @@
 	"profile_passphrase": "Passphrase (at least 12 characters)",
 	"profile_secret_keep": "Leave empty to keep the current one.",
 	"order_heading": "Validate the order",
-	"order_text": "The master runs it once signed by the YubiKey.",
+	"order_text": "The master runs it once validated on your phone or by the YubiKey.",
 	"order_validate": "Sign and run",
 	"order_cancelled": "Order given up.",
 	"order_deployApp": "Deploy {app} {version}",
@@ -848,5 +848,10 @@
 	"terminal_unmake_validator": "Remove the validator role",
 	"validator_heading": "Make “{name}” a validator",
 	"validator_text": "This phone will open admin sessions with Face ID, instead of the YubiKey. The YubiKey confirms it.",
-	"validator_done": "“{name}” now validates admin sessions."
+	"validator_done": "“{name}” now validates admin sessions.",
+	"order_wait_phone": "Validate on your phone: it shows the order, Face ID signs it.",
+	"validation_order_heading": "Order to the master requested",
+	"validation_order_text": "Requested on {origin}:",
+	"validation_order_warn": "Only validate if you just asked for it, and the fingerprints match the computer's.",
+	"validation_order_done": "Validated: the master runs the order."
 }

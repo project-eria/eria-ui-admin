@@ -763,7 +763,7 @@
 	"profile_passphrase": "Phrase de passe (12 caractères au moins)",
 	"profile_secret_keep": "Laisser vide pour garder le code actuel.",
 	"order_heading": "Valider l'ordre",
-	"order_text": "Le maître l'exécutera une fois signé par la YubiKey.",
+	"order_text": "Le maître l'exécutera une fois validé sur votre téléphone ou par la YubiKey.",
 	"order_validate": "Signer et exécuter",
 	"order_cancelled": "Ordre abandonné.",
 	"order_deployApp": "Déployer {app} {version}",
@@ -848,5 +848,10 @@
 	"terminal_unmake_validator": "Retirer le rôle de validateur",
 	"validator_heading": "Faire de « {name} » un validateur",
 	"validator_text": "Ce téléphone pourra ouvrir les sessions admin avec Face ID, à la place de la YubiKey. La YubiKey le confirme.",
-	"validator_done": "« {name} » valide désormais les sessions admin."
+	"validator_done": "« {name} » valide désormais les sessions admin.",
+	"order_wait_phone": "Validez sur votre téléphone : il affiche l'ordre, Face ID le signe.",
+	"validation_order_heading": "Ordre au maître demandé",
+	"validation_order_text": "Demandé sur {origin} :",
+	"validation_order_warn": "Ne validez que si vous venez de le demander, et si les empreintes sont celles de l'ordinateur.",
+	"validation_order_done": "Validé : le maître exécute l'ordre."
 }

@@ -21,8 +21,9 @@ pub struct Master {
     http: reqwest::Client,
     /// Base URL found per mDNS service type, forgotten when it stops answering.
     found: Mutex<HashMap<String, String>>,
-    /// Orders waiting for the YubiKey, by challenge: the master's base and
-    /// the message to sign, challenge ‖ verb ‖ facts (AUTH-DESIGN §3.5).
+    /// Orders waiting for a validator (the admin's phone or the YubiKey), by
+    /// challenge: the master's base and the message to sign, challenge ‖
+    /// verb ‖ facts (AUTH-DESIGN §3.5).
     orders: Mutex<HashMap<String, (String, String)>>,
 }
 
@@ -30,7 +31,8 @@ pub struct Master {
 pub struct Order {
     pub challenge: String,
     pub verb: String,
-    pub facts: Value,
+    /// The canonical JSON, as signed.
+    pub facts: String,
 }
 
 impl Master {
@@ -74,22 +76,20 @@ impl Master {
     }
 
     /// Invokes an action of the master with the admin token. An order is not
-    /// run yet: the master answers what `validator` (the YubiKey's kid) must
-    /// sign, kept here for `validate`.
+    /// run yet: the master answers what an admin key must sign, kept here
+    /// for `validate`.
     pub async fn act(
         &self,
         base: &str,
         name: &str,
         input: Value,
         token: &str,
-        validator: &str,
     ) -> Result<Result<Value, Order>, String> {
         let input = if input.is_object() { input } else { json!({}) };
         let reply = self
             .http
             .post(format!("{base}{name}"))
             .bearer_auth(token)
-            .header("Eria-Validator", validator)
             .json(&input)
             .send()
             .await;
@@ -107,7 +107,7 @@ impl Master {
         Ok(Err(Order {
             challenge: challenge.into(),
             verb: verb.into(),
-            facts: serde_json::from_str(facts).unwrap_or(Value::Null),
+            facts: facts.into(),
         }))
     }
 
@@ -116,14 +116,14 @@ impl Master {
         self.orders.lock().unwrap().get(challenge).cloned()
     }
 
-    /// Sends the signature of an order: the master runs it.
-    pub async fn validate(&self, challenge: &str, sig: &str, token: &str) -> Result<Value, String> {
+    /// Sends the signature of an order by the admin key `kid`: the master runs it.
+    pub async fn validate(&self, challenge: &str, kid: &str, sig: &str, token: &str) -> Result<Value, String> {
         let (base, _) = self.order(challenge).ok_or("no such order")?;
         let reply = self
             .http
             .post(format!("{base}validateOrder"))
             .bearer_auth(token)
-            .json(&json!({"challenge": challenge, "sig": sig}))
+            .json(&json!({"challenge": challenge, "kid": kid, "sig": sig}))
             .send()
             .await;
         self.orders.lock().unwrap().remove(challenge); // one try per signature

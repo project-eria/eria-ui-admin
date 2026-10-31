@@ -140,10 +140,13 @@ export interface EnrollmentRequest {
 /** An admin request the admin's phone may validate (AUTH-DESIGN §3.5). */
 export interface Validation {
 	request: string;
-	kind: 'admin-session';
+	kind: 'admin-session' | 'order';
 	/** The computer that asks. */
 	origin: string;
 	expires: number;
+	/** An order to the master: its verb and canonical facts (JSON). */
+	verb?: string;
+	facts?: string;
 }
 
 /** An open enrollment request, as the admin sees it: no code, they type it. */
@@ -566,13 +569,18 @@ export class EriaClient {
 		return this.transport.call('master_read', { name });
 	}
 	/** Invokes a master action with the admin token (Rust side). An order
-	 * answers {order}: it runs once validated with `masterValidate`. */
+	 * answers {order}: it runs once validated, `masterValidate` or `masterPhone`. */
 	masterAction(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
 		return this.transport.call('master_action', { name, value });
 	}
 	/** Signs an order with the YubiKey (PIN, then touch): the master runs it. */
 	masterValidate(id: string, pin: string): Promise<unknown> {
 		return this.transport.call('master_validate', { id, pin });
+	}
+	/** Whether the admin's phone signed the order: the master's result once
+	 * it ran, null while it waits. */
+	masterPhone(id: string, phone: string): Promise<unknown> {
+		return this.transport.call('master_phone', { id, phone });
 	}
 	/** Gives up an order. */
 	async masterForget(id: string) {

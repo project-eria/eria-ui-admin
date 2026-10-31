@@ -322,13 +322,15 @@ export function mockRust() {
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
-						return { order: { id: 'ch1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } } } } };
+						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } } } } };
 					return masterAction(String(a.name));
 				case 'master_validate':
 				case 'admin_validate':
 					return yubikey(String(a.pin));
 				case 'admin_revoke_all':
 					return yubikey(String(a.pin)).then(() => adminCall('POST', '/v1/terminals/revoke-all', null));
+				case 'master_phone':
+					return null;
 				case 'master_forget':
 					return null;
 				case 'set_master_url':
@@ -357,7 +359,10 @@ export function mockRust() {
 					return me;
 				case 'validations':
 					if (!location.search.includes('bio')) throw 'denied';
-					return [{ request: 'q1', kind: 'admin-session', origin: 'MacOS25', expires: Date.now() / 1000 + 280 }];
+					return [
+						{ request: 'q1', kind: 'admin-session', origin: 'MacOS25', expires: Date.now() / 1000 + 280 },
+						{ request: 'o1', kind: 'order', origin: 'MacOS25', expires: Date.now() / 1000 + 280, verb: 'deployApp', facts: JSON.stringify({ app: 'service-weather', version: '1.4.0', configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { sha256: '51d1d871a4bc0149' } } }) }
+					];
 				case 'validate_admin':
 					return null;
 				case 'admin_session_ready':

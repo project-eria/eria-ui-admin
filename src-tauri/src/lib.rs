@@ -16,7 +16,7 @@ mod themes;
 mod yubikey;
 
 use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use channel::Channel;
 use discovery::{Discovery, Found};
 use master::{FoundMaster, Master};
@@ -268,8 +268,10 @@ async fn master_read(
 }
 
 /// Invokes an action of the master with the admin token, never shown. An
-/// order answers {order: {id, verb, facts}}: it runs once the YubiKey signs
-/// it (`master_validate`).
+/// order answers {order: {id, verb, facts, phone}}: it runs once the YubiKey
+/// signs it (`master_validate`), or the admin's phone (`master_phone`), to
+/// which auth carries it (`phone`: its request there, null when auth
+/// refused).
 #[tauri::command]
 async fn master_action(
     name: String,
@@ -281,15 +283,37 @@ async fn master_action(
 ) -> Result<Value, String> {
     let token = channel.inner().clone().admin_token().await?;
     let base = master.base(&store, &discovery).await.ok_or("master not found")?;
-    let validator = store
-        .validator()
-        .and_then(|pem| auth::validator_key(&pem).ok())
-        .map(|raw| auth::kid("p256", &raw))
-        .unwrap_or_default();
-    match master.act(&base, &name, value, &token, &validator).await? {
-        Ok(out) => Ok(out),
-        Err(o) => Ok(json!({"order": {"id": o.challenge, "verb": o.verb, "facts": o.facts}})),
-    }
+    let o = match master.act(&base, &name, value, &token).await? {
+        Ok(out) => return Ok(out),
+        Err(o) => o,
+    };
+    let phone = channel
+        .inner()
+        .clone()
+        .admin_call("POST", "/v1/orders", Some(json!({"challenge": o.challenge, "verb": o.verb, "facts": o.facts})))
+        .await
+        .ok()
+        .map(|v| v["request"].clone());
+    let facts: Value = serde_json::from_str(&o.facts).unwrap_or(Value::Null);
+    Ok(json!({"order": {"id": o.challenge, "verb": o.verb, "facts": facts, "phone": phone}}))
+}
+
+/// Whether the admin's phone signed the order (its request at auth): the
+/// master then runs it and this answers its result; null while it waits.
+#[tauri::command]
+async fn master_phone(
+    id: String,
+    phone: String,
+    master: State<'_, Arc<Master>>,
+    channel: State<'_, Arc<Channel>>,
+) -> Result<Value, String> {
+    let signed = channel.inner().clone().admin_call("GET", &format!("/v1/orders/{phone}"), None).await?;
+    let (Some(kid), Some(sig)) = (signed["kid"].as_str(), signed["sig"].as_str()) else {
+        return Ok(Value::Null);
+    };
+    let sig = STANDARD.decode(sig).map_err(|e| e.to_string())?;
+    let token = channel.inner().clone().admin_token().await?;
+    master.validate(&id, kid, &URL_SAFE_NO_PAD.encode(sig), &token).await
 }
 
 /// Signs an order with the YubiKey (its PIV PIN, then a touch) and sends it:
@@ -299,10 +323,13 @@ async fn master_validate(
     id: String,
     pin: String,
     master: State<'_, Arc<Master>>,
+    store: State<'_, Arc<Store>>,
     channel: State<'_, Arc<Channel>>,
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
     let (_, msg) = master.order(&id).ok_or("no such order")?;
+    let pem = store.validator().ok_or("no YubiKey registered on this computer")?;
+    let kid = auth::kid("p256", &auth::validator_key(&pem)?);
     let app = app.clone();
     let sig = tauri::async_runtime::spawn_blocking(move || {
         yubikey::sign(&pin, msg.as_bytes(), || {
@@ -312,7 +339,7 @@ async fn master_validate(
         .await
         .map_err(|e| e.to_string())??;
     let token = channel.inner().clone().admin_token().await?;
-    master.validate(&id, &URL_SAFE_NO_PAD.encode(sig), &token).await
+    master.validate(&id, &kid, &URL_SAFE_NO_PAD.encode(sig), &token).await
 }
 
 /// The admin gave up an order: forgotten here, it expires at the master.
@@ -538,6 +565,7 @@ pub fn run() {
             master_read,
             master_action,
             master_validate,
+            master_phone,
             admin_revoke_all,
             validations,
             validate_admin,

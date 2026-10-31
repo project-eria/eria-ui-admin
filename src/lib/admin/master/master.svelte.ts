@@ -3,7 +3,8 @@
 // (the admin token is added on the Rust side, which reaches the master
 // directly on the LAN, found over mDNS or at a typed address). An order
 // (deploy, accept, write a config) waits in `master.order` until the admin
-// signs it with the YubiKey in OrderDialog (AUTH-DESIGN §3.5).
+// validates it in OrderDialog, on their phone or with the YubiKey
+// (AUTH-DESIGN §3.5).
 import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
 
@@ -13,7 +14,7 @@ export const master = $state({
 	/** Where it was found, or typed. */
 	url: '',
 	typed: false,
-	/** The order waiting for the YubiKey, shown by OrderDialog. */
+	/** The order waiting for a validation, shown by OrderDialog. */
 	order: null as Order | null,
 	/** What the last validated order did, for the screen that asked it. */
 	done: '',
@@ -91,6 +92,8 @@ export interface Order {
 	verb: string;
 	/** What the signature covers, as the master computed it. */
 	facts: Record<string, unknown>;
+	/** Its request at auth, for the admin's phone (null: YubiKey only). */
+	phone: string | null;
 	done: (out: unknown) => void;
 	failed: (e: Error) => void;
 }
@@ -99,7 +102,7 @@ export interface Order {
  * once validated, and fails when given up. */
 export async function act(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
 	let out = await client.masterAction(name, value);
-	const order = (out as { order?: { id: string; verb: string; facts: Record<string, unknown> } } | null)?.order;
+	const order = (out as { order?: Omit<Order, 'done' | 'failed'> } | null)?.order;
 	if (order) {
 		out = await new Promise((done, failed) => (master.order = { ...order, done, failed }));
 	}

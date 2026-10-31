@@ -1,38 +1,52 @@
 <script lang="ts">
-	// An order to the master (deploy, accept, write a config) waits for the
-	// YubiKey (AUTH-DESIGN §3.5, design « Moment YubiKey »): what it does and
-	// its fingerprints (8 hex characters in two groups, to recognise them; the
-	// full sha256 is signed), then the YubiKey's PIN and a touch. The key has
-	// no screen of its own: it signs what this computer shows.
+	// An order to the master (deploy, accept, write a config) waits for a
+	// validation (AUTH-DESIGN §3.5, design « Moment YubiKey »): what it does
+	// and its fingerprints, then Face ID on the admin's phone, which shows
+	// the order itself, or the YubiKey's PIN and a touch. The key has no
+	// screen of its own: it signs what this computer shows.
+	import LoaderIcon from '@lucide/svelte/icons/loader-circle';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
 	import { client } from '#lib/client/eria.ts';
+	import { orderDetails, orderSummary } from '#lib/order.ts';
 	import { master } from './master/master.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let busy = $state(false);
 
 	const order = $derived(master.order);
-	const text = (v: unknown) => (v == null ? '' : String(v));
-	const short = (v: unknown) => text(v).slice(0, 4) + ' ' + text(v).slice(4, 8);
+	const summary = $derived(order ? orderSummary(order.verb, order.facts) : '');
+	const details = $derived(order ? orderDetails(order.facts) : []);
 
-	const summary = $derived.by(() => {
-		if (!order) return '';
-		const f = order.facts;
-		const says = (m as unknown as Record<string, (p: Record<string, string>) => string>)[`order_${order.verb}`];
-		const params = { app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node) };
-		return says ? says(params) : order.verb;
-	});
+	function finish(out: unknown) {
+		const o = order!;
+		master.done = m.order_done({ summary });
+		master.order = null;
+		o.done(out);
+	}
 
-	// The signed facts, fingerprints shortened: artifacts by platform, sha256, configHash.
-	const details = $derived.by(() => {
-		if (!order) return [];
-		const f = order.facts;
-		const rows: [string, string][] = [];
-		for (const [platform, a] of Object.entries((f.assets ?? {}) as Record<string, { sha256: string }>)) rows.push([platform, short(a.sha256)]);
-		if (f.sha256) rows.push(['sha256', short(f.sha256)]);
-		if (f.configHash) rows.push(['config', short(f.configHash)]);
-		return rows;
+	// Meanwhile the admin's phone may sign it: the master runs it at once.
+	$effect(() => {
+		const o = order;
+		if (!o?.phone) return;
+		const timer = setInterval(async () => {
+			if (busy) return; // the YubiKey is signing
+			try {
+				const out = await client.masterPhone(o.id, o.phone!);
+				if (out !== null && master.order === o) {
+					clearInterval(timer);
+					finish(out);
+				}
+			} catch (err) {
+				// Gone at auth (expired), or refused by the master.
+				clearInterval(timer);
+				if (master.order === o) {
+					master.order = null;
+					o.failed(err instanceof Error ? err : new Error(String(err)));
+				}
+			}
+		}, 2000);
+		return () => clearInterval(timer);
 	});
 
 	async function cancel() {
@@ -43,11 +57,7 @@
 	}
 
 	async function sign(pin: string) {
-		const o = order!;
-		const out = await client.masterValidate(o.id, pin);
-		master.done = m.order_done({ summary });
-		master.order = null;
-		o.done(out);
+		finish(await client.masterValidate(order!.id, pin));
 	}
 </script>
 
@@ -70,6 +80,12 @@
 					</dl>
 				{/if}
 			</div>
+			{#if order.phone}
+				<p role="status" class="flex items-center gap-2.5 rounded-lg border border-dashed border-input px-4 py-3">
+					<LoaderIcon class="size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />{m.order_wait_phone()}
+				</p>
+				<h3 class="font-semibold">{m.admin_or_yubikey()}</h3>
+			{/if}
 			<YubikeyPrompt {sign} back={{ label: m.edit_cancel(), run: cancel }} bind:busy />
 		{/if}
 	</Dialog.Content>

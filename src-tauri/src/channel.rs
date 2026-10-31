@@ -788,15 +788,27 @@ impl Channel {
     }
 
     /// The admin's phone validates a request with Face ID: the prompt says
-    /// what, from auth's own list (never from the interface).
+    /// what, from auth's own list (never from the interface). An order to the
+    /// master is signed as the master checks it, challenge ‖ verb ‖ facts.
     pub async fn validate_admin(self: &Arc<Self>, request: &str) -> Result<(), String> {
         let list = self.validations().await?;
         let v = list
             .as_array()
             .and_then(|l| l.iter().find(|v| v["request"] == request))
             .ok_or("no such request, or expired")?;
-        let reason = format!("Ouvrir une session admin sur {}", v["origin"].as_str().unwrap_or("?"));
         let bio = Bio::load(&self.server_id()?).ok_or("no bio key: Face ID changed or not set up")?;
+        if v["kind"] == "order" {
+            let field = |k: &str| v[k].as_str().unwrap_or_default();
+            let (challenge, verb, facts) = (field("challenge"), field("verb"), field("facts"));
+            let reason = order_reason(verb, &serde_json::from_str(facts).unwrap_or(Value::Null));
+            let msg = format!("{challenge}{verb}{facts}");
+            let sig = tokio::task::block_in_place(|| bio.sign(msg.as_bytes(), &reason))?;
+            let reply = auth::call(self, "POST", &format!("/v1/orders/{request}/sign"), None,
+                Some(&json!({"kid": bio.kid(), "sig": STANDARD.encode(sig)})))
+                .await?;
+            return reply.ok().then_some(()).ok_or_else(|| "validation refused".into());
+        }
+        let reason = format!("Ouvrir une session admin sur {}", v["origin"].as_str().unwrap_or("?"));
         let proof = auth::proof(self, &bio.kid(), auth::DOMAIN_VALIDATE, request, |m| {
             tokio::task::block_in_place(|| bio.sign(m, &reason))
         })
@@ -914,9 +926,46 @@ pub fn ws_url(server: &str) -> Result<url::Url, String> {
     Ok(url)
 }
 
+
+/// What Face ID shows for an order to the master: what it does, and the
+/// first fingerprint shortened (to recognise it; the full one is signed).
+fn order_reason(verb: &str, facts: &Value) -> String {
+    let f = |k: &str| facts[k].as_str().unwrap_or("?");
+    let what = match verb {
+        "deployApp" => format!("Déployer {} {}", f("app"), f("version")),
+        "setAppVersion" => format!("Passer {} en version {}", f("app"), f("version")),
+        "setAppConfig" => format!("Écrire la configuration de {}", f("app")),
+        "setAppPlacement" => format!("Déplacer {}", f("app")),
+        "deployDevice" => format!("Installer {} {} sur l'appareil {}", f("app"), f("version"), f("device")),
+        "undeployDevice" => format!("Remettre le firmware de base sur l'appareil {}", f("device")),
+        "acceptDevice" => format!("Accepter l'appareil {}", f("device")),
+        "acceptNode" => format!("Accepter le nœud {}", f("node")),
+        _ => format!("Ordre {verb}"),
+    };
+    // serde_json keeps keys sorted: the same platform as the computer's first row.
+    let print = facts["assets"]
+        .as_object()
+        .and_then(|a| a.values().next())
+        .and_then(|a| a["sha256"].as_str())
+        .or(facts["sha256"].as_str())
+        .or(facts["configHash"].as_str());
+    match print {
+        Some(p) if p.len() >= 8 => format!("{what} ({} {})", &p[..4], &p[4..8]),
+        _ => what,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ws_url;
+    use super::{order_reason, ws_url};
+
+    #[test]
+    fn order_prompt() {
+        let facts = serde_json::json!({"app": "weather", "version": "1.2.0",
+            "assets": {"linux/amd64": {"sha256": "aaaa1111"}, "linux/arm64": {"sha256": "bbbb2222"}}});
+        assert_eq!(order_reason("deployApp", &facts), "Déployer weather 1.2.0 (aaaa 1111)");
+        assert_eq!(order_reason("acceptNode", &serde_json::json!({"node": "core1"})), "Accepter le nœud core1");
+    }
 
     #[test]
     fn channel_address() {
