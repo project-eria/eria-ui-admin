@@ -276,7 +276,7 @@ export function mockRust() {
 					return masterAction(String(a.name));
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
-					if (['deployApp', 'setAppVersion', 'setAppConfig', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
+					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
 						return { order: { id: 'ch1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } } } } };
 					return masterAction(String(a.name));
 				case 'master_validate':

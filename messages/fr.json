@@ -786,5 +786,6 @@
 	"order_undeployDevice": "Remettre le firmware de base sur l'appareil {device}",
 	"order_acceptDevice": "Accepter l'appareil {device}",
 	"order_acceptNode": "Accepter le nœud {node}",
-	"order_details": "Détail signé"
+	"order_details": "Détail signé",
+	"order_setAppPlacement": "Déplacer {app} (nouveau placement)"
 }
