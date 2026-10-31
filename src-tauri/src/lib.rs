@@ -385,10 +385,16 @@ async fn login(profile: i64, pin: String, channel: State<'_, Arc<Channel>>) -> R
     channel.inner().clone().login(profile, &pin).await
 }
 
-/// Whether this terminal signs in with Face ID or Touch ID (a phone).
+/// The phone's bio key as auth knows it; a voided one is replaced at once.
 #[tauri::command]
-fn has_bio(channel: State<'_, Arc<Channel>>) -> bool {
-    channel.has_bio()
+async fn bio_state(channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().bio_state().await
+}
+
+/// Asks again for a bio key the admin refused.
+#[tauri::command]
+async fn bio_renew(channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().bio_renew().await
 }
 
 /// Signs the phone's owner in with Face ID or Touch ID.
@@ -473,6 +479,12 @@ async fn admin_session_ready(request: String, channel: State<'_, Arc<Channel>>) 
 #[tauri::command]
 async fn admin_set_validator(terminal: String, pin: String, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
     channel.inner().clone().admin_set_validator(&terminal, &pin).await
+}
+
+/// eria-ui-admin: confirms the new bio key of the admin's phone, with the YubiKey.
+#[tauri::command]
+async fn admin_confirm_bio(terminal: String, pin: String, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().admin_confirm_bio(&terminal, &pin).await
 }
 
 /// eria-ui-admin: revokes every terminal but this computer, with the YubiKey.
@@ -571,6 +583,7 @@ pub fn run() {
             validate_admin,
             admin_session_ready,
             admin_set_validator,
+            admin_confirm_bio,
             master_forget,
             find_masters,
             add_master,
@@ -586,7 +599,8 @@ pub fn run() {
             sign_in_names,
             login,
             logout,
-            has_bio,
+            bio_state,
+            bio_renew,
             login_bio,
             profile,
             gesture,

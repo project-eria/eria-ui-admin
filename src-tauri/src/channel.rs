@@ -71,6 +71,9 @@ pub struct Channel {
     /// This terminal's open enrollment request: its id, and {code, expires}
     /// shown until the admin types the code (§1.2).
     request: Mutex<Option<(String, Value)>>,
+    /// One bio state at a time: two screens asking at launch must not each
+    /// make a key (only the last would stay in the keychain).
+    bio: tokio::sync::Mutex<()>,
 }
 
 impl Channel {
@@ -92,6 +95,7 @@ impl Channel {
             gesture: AtomicBool::new(false),
             enrollment: Mutex::default(),
             request: Mutex::default(),
+            bio: tokio::sync::Mutex::default(),
         })
     }
 
@@ -623,10 +627,62 @@ impl Channel {
         Ok(profile)
     }
 
-    /// Whether this terminal has a bio key: a phone signs its owner in with
-    /// it, never with a PIN (§2.5).
-    pub fn has_bio(&self) -> bool {
-        self.server_id().ok().and_then(|s| Bio::load(&s)).is_some()
+    /// The phone's bio key as auth knows it (AUTH-DESIGN §1.2 « nouvelle clé
+    /// biométrique »): active, pending (waiting for the admin), refused (the
+    /// admin said no) or none (no biometry). A key iOS voided after a
+    /// biometric change is not found: a new one goes to auth at once, signed
+    /// by the identity key, and waits for the admin. `print` is what the
+    /// admin compares, 8 hex characters of the key's sha256.
+    /// ponytail: detection relies on iOS no longer finding the voided key;
+    /// compare LAContext's domain state if it ever still finds it.
+    pub async fn bio_state(self: &Arc<Self>) -> Result<Value, String> {
+        let _one = self.bio.lock().await;
+        let server = self.server_id()?;
+        let id = Identity::load(&server).ok_or("not enrolled")?;
+        let (bio, fresh) = match Bio::load(&server) {
+            Some(bio) => (bio, false),
+            None => match Bio::create(&server) {
+                Ok(bio) => (bio, true),
+                Err(_) => return Ok(json!({"state": "none"})), // no biometry: an ordinary terminal
+            },
+        };
+        let print = {
+            use sha2::{Digest, Sha256};
+            let raw = STANDARD.decode(bio.key_in()["key"].as_str().unwrap_or_default()).unwrap_or_default();
+            Sha256::digest(&raw)[..4].iter().map(|b| format!("{b:02X}")).collect::<String>()
+        };
+        let reply = if fresh {
+            let proof = auth::proof(self, &id.kid(), auth::DOMAIN_NEW_BIO, &bio.kid(), |m| Ok(id.sign(m))).await;
+            let reply = match proof {
+                Ok(proof) => auth::call(self, "POST", "/v1/bio", None, Some(&json!({"proof": proof, "key": bio.key_in()}))).await,
+                Err(e) => Err(e),
+            };
+            if !reply.as_ref().is_ok_and(|r| r.ok()) {
+                Bio::forget(&server); // not sent: made again next time
+            }
+            reply?
+        } else {
+            let proof = auth::proof(self, &id.kid(), auth::DOMAIN_BIO_STATE, "", |m| Ok(id.sign(m))).await?;
+            auth::call(self, "POST", "/v1/bio/state", None, Some(&json!({"proof": proof}))).await?
+        };
+        if !reply.ok() {
+            return Err(reply.error());
+        }
+        let known = reply.body["print"].as_str() == Some(print.as_str());
+        let state = match reply.body["state"].as_str() {
+            Some(s @ ("active" | "pending")) if known => s,
+            _ => "refused", // auth has none, or another one: this key is void
+        };
+        Ok(json!({"state": state, "since": reply.body["since"], "print": print, "validator": reply.body["validator"]}))
+    }
+
+    /// Asks again for a bio key the admin refused: a fresh one waits.
+    pub async fn bio_renew(self: &Arc<Self>) -> Result<Value, String> {
+        {
+            let _one = self.bio.lock().await;
+            Bio::forget(&self.server_id()?);
+        }
+        self.bio_state().await
     }
 
     /// Signs the phone's owner in with the bio key: iOS shows its Face ID or
@@ -853,6 +909,23 @@ impl Channel {
         })
         .await?;
         self.admin_call("POST", &format!("/v1/terminals/{terminal}/validator"), Some(json!({"proof": proof}))).await
+    }
+
+    /// Confirms the new bio key of the admin's phone, signed by the YubiKey
+    /// (§1.2): that key opens the administration.
+    pub async fn admin_confirm_bio(self: &Arc<Self>, terminal: &str, pin: &str) -> Result<Value, String> {
+        let pem = self.store.validator().ok_or("no YubiKey registered on this computer")?;
+        let kid = auth::kid("p256", &auth::validator_key(&pem)?);
+        let pin = pin.to_string();
+        let proof = auth::proof(self, &kid, auth::DOMAIN_CONFIRM_BIO, terminal, |m| {
+            tokio::task::block_in_place(|| {
+                crate::yubikey::sign(&pin, m, || {
+                    let _ = self.app.emit("eria://yubikey", "touch");
+                })
+            })
+        })
+        .await?;
+        self.admin_call("POST", &format!("/v1/terminals/{terminal}/bio"), Some(json!({"proof": proof}))).await
     }
 
     /// Revokes every terminal but this computer (§1.2), signed by the

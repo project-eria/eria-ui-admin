@@ -128,6 +128,19 @@ export interface TerminalRecord {
 	/** A phone whose Face ID validates the admin's requests. */
 	validator?: boolean;
 	lastSeen?: number;
+	/** A new bio key after a biometric change, waiting for the admin (AUTH-DESIGN §1.2). */
+	bioPending?: { since: number; print: string; kid: string; key: string };
+}
+
+/** This phone's bio key as auth knows it: active, pending (the admin
+ * confirms it), refused, or none (no biometry). print: 8 hex characters the
+ * admin compares. */
+export interface BioState {
+	state: 'active' | 'pending' | 'refused' | 'none';
+	since?: number;
+	print?: string;
+	/** The admin's phone: the YubiKey confirms its new key. */
+	validator?: boolean;
 }
 
 /** This terminal's enrollment request (AUTH-DESIGN §1.2): the code it shows
@@ -388,9 +401,18 @@ export class EriaClient {
 	enrollmentRequest(): Promise<EnrollmentRequest | null> {
 		return this.transport.call('enrollment_request');
 	}
+	/** This phone's bio key; a key iOS voided (Face ID changed) is replaced
+	 * at once by one waiting for the admin (AUTH-DESIGN §1.2). */
+	bioState(): Promise<BioState> {
+		return this.transport.call('bio_state');
+	}
+	/** Asks again for a bio key the admin refused. */
+	bioRenew(): Promise<BioState> {
+		return this.transport.call('bio_renew');
+	}
 	/** Whether this terminal signs in with Face ID or Touch ID (a phone, AUTH-DESIGN §2.5). */
-	hasBio(): Promise<boolean> {
-		return this.transport.call('has_bio');
+	async hasBio(): Promise<boolean> {
+		return (await this.bioState()).state === 'active';
 	}
 	/** Signs the phone's owner in: iOS shows its Face ID or Touch ID prompt. */
 	async loginBio(): Promise<Profile> {
@@ -416,6 +438,14 @@ export class EriaClient {
 	/** Makes a phone a validator of the admin's requests; the YubiKey signs it. */
 	async setValidator(terminal: string, pin: string) {
 		await this.transport.call('admin_set_validator', { terminal, pin });
+	}
+	/** Confirms a phone's new bio key; the admin's own phone needs the YubiKey (pin). */
+	async confirmBio(terminal: string, pin?: string) {
+		if (pin === undefined) await this.adminCall('POST', `/v1/terminals/${terminal}/bio`, {});
+		else await this.transport.call('admin_confirm_bio', { terminal, pin });
+	}
+	async refuseBio(terminal: string) {
+		await this.adminCall('DELETE', `/v1/terminals/${terminal}/bio`);
 	}
 	async removeValidator(terminal: string) {
 		await this.adminCall('DELETE', `/v1/terminals/${terminal}/validator`);

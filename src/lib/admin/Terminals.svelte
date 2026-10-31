@@ -17,7 +17,9 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
+	import ScanFaceIcon from '@lucide/svelte/icons/scan-face';
 	import RequestDialog from './RequestDialog.svelte';
+	import BioDialog from './BioDialog.svelte';
 	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -45,6 +47,11 @@
 	// A phone made a validator of the admin's requests: the YubiKey signs it.
 	let validatorFor = $state<Row | null>(null);
 	let validatorBusy = $state(false);
+	// A phone's new Face ID key, checked in BioDialog.
+	let bioFor = $state<Row | null>(null);
+	const bioPending = $derived(terminals.filter((t) => t.bioPending));
+	const ownerName = (t: TerminalRecord | null) => profiles.find((p) => p.id === t?.owner)?.name ?? '';
+	const print = (p: string) => p.replace(/(.{4})(?=.)/, '$1 ');
 	let revokeBusy = $state(false);
 	// Sheet: the terminal edited and its draft.
 	let editing = $state<Row | null>(null);
@@ -151,6 +158,12 @@
 		}
 	}
 
+	async function bioDone(text: string) {
+		bioFor = null;
+		status = text;
+		await load();
+	}
+
 	async function revokeAll(pin: string) {
 		const { revoked } = await client.revokeAll(pin);
 		revoking = false;
@@ -179,6 +192,28 @@
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
 <div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+
+{#if bioPending.length}
+	<section aria-labelledby="bio" class="grid gap-3">
+		<div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+			<h2 id="bio" class="text-lg font-bold">{m.bio_heading({ count: bioPending.length })}</h2>
+			<p class="text-muted-foreground">{m.bio_intro()}</p>
+		</div>
+		{#each bioPending as t (t.id)}
+			<div class="flex flex-wrap items-center gap-4 rounded-xl border-2 border-warning bg-card px-5 py-4">
+				<ScanFaceIcon class="size-7 shrink-0 text-warning" aria-hidden="true" />
+				<div class="grid flex-[1_1_20rem] gap-1">
+					<p class="text-lg font-bold">{t.name}</p>
+					<p class="text-muted-foreground">
+						{m.bio_row({ time: time(t.bioPending!.since) })}
+						<span class="font-mono font-bold text-foreground">{print(t.bioPending!.print)}</span>
+					</p>
+				</div>
+				<Button onclick={() => (bioFor = t)}>{m.bio_check()}<span class="sr-only"> {t.name}</span></Button>
+			</div>
+		{/each}
+	</section>
+{/if}
 
 {#if requests.length}
 	<section aria-labelledby="requests" class="grid gap-3">
@@ -231,6 +266,9 @@
 								<span class="inline-flex items-center gap-2 rounded-full bg-warning/10 px-2.5 py-1 font-semibold text-warning">
 									<TriangleAlertIcon class="size-4" aria-hidden="true" />{m.terminal_stale({ days: stale })}
 								</span>
+							{:else if t.bioPending}
+								<span class="inline-flex items-center gap-2 rounded-full bg-warning/10 px-2.5 py-1 font-semibold text-warning">{m.terminal_bio_pending()}</span>
+								<span class="text-muted-foreground"> · {m.terminal_bio_ordinary()}</span>
 							{:else if t.status === 'active'}
 								<span class="inline-flex items-center gap-2 font-semibold text-success"><span class="size-2.5 rounded-full bg-success" aria-hidden="true"></span>{statusName('active')}</span>
 								{#if t.lastSeen}<span class="text-muted-foreground"> · {m.terminal_seen({ when: ago(t.lastSeen) })}</span>{/if}
@@ -304,6 +342,8 @@
 		<YubikeyPrompt sign={makeValidator} back={{ label: m.edit_cancel(), run: () => (validatorFor = null) }} bind:busy={validatorBusy} />
 	</Dialog.Content>
 </Dialog.Root>
+
+<BioDialog terminal={bioFor} owner={ownerName(bioFor)} onclose={() => (bioFor = null)} ondone={bioDone} />
 
 <Dialog.Root open={revoking} onOpenChange={(o) => !o && !revokeBusy && (revoking = false)}>
 	<Dialog.Content class="gap-5 sm:max-w-lg" showCloseButton={false}>

@@ -25,6 +25,8 @@
 	let pinInput = $state<HTMLInputElement | null>(null);
 	// A phone signs its owner in with Face ID or Touch ID, never a PIN (AUTH-DESIGN §2.5).
 	let bio = $state<boolean | null>(null);
+	// Face ID changed: a new key waits for the admin (BioNotice says so); no PIN either.
+	let waiting = $state(false);
 
 	async function loginBio() {
 		busy = true;
@@ -42,8 +44,10 @@
 	const keypad = $derived(isTouch());
 
 	onMount(async () => {
-		bio = await client.hasBio().catch(() => false);
-		if (bio) return;
+		const state = (await client.bioState().catch(() => null))?.state;
+		bio = state === 'active';
+		waiting = state === 'pending' || state === 'refused';
+		if (bio || waiting) return;
 		try {
 			profiles = await client.signInProfiles();
 			if (profiles.length === 1) selected = String(profiles[0].id);
@@ -94,7 +98,7 @@
 			<Card.Footer><Button class="w-full" size="lg" disabled={busy} onclick={loginBio}><ScanFaceIcon />{m.login_bio_button()}</Button></Card.Footer>
 		</Card.Root>
 	</div>
-{:else if bio === false}
+{:else if bio === false && !waiting}
 	<div class="grid place-items-center py-6">
 		<Card.Root class="w-full max-w-md">
 			<form onsubmit={submit} novalidate class="grid gap-6">

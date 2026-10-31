@@ -54,7 +54,10 @@ let records: TerminalRecord[] = [
 	{ id: 't2', name: 'Entrée', type: 'fixed', zone: 'entree', floor: 1, roomOnly: false, status: 'pending', enrolled: Date.now() / 1000 - 120, device: 'eria-ui-app 0.4 · android' },
 	{ id: 't3', name: 'Cuisine', type: 'fixed', zone: 'cuisine', floor: 2, roomOnly: true, status: 'active', lastSeen: Date.now() / 1000 - 4 * 86400 },
 	{ id: 't4', name: 'Salle de bain', type: 'fixed', zone: 'sdb', floor: 5, roomOnly: false, status: 'blocked' },
-	{ id: 't5', name: 'iPhone Cédric', type: 'phone', floor: 1, roomOnly: false, owner: 2, status: 'active', lastSeen: Date.now() / 1000 }
+	{ id: 't5', name: 'iPhone Cédric', type: 'phone', floor: 1, roomOnly: false, owner: 2, status: 'active', lastSeen: Date.now() / 1000, validator: true,
+		bioPending: { since: Date.now() / 1000 - 300, print: 'B07E55D2', kid: 'fmVW9VkupdxizAW8CMR4Xx-VcIouOxDrISF2J_JQeZU', key: 'BNAYdkZu0l3hZp3t7yKjiJLfXghpbD7itqnfS6fIg0Ar9k_CBnZ8_VXks5MlQmNVDOre6Yiqfx81TeGI4zc3IO0' } },
+	{ id: 't6', name: 'Téléphone de Léa', type: 'phone', floor: 3, roomOnly: false, owner: 2, status: 'active', lastSeen: Date.now() / 1000,
+		bioPending: { since: Date.now() / 1000 - 120, print: '3F9A21C4', kid: 'k6', key: 'x' } }
 ];
 
 // Enrollment requests of terminals waiting for the admin (AUTH-DESIGN §1.2).
@@ -216,6 +219,7 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 			return { ok: true };
 		default: {
 			const op = path.split('/')[4];
+			if (op === 'bio') records = records.map((t) => (t.id === id ? { ...t, bioPending: undefined } : t));
 			const status = { confirm: 'active', block: 'blocked', unblock: 'active' }[op as string];
 			if (status) records = records.map((t) => (t.id === id ? { ...t, status: status as TerminalRecord['status'] } : t));
 			if (op === 'enrollment') return { terminal: id, secret: 'x', code: 'P42QMXK7', expires: Date.now() / 1000 + 600 };
@@ -351,8 +355,15 @@ export function mockRust() {
 					return me;
 				case 'enrollment':
 					return location.search.includes('enroll') ? 'none' : 'enrolled';
-				case 'has_bio':
-					return location.search.includes('bio');
+				case 'bio_state':
+				case 'bio_renew': {
+					// ?bio: active; ?bio=pending|refused: Face ID changed.
+					const q = new URLSearchParams(location.search).get('bio');
+					if (q === null) return { state: 'none' };
+					return { state: q || 'active', since: Date.now() / 1000 - 300, print: '3F9A21C4' };
+				}
+				case 'admin_confirm_bio':
+					return yubikey(String(a.pin)).then(() => adminCall('POST', `/v1/terminals/${a.terminal}/bio`, {}));
 				case 'login_bio':
 					me = profiles[1] ?? null;
 					void emit('eria://profile', me);

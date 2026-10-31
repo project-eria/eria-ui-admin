@@ -26,6 +26,9 @@ pub const DOMAIN_VALIDATE: &str = "eria-admin-validate-v1";
 pub const DOMAIN_REVOKE_ALL: &str = "eria-revoke-all-v1";
 pub const DOMAIN_ADD_VALIDATOR: &str = "eria-add-validator-v1";
 pub const DOMAIN_PENDING: &str = "eria-validations-v1";
+pub const DOMAIN_NEW_BIO: &str = "eria-new-bio-v1";
+pub const DOMAIN_BIO_STATE: &str = "eria-bio-state-v1";
+pub const DOMAIN_CONFIRM_BIO: &str = "eria-confirm-bio-v1";
 
 const MAX_REPLY: usize = 4 << 20;
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);

@@ -54,6 +54,7 @@
 	import { ADMIN } from '#lib/mode.ts';
 	import OrderDialog from '#lib/admin/OrderDialog.svelte';
 	import Validations from '#lib/Validations.svelte';
+	import BioNotice from '#lib/BioNotice.svelte';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
@@ -468,7 +469,7 @@
 					{/each}
 				</div>
 				<!-- The admin's phone: requests to validate with Face ID, above everything. -->
-				{#if !ADMIN}<Validations />{/if}
+				{#if !ADMIN}<BioNotice /><Validations />{/if}
 				{#if ADMIN && enrolling}
 					<Enroll />
 				{:else if gated && path !== '/login' && !app.connected}
