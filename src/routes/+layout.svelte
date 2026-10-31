@@ -15,6 +15,7 @@
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import UsersIcon from '@lucide/svelte/icons/users';
+	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
 	import NetworkIcon from '@lucide/svelte/icons/network';
 	import PackageIcon from '@lucide/svelte/icons/package';
@@ -72,6 +73,7 @@
 	const adminLinks = [
 		{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
 		{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
+		{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
 		{ href: '/things', label: m.nav_things, icon: CpuIcon },
 		{ href: '/master', label: m.nav_master, icon: NetworkIcon },
 		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },

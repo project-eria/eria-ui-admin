@@ -5,7 +5,7 @@
 // when import.meta.env.DEV and no Tauri runtime.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import type { Page, Profile, Service, Terminal, TerminalRecord } from './eria';
+import type { Page, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
 import type { Notice } from '../../sdk';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
@@ -61,6 +61,17 @@ let records: TerminalRecord[] = [
 ];
 
 // Enrollment requests of terminals waiting for the admin (AUTH-DESIGN §1.2).
+// Rights per Thing (auth): one waiting, two adopted.
+const read: Rule = { l: [9, 9, 8] };
+const command: Rule = { l: [9, 8, 0], c: 'never' };
+let rightsThings: ThingRights[] = [
+	{ id: 'urn:eria:dummy:rdc:garage', title: 'Porte du garage', types: ['GarageDoor'], seenTypes: ['GarageDoor'], functions: ['action/close/invoke', 'action/open/invoke', 'property/open/read'],
+		zones: ['garage'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } }, effective: {} },
+	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
+		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
+	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
+];
+
 let requests = [
 	{ id: 'r1', device: 'eria-ui-app 0.4 · ios', created: Date.now() / 1000 - 60, expires: Date.now() / 1000 + 540 },
 	{ id: 'r2', device: 'eria-ui-app 0.4 · android', created: Date.now() / 1000 - 180, expires: Date.now() / 1000 + 420 }
@@ -164,6 +175,26 @@ function masterAction(name: string): unknown {
 }
 
 // auth's administration, as the admin session reaches it.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function rightsCall(method: string, path: string, v: any): unknown {
+	const id = decodeURIComponent(path.split('/')[3] ?? '');
+	const op = path.split('/')[4];
+	const edit = (f: (t: ThingRights) => ThingRights) => (rightsThings = rightsThings.map((t) => (t.id === id ? f(t) : t)));
+	if (method === 'GET') return rightsThings;
+	if (path === '/v1/simulate') return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9 };
+	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
+	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes }));
+	if (op === 'zones') edit((t) => ({ ...t, zones: v }));
+	if (op === 'rules')
+		edit((t) => {
+			const target = v.state ? { ...(t.states?.[v.state] ?? {}) } : { ...t.rules };
+			if (v.rule) target[v.key] = v.rule;
+			else delete target[v.key];
+			return v.state ? { ...t, states: { ...t.states, [v.state]: target } } : { ...t, rules: target };
+		});
+	return { ok: true };
+}
+
 function adminCall(method: string, path: string, body: unknown): unknown {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const v = body as any; // loose on purpose: pretend data
@@ -172,6 +203,7 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 		records = records.map((t) => (t.id === 't1' ? t : { ...t, status: 'blocked' }));
 		return { revoked: records.length - 1 };
 	}
+	if (path.startsWith('/v1/things') || path === '/v1/simulate') return rightsCall(method, path, v);
 	switch (`${method} ${path.replace(/\/v1\/(\w+)\/[^/]+/, '/v1/$1/:id')}`) {
 		case 'GET /v1/profiles':
 			return profiles;
@@ -202,7 +234,7 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 			return records.at(-1);
 		}
 		case 'GET /v1/config':
-			return { terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
+			return { contexts: [{ id: 'away', label: 'Absent' }, { id: 'guests', label: 'Invités' }], terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
 		case 'POST /v1/terminals':
 			records = [...records, { ...v, id: `t${records.length + 1}`, status: 'new' }];
 			{

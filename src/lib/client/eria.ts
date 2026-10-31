@@ -110,6 +110,38 @@ export interface Terminal {
 }
 
 /** A terminal record in auth (eria-ui-admin, AUTH-DESIGN §1.2, §2.5). */
+/** A requirement (AUTH-DESIGN §2.4): level per locality (local, remote,
+ * outside; 0 = nobody) and, for a write or invoke, when a confirmation is
+ * needed. */
+export interface Rule {
+	l: [number, number, number];
+	c?: 'never' | 'outside' | 'remote' | 'always';
+}
+
+/** A Thing as auth sees it: its functions, defaults, the admin's rules, the
+ * overrides of the states, and the table it gets now. */
+export interface ThingRights {
+	id: string;
+	title: string;
+	types: string[];
+	seenTypes: string[];
+	functions: string[];
+	zones: string[];
+	adopted: boolean;
+	seen: number;
+	rules: Record<string, Rule>;
+	defaults: Record<string, Rule>;
+	effective: Record<string, Rule> | null;
+	states?: Record<string, Record<string, Rule>>;
+}
+
+export interface Simulation {
+	allow: boolean;
+	step: number;
+	reason: string;
+	level: number;
+}
+
 export interface TerminalRecord {
 	id: string;
 	name: string;
@@ -518,6 +550,28 @@ export class EriaClient {
 	}
 	async deleteProfile(id: number) {
 		await this.adminCall('DELETE', `/v1/profiles/${id}`);
+	}
+
+	/** Rights per Thing (admin session, AUTH-DESIGN §2.4, §2.5). */
+	thingRights(): Promise<ThingRights[]> {
+		return this.adminCall('GET', '/v1/things');
+	}
+	async adoptThing(id: string) {
+		await this.adminCall('POST', `/v1/things/${encodeURIComponent(id)}/adopt`);
+	}
+	async forgetThingRights(id: string) {
+		await this.adminCall('DELETE', `/v1/things/${encodeURIComponent(id)}`);
+	}
+	async setZones(id: string, zones: string[]) {
+		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/zones`, zones);
+	}
+	/** The admin's rule of a function, or the override of a state; null: back to the default. */
+	async setRule(id: string, key: string, rule: Rule | null, state = '') {
+		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/rules`, { state, key, rule });
+	}
+	/** What a Thing would decide for this terminal and profile (0: signed out). */
+	simulate(q: { terminal: string; profile: number; out: boolean; thing: string; key: string }): Promise<Simulation> {
+		return this.adminCall('POST', '/v1/simulate', q);
 	}
 
 	/** Terminal records (admin session). */
