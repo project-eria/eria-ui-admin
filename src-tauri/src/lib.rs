@@ -358,6 +358,18 @@ async fn login(profile: i64, pin: String, channel: State<'_, Arc<Channel>>) -> R
     channel.inner().clone().login(profile, &pin).await
 }
 
+/// Whether this terminal signs in with Face ID or Touch ID (a phone).
+#[tauri::command]
+fn has_bio(channel: State<'_, Arc<Channel>>) -> bool {
+    channel.has_bio()
+}
+
+/// Signs the phone's owner in with Face ID or Touch ID.
+#[tauri::command]
+async fn login_bio(channel: State<'_, Arc<Channel>>) -> Result<Value, Value> {
+    channel.inner().clone().login_bio().await
+}
+
 #[tauri::command]
 async fn logout(channel: State<'_, Arc<Channel>>) -> Result<(), ()> {
     channel.inner().clone().logout().await;
@@ -518,6 +530,8 @@ pub fn run() {
             sign_in_names,
             login,
             logout,
+            has_bio,
+            login_bio,
             profile,
             gesture,
             admin_open,

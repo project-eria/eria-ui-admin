@@ -828,5 +828,9 @@
 	"enroll_admin_wrong": "This code does not match this request. Read it again on the terminal's screen. At the fifth wrong code, the open requests are cancelled.",
 	"enroll_admin_gone": "This request no longer exists (expired or cancelled): the terminal must ask again.",
 	"enroll_admin_submit": "Enroll",
-	"enroll_admin_done": "“{name}” is enrolled."
+	"enroll_admin_done": "“{name}” is enrolled.",
+	"login_bio_text": "This phone opens its owner's session with Face ID or Touch ID.",
+	"login_bio_button": "Sign in with Face ID",
+	"login_bio_failed": "Face ID did not succeed: try again.",
+	"login_bio_changed": "This phone's biometry changed: its key is no longer valid. The administrator must validate the new one."
 }

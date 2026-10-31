@@ -11,6 +11,8 @@
 		<string>_wot._tcp</string>
 		<string>_wot-dummy._tcp</string>
 	</array>
-	<!-- The Secure Enclave key is unlocked by the phone itself; Face ID comes with the biometric key (lot 1h-b). -->
+	<!-- The bio key: each sign-in and each validation asks Face ID (AUTH-DESIGN §2.5, §3.5). -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>ERIA vous reconnaît avec Face ID pour ouvrir votre session et valider les actions sensibles.</string>
 </dict>
 </plist>

@@ -1,13 +1,16 @@
-//! The identity key of this terminal for one server (AUTH-DESIGN §1.1, §1.2).
-//! Computers: software Ed25519 in the system keychain (decided 2026-10-30).
-//! iPhone: P-256 in the Secure Enclave, never extractable, usable while the
-//! phone is unlocked; the iOS simulator has no Secure Enclave, its key is a
-//! software one in its keychain.
+//! The keys of this terminal for one server (AUTH-DESIGN §1.1, §1.2).
+//! Identity key — computers: software Ed25519 in the system keychain
+//! (decided 2026-10-30); iPhone: P-256 in the Secure Enclave, never
+//! extractable, usable while the phone is unlocked (a software key in the
+//! simulator, which has no Secure Enclave).
+//! Bio key — iPhone only: P-256 in the Secure Enclave, each use behind Face
+//! ID or Touch ID (biometry alone, the device code never opens it), void as
+//! soon as a face or a finger is added or removed (G35).
 
 #[cfg(not(target_os = "ios"))]
-pub use computer::Identity;
+pub use computer::{Bio, Identity};
 #[cfg(target_os = "ios")]
-pub use iphone::Identity;
+pub use iphone::{Bio, Identity};
 
 #[cfg(not(target_os = "ios"))]
 mod computer {
@@ -73,6 +76,29 @@ mod computer {
         }
     }
 
+    /// A computer has no bio key: biometric sessions and validations are
+    /// a phone's.
+    pub struct Bio;
+
+    impl Bio {
+        pub fn load(_server: &str) -> Option<Bio> {
+            None
+        }
+        pub fn create(_server: &str) -> Result<Bio, String> {
+            Err("no biometric key on a computer".into())
+        }
+        pub fn forget(_server: &str) {}
+        pub fn kid(&self) -> String {
+            String::new()
+        }
+        pub fn key_in(&self) -> Value {
+            Value::Null
+        }
+        pub fn sign(&self, _msg: &[u8]) -> Result<Vec<u8>, String> {
+            Err("no biometric key on a computer".into())
+        }
+    }
+
     fn hex(s: &str) -> Option<Vec<u8>> {
         let s = s.trim();
         (0..s.len())
@@ -102,30 +128,32 @@ mod iphone {
     use security_framework::key::Token;
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey};
     use serde_json::{Value, json};
+    use std::ops::Deref;
 
     /// kSecAccessControlPrivateKeyUsage: the key signs, nothing else.
     const PRIVATE_KEY_USAGE: usize = 1 << 30;
+    /// kSecAccessControlBiometryCurrentSet: each use behind the enrolled
+    /// faces or fingers, void once they change.
+    #[cfg_attr(target_abi = "sim", allow(dead_code))]
+    const BIOMETRY_CURRENT_SET: usize = 1 << 3;
 
-    pub struct Identity {
+    /// A P-256 key of the Secure Enclave, found by its label.
+    pub struct EnclaveKey {
         key: SecKey,
         public: Vec<u8>, // 0x04 ‖ X ‖ Y
     }
 
-    fn label(server: &str) -> String {
-        format!("eria.identity.{server}")
-    }
-
-    impl Identity {
-        fn from_key(key: SecKey) -> Option<Identity> {
+    impl EnclaveKey {
+        fn from_key(key: SecKey) -> Option<EnclaveKey> {
             let public = key.public_key()?.external_representation()?.to_vec();
-            (public.len() == 65).then_some(Identity { key, public })
+            (public.len() == 65).then_some(EnclaveKey { key, public })
         }
 
-        pub fn load(server: &str) -> Option<Identity> {
+        fn load(label: &str) -> Option<EnclaveKey> {
             let found = ItemSearchOptions::new()
                 .class(ItemClass::key())
                 .key_class(KeyClass::private())
-                .label(&label(server))
+                .label(label)
                 .load_refs(true)
                 .search()
                 .ok()?;
@@ -135,19 +163,16 @@ mod iphone {
             })
         }
 
-        /// A new key, replacing the previous one: enrolling again binds a new key.
-        pub fn create(server: &str) -> Result<Identity, String> {
-            Self::forget(server);
-            let access = SecAccessControl::create_with_protection(
-                Some(ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly),
-                PRIVATE_KEY_USAGE,
-            )
-            .map_err(|e| format!("keychain: {e}"))?;
+        /// A new key, replacing the previous one of that label.
+        fn create(label: &str, protection: ProtectionMode, flags: usize) -> Result<EnclaveKey, String> {
+            Self::forget(label);
+            let access = SecAccessControl::create_with_protection(Some(protection), flags)
+                .map_err(|e| format!("keychain: {e}"))?;
             let mut options = GenerateKeyOptions::default();
             options
                 .set_key_type(KeyType::ec_sec_prime_random())
                 .set_size_in_bits(256)
-                .set_label(label(server))
+                .set_label(label)
                 .set_location(Location::DataProtectionKeychain)
                 .set_access_control(access);
             // The simulator has no Secure Enclave.
@@ -157,11 +182,11 @@ mod iphone {
             Self::from_key(key).ok_or_else(|| "secure enclave: no public key".into())
         }
 
-        pub fn forget(server: &str) {
+        fn forget(label: &str) {
             let _ = ItemSearchOptions::new()
                 .class(ItemClass::key())
                 .key_class(KeyClass::private())
-                .label(&label(server))
+                .label(label)
                 .delete();
         }
 
@@ -173,15 +198,93 @@ mod iphone {
             json!({"alg": "p256", "key": STANDARD.encode(&self.public)})
         }
 
-        /// r ‖ s over SHA-256(msg); empty when the enclave refuses (phone
-        /// locked), which auth then refuses too.
-        pub fn sign(&self, msg: &[u8]) -> Vec<u8> {
-            self.key
+        /// r ‖ s over SHA-256(msg).
+        fn try_sign(&self, msg: &[u8]) -> Result<Vec<u8>, String> {
+            let der = self
+                .key
                 .create_signature(Algorithm::ECDSASignatureMessageX962SHA256, msg)
-                .ok()
-                .and_then(|der| p256::ecdsa::Signature::from_der(&der).ok())
-                .map(|sig| sig.to_bytes().to_vec())
-                .unwrap_or_default()
+                .map_err(|e| e.to_string())?;
+            let sig = p256::ecdsa::Signature::from_der(&der).map_err(|e| e.to_string())?;
+            Ok(sig.to_bytes().to_vec())
+        }
+    }
+
+    pub struct Identity(EnclaveKey);
+
+    impl Deref for Identity {
+        type Target = EnclaveKey;
+        fn deref(&self) -> &EnclaveKey {
+            &self.0
+        }
+    }
+
+    impl Identity {
+        fn label(server: &str) -> String {
+            format!("eria.identity.{server}")
+        }
+
+        pub fn load(server: &str) -> Option<Identity> {
+            EnclaveKey::load(&Self::label(server)).map(Identity)
+        }
+
+        /// A new key, replacing the previous one: enrolling again binds a new key.
+        pub fn create(server: &str) -> Result<Identity, String> {
+            let protection = ProtectionMode::AccessibleWhenUnlockedThisDeviceOnly;
+            EnclaveKey::create(&Self::label(server), protection, PRIVATE_KEY_USAGE).map(Identity)
+        }
+
+        pub fn forget(server: &str) {
+            EnclaveKey::forget(&Self::label(server));
+        }
+
+        /// Empty when the enclave refuses (phone locked), which auth then refuses too.
+        pub fn sign(&self, msg: &[u8]) -> Vec<u8> {
+            self.0.try_sign(msg).unwrap_or_default()
+        }
+    }
+
+    pub struct Bio(EnclaveKey);
+
+    impl Deref for Bio {
+        type Target = EnclaveKey;
+        fn deref(&self) -> &EnclaveKey {
+            &self.0
+        }
+    }
+
+    impl Bio {
+        fn label(server: &str) -> String {
+            format!("eria.bio.{server}")
+        }
+
+        /// None when there is none, or when the enrolled faces or fingers
+        /// changed (the key is then void, §1.2 « nouvelle clé biométrique »).
+        pub fn load(server: &str) -> Option<Bio> {
+            EnclaveKey::load(&Self::label(server)).map(Bio)
+        }
+
+        /// Fails without Face ID or Touch ID set up: the phone stays an
+        /// ordinary terminal. Needs a device passcode, as biometry does.
+        pub fn create(server: &str) -> Result<Bio, String> {
+            #[cfg(target_abi = "sim")]
+            return Err(format!("no biometric key in the simulator ({server})"));
+            #[cfg(not(target_abi = "sim"))]
+            EnclaveKey::create(
+                &Self::label(server),
+                ProtectionMode::AccessibleWhenPasscodeSetThisDeviceOnly,
+                PRIVATE_KEY_USAGE | BIOMETRY_CURRENT_SET,
+            )
+            .map(Bio)
+        }
+
+        pub fn forget(server: &str) {
+            EnclaveKey::forget(&Self::label(server));
+        }
+
+        /// Shows iOS's Face ID or Touch ID prompt and blocks until it is
+        /// answered; refused or cancelled, an error.
+        pub fn sign(&self, msg: &[u8]) -> Result<Vec<u8>, String> {
+            self.0.try_sign(msg)
         }
     }
 }

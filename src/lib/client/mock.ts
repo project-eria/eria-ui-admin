@@ -348,6 +348,12 @@ export function mockRust() {
 					return me;
 				case 'enrollment':
 					return location.search.includes('enroll') ? 'none' : 'enrolled';
+				case 'has_bio':
+					return location.search.includes('bio');
+				case 'login_bio':
+					me = profiles[1] ?? null;
+					void emit('eria://profile', me);
+					return me;
 				case 'ask_enrollment':
 					return { code: 'K7Q2X', expires: Date.now() / 1000 + 600 };
 				case 'enrollment_request':

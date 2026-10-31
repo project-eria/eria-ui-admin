@@ -36,7 +36,7 @@ pub fn kid(alg: &str, raw: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(h.finalize())
 }
 
-pub use crate::identity::Identity;
+pub use crate::identity::{Bio, Identity};
 
 /// auth's answer: its status, its JSON body, and the wait it asks for (429).
 pub struct Reply {

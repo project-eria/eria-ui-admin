@@ -374,6 +374,19 @@ export class EriaClient {
 	enrollmentRequest(): Promise<EnrollmentRequest | null> {
 		return this.transport.call('enrollment_request');
 	}
+	/** Whether this terminal signs in with Face ID or Touch ID (a phone, AUTH-DESIGN §2.5). */
+	hasBio(): Promise<boolean> {
+		return this.transport.call('has_bio');
+	}
+	/** Signs the phone's owner in: iOS shows its Face ID or Touch ID prompt. */
+	async loginBio(): Promise<Profile> {
+		try {
+			return await this.transport.call<Profile>('login_bio');
+		} catch (e) {
+			const err = e as { type?: string; message?: string };
+			throw new OpError(err.message ?? String(e), err.type ?? 'failed', 0);
+		}
+	}
 	/** Names for the sign-in screen. */
 	signInProfiles(): Promise<Profile[]> {
 		return this.transport.call('sign_in_names');

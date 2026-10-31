@@ -828,5 +828,9 @@
 	"enroll_admin_wrong": "Ce code ne correspond pas à cette demande. Relisez-le sur l'écran du terminal. Au cinquième code faux, les demandes ouvertes sont annulées.",
 	"enroll_admin_gone": "Cette demande n'existe plus (expirée ou annulée) : le terminal doit en refaire une.",
 	"enroll_admin_submit": "Enrôler",
-	"enroll_admin_done": "« {name} » est enrôlé."
+	"enroll_admin_done": "« {name} » est enrôlé.",
+	"login_bio_text": "Ce téléphone ouvre la session de son propriétaire avec Face ID ou Touch ID.",
+	"login_bio_button": "Se connecter avec Face ID",
+	"login_bio_failed": "Face ID n'a pas abouti : réessayez.",
+	"login_bio_changed": "La biométrie de ce téléphone a changé : sa clé n'est plus valable. L'administrateur doit valider la nouvelle."
 }

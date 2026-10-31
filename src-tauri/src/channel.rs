@@ -4,7 +4,7 @@
 //! receives the pushes as events; this side keeps the tokens, renews them
 //! with auth through the relay's tunnel, and keeps the local copy.
 
-use crate::auth::{self, Identity};
+use crate::auth::{self, Bio, Identity};
 use crate::pki;
 use crate::store::Store;
 use crate::themes::Themes;
@@ -532,11 +532,16 @@ impl Channel {
     pub async fn ask_enrollment(self: &Arc<Self>) -> Result<Value, String> {
         let server = self.server_id()?;
         let id = Identity::create(&server)?;
-        let reply = auth::call(self, "POST", "/v1/requests", None,
-            Some(&json!({"identity": id.key_in(), "device": device()})))
-            .await?;
+        // A phone with Face ID or Touch ID set up sends its bio key too.
+        let bio = Bio::create(&server).ok();
+        let mut request = json!({"identity": id.key_in(), "device": device()});
+        if let Some(bio) = &bio {
+            request["bio"] = bio.key_in();
+        }
+        let reply = auth::call(self, "POST", "/v1/requests", None, Some(&request)).await?;
         if !reply.ok() {
             Identity::forget(&server);
+            Bio::forget(&server);
             return Err(reply.error());
         }
         let shown = json!({"code": reply.body["code"], "expires": reply.body["expires"]});
@@ -605,6 +610,47 @@ impl Channel {
             profile: profile.clone(),
         }));
         let token = reply.body["token"].as_str().unwrap_or_default();
+        self.request(json!({"op": "token", "value": token})).await;
+        self.wake.notify_one(); // renewals from now on
+        Ok(profile)
+    }
+
+    /// Whether this terminal has a bio key: a phone signs its owner in with
+    /// it, never with a PIN (§2.5).
+    pub fn has_bio(&self) -> bool {
+        self.server_id().ok().and_then(|s| Bio::load(&s)).is_some()
+    }
+
+    /// Signs the phone's owner in with the bio key: iOS shows its Face ID or
+    /// Touch ID prompt (§2.5).
+    pub async fn login_bio(self: &Arc<Self>) -> Result<Value, Value> {
+        let fail = |kind: &str, msg: String| json!({"type": kind, "message": msg, "retryAfter": 0});
+        let server = self.server_id().map_err(|e| fail("failed", e))?;
+        let bio = Bio::load(&server).ok_or_else(|| fail("refused", "no bio key: Face ID changed or not set up".into()))?;
+        let proof = auth::proof(self, &bio.kid(), auth::DOMAIN_SESSION, "", |m| {
+            tokio::task::block_in_place(|| bio.sign(m))
+        })
+        .await
+        .map_err(|e| fail("refused", e))?;
+        let reply = auth::call(self, "POST", "/v1/sessions", None, Some(&json!({"proof": proof, "bio": true})))
+            .await
+            .map_err(|e| fail("offline", e))?;
+        if !reply.ok() {
+            return Err(fail("refused", reply.error()));
+        }
+        let token = reply.body["token"].as_str().unwrap_or_default().to_string();
+        let id = token_profile(&token).ok_or_else(|| fail("failed", "no profile in the token".into()))?;
+        let names = self.sign_in_names().await.unwrap_or(Value::Null);
+        let name = names
+            .as_array()
+            .and_then(|l| l.iter().find(|p| p["id"] == id))
+            .map(|p| p["name"].clone())
+            .unwrap_or(Value::Null);
+        let profile = json!({"id": id, "name": name});
+        self.set_session(Some(Session {
+            id: reply.body["session"].as_str().unwrap_or_default().into(),
+            profile: profile.clone(),
+        }));
         self.request(json!({"op": "token", "value": token})).await;
         self.wake.notify_one(); // renewals from now on
         Ok(profile)
@@ -824,4 +870,14 @@ mod tests {
 /// confirming: its version and system.
 fn device() -> String {
     format!("eria-ui-app {} · {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS)
+}
+
+/// The profile a session token is for: its `sub`, « profil:<id> ». The
+/// token is auth's, just received; this reads it, never trusts it.
+fn token_profile(token: &str) -> Option<i64> {
+    use base64::Engine;
+    let payload = token.split('.').nth(1)?;
+    let json = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload).ok()?;
+    let claims: Value = serde_json::from_slice(&json).ok()?;
+    claims["sub"].as_str()?.strip_prefix("profil:")?.parse().ok()
 }
