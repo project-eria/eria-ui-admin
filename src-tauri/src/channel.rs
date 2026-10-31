@@ -527,21 +527,29 @@ impl Channel {
         self.store.current_id().ok_or_else(|| "no server".to_string())
     }
 
-    /// Asks auth to enroll this terminal (§1.2): a new identity key, and a
-    /// code to show, which the admin types to bind it. Answers {code, expires}.
+    /// Asks auth to enroll this terminal (§1.2): its identity key (made when
+    /// it has none), and a code to show, which the admin types to bind it.
+    /// Answers {code, expires}.
     pub async fn ask_enrollment(self: &Arc<Self>) -> Result<Value, String> {
+        // One open request at a time: asking again (a reloaded screen) shows it.
+        if let Some((_, shown)) = self.request.lock().unwrap().clone() {
+            return Ok(shown);
+        }
         let server = self.server_id()?;
-        let id = Identity::create(&server)?;
+        // Never replace a key: one auth still knows would be lost with its
+        // terminal (and an admin computer locked out). A new one only when none.
+        let id = match Identity::load(&server) {
+            Some(id) => id,
+            None => Identity::create(&server)?,
+        };
         // A phone with Face ID or Touch ID set up sends its bio key too.
-        let bio = Bio::create(&server).ok();
+        let bio = Bio::load(&server).or_else(|| Bio::create(&server).ok());
         let mut request = json!({"identity": id.key_in(), "device": device()});
         if let Some(bio) = &bio {
             request["bio"] = bio.key_in();
         }
         let reply = auth::call(self, "POST", "/v1/requests", None, Some(&request)).await?;
         if !reply.ok() {
-            Identity::forget(&server);
-            Bio::forget(&server);
             return Err(reply.error());
         }
         let shown = json!({"code": reply.body["code"], "expires": reply.body["expires"]});

@@ -42,7 +42,8 @@
 		// A request asked before this screen opened (restart of the interface).
 		void client.enrollmentRequest().then((open) => {
 			request = open;
-			if (!open && app.enrollment !== 'expired') void ask();
+			// Only when the Rust side said so: never on an unknown or a pending state.
+			if (!open && app.enrollment === 'none') void ask();
 		});
 		return () => clearInterval(timer);
 	});

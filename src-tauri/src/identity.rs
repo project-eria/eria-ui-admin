@@ -87,7 +87,6 @@ mod computer {
         pub fn create(_server: &str) -> Result<Bio, String> {
             Err("no biometric key on a computer".into())
         }
-        pub fn forget(_server: &str) {}
         pub fn kid(&self) -> String {
             String::new()
         }
@@ -289,10 +288,6 @@ mod iphone {
                 )
                 .map(|k| Bio(k, label))
             }
-        }
-
-        pub fn forget(server: &str) {
-            EnclaveKey::forget(&Self::label(server));
         }
 
         /// Shows iOS's Face ID or Touch ID prompt with `reason` (what is
