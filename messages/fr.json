@@ -793,7 +793,7 @@
 	"yk_timeout_help": "Rien n'a été signé. Recommencez : le code PIN sera redemandé.",
 	"yk_retry": "Recommencer",
 	"admin_open_intro": "Sur cet ordinateur, pour 2 h au plus ; fermée après 5 min sans action.",
-	"admin_open_continue": "Continuer avec la YubiKey",
+	"admin_step_validate": "Téléphone ou YubiKey",
 	"admin_back": "Retour",
 	"order_done": "Ordre signé et exécuté : {summary}.",
 	"terminals_park": "Le parc ({count})",

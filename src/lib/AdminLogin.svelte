@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Opening the administration (AUTH-DESIGN §3.5, design « Moment
-	// YubiKey »): the level 0 passphrase, then the YubiKey's PIN and a touch.
+	// YubiKey »): the level 0 passphrase, then the admin's phone (Face ID) or
+	// the YubiKey's PIN and a touch.
 	// The admin token stays on the Rust side.
 	import { goto } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -91,14 +92,14 @@
 					<Button type="submit" class="justify-self-end">{m.admin_login_set_yubikey()}</Button>
 				</form>
 			{:else if !request}
-				<Steps steps={[m.admin_login_passphrase(), m.yk_step_pin(), m.yk_step_touch()]} current={0} />
+				<Steps steps={[m.admin_login_passphrase(), m.admin_step_validate()]} current={0} />
 				<form onsubmit={open} novalidate class="grid gap-5">
 					<Field.Field data-invalid={error ? true : undefined}>
 						<Field.Label for="passphrase">{m.admin_login_passphrase()}</Field.Label>
 						<Input id="passphrase" type="password" autocomplete="current-password" class="h-11" bind:value={passphrase} aria-describedby="admin-error" aria-invalid={error ? 'true' : undefined} />
 					</Field.Field>
 					<p id="admin-error" class="font-semibold text-destructive empty:hidden" role="alert">{error}</p>
-					<Button type="submit" class="justify-self-end" disabled={busy || passphrase === ''}>{m.admin_open_continue()}</Button>
+					<Button type="submit" class="justify-self-end" disabled={busy || passphrase === ''}>{m.admin_login_next()}</Button>
 				</form>
 			{:else}
 				<p role="status" class="flex items-center gap-2.5 rounded-lg border border-dashed border-input px-4 py-3">

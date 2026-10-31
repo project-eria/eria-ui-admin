@@ -793,7 +793,7 @@
 	"yk_timeout_help": "Nothing was signed. Start again: the PIN will be asked again.",
 	"yk_retry": "Start again",
 	"admin_open_intro": "On this computer, for 2 h at most; closed after 5 min without action.",
-	"admin_open_continue": "Continue with the YubiKey",
+	"admin_step_validate": "Phone or YubiKey",
 	"admin_back": "Back",
 	"order_done": "Order signed and run: {summary}.",
 	"terminals_park": "The fleet ({count})",
