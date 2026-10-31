@@ -469,6 +469,12 @@ async fn validate_admin(request: String, channel: State<'_, Arc<Channel>>) -> Re
     channel.inner().clone().validate_admin(&request).await
 }
 
+/// A confirm token for a command (Face ID, AUTH-DESIGN §2.8).
+#[tauri::command]
+async fn confirm(thing: String, kind: String, name: String, input: Value, channel: State<'_, Arc<Channel>>) -> Result<String, String> {
+    channel.inner().clone().confirm(&thing, &kind, &name, &input).await
+}
+
 /// eria-ui-admin: whether the phone validated the request (the session is then open).
 #[tauri::command]
 async fn admin_session_ready(request: String, channel: State<'_, Arc<Channel>>) -> Result<bool, String> {
@@ -581,6 +587,7 @@ pub fn run() {
             admin_revoke_all,
             validations,
             validate_admin,
+            confirm,
             admin_session_ready,
             admin_set_validator,
             admin_confirm_bio,

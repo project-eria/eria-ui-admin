@@ -316,6 +316,8 @@ export class EriaClient {
 	#eventListeners = new Map<string, Set<Listener>>();
 	#values = new Map<string, unknown>();
 	#handles = new Map<string, ThingHandle>();
+	/** Commands allowed with a confirmation, "thing/kind/name" (from the services' can). */
+	#confirms = new Set<string>();
 	#started = false;
 
 	/** Who is signed in, sent by the server at each (re)connection. */
@@ -411,8 +413,22 @@ export class EriaClient {
 		return reply.result as T;
 	}
 
-	services(): Promise<Service[]> {
-		return this.#request('services');
+	async services(): Promise<Service[]> {
+		const list: Service[] = await this.#request('services');
+		this.#confirms = new Set(
+			list.flatMap((s) => (s.can?.confirm ?? []).flatMap((n) => [`${s.thing}/property/${n}`, `${s.thing}/action/${n}`]))
+		);
+		return list;
+	}
+
+	/** A command the Thing takes only confirmed (AUTH-DESIGN §2.8): Face ID on
+	 * this phone first, its confirm token sent with the command. */
+	async #command(op: 'write' | 'invoke', thing: string, name: string, value: unknown) {
+		const kind = op === 'write' ? 'property' : 'action';
+		const confirm = this.#confirms.has(`${thing}/${kind}/${name}`)
+			? await this.transport.call<string>('confirm', { thing, kind, name, input: value ?? null })
+			: undefined;
+		return this.#request(op, { thing, name, value, ...(confirm ? { confirm } : {}) });
 	}
 	/** Notifications the person on this terminal may see, newest first. */
 	notices(): Promise<Notice[]> {
@@ -735,9 +751,9 @@ export class EriaClient {
 				id,
 				read: (name) => this.#request('read', { thing: id, name }),
 				write: async (name, value) => {
-					await this.#request('write', { thing: id, name, value });
+					await this.#command('write', id, name, value);
 				},
-				invoke: (name, value) => this.#request('invoke', { thing: id, name, value }),
+				invoke: (name, value) => this.#command('invoke', id, name, value),
 				observe: (p, l) => this.observe(id, p, l),
 				subscribe: (e, l) => this.subscribe(id, e, l)
 			};

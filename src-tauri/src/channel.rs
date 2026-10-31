@@ -875,6 +875,24 @@ impl Channel {
         reply.ok().then_some(()).ok_or_else(|| "validation refused".into())
     }
 
+    /// A confirmation (AUTH-DESIGN §2.8): Face ID shows the command itself,
+    /// the Thing and the affordance act binds, never a page's label; auth
+    /// answers a confirm token (60 s, single use) for the command.
+    pub async fn confirm(self: &Arc<Self>, thing: &str, kind: &str, name: &str, input: &Value) -> Result<String, String> {
+        let bio = Bio::load(&self.server_id()?).ok_or("no bio key: Face ID changed or not set up")?;
+        let act = auth::act(thing, kind, name, input);
+        let reason = format!("Confirmer « {name} » sur {thing}");
+        let proof = auth::proof(self, &bio.kid(), auth::DOMAIN_CONFIRM, &act, |m| {
+            tokio::task::block_in_place(|| bio.sign(m, &reason))
+        })
+        .await?;
+        let reply = auth::call(self, "POST", "/v1/confirm", None, Some(&json!({"proof": proof, "act": act}))).await?;
+        if !reply.ok() {
+            return Err(reply.error());
+        }
+        Ok(reply.body["token"].as_str().unwrap_or_default().to_string())
+    }
+
     /// eria-ui-admin waits for the phone: the session opens once the request
     /// is validated (false: not yet).
     pub async fn admin_session_ready(self: &Arc<Self>, request: &str) -> Result<bool, String> {

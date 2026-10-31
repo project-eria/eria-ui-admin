@@ -29,6 +29,7 @@ pub const DOMAIN_PENDING: &str = "eria-validations-v1";
 pub const DOMAIN_NEW_BIO: &str = "eria-new-bio-v1";
 pub const DOMAIN_BIO_STATE: &str = "eria-bio-state-v1";
 pub const DOMAIN_CONFIRM_BIO: &str = "eria-confirm-bio-v1";
+pub const DOMAIN_CONFIRM: &str = "eria-confirm-v1";
 
 const MAX_REPLY: usize = 4 << 20;
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
@@ -162,9 +163,75 @@ pub fn validator_key(pem: &str) -> Result<Vec<u8>, String> {
     Ok(raw)
 }
 
+/// What a confirmation binds (AUTH-DESIGN §2.8, go-wot authz.Act):
+/// base64url(sha256(thing ‖ 0 ‖ kind/name ‖ 0 ‖ canonical JSON of the input)).
+pub fn act(thing: &str, kind: &str, name: &str, input: &Value) -> String {
+    let mut text = String::new();
+    canonical(input, &mut text);
+    let mut h = Sha256::new();
+    h.update(format!("{thing}\0{kind}/{name}\0{text}").as_bytes());
+    URL_SAFE_NO_PAD.encode(h.finalize())
+}
+
+/// The JSON of Go's encoding/json without HTML escaping: sorted keys, no
+/// spaces, numbers as float64 (1.0 is 1). ponytail: very small or large
+/// numbers are written without Go's exponent; RFC 8785 if one is ever needed.
+fn canonical(v: &Value, out: &mut String) {
+    match v {
+        Value::Number(n) => match (n.as_i64(), n.as_u64(), n.as_f64()) {
+            (Some(i), _, _) => out.push_str(&i.to_string()),
+            (_, Some(u), _) => out.push_str(&u.to_string()),
+            (_, _, Some(f)) if f.fract() == 0.0 && f.abs() < 1e21 => out.push_str(&format!("{f:.0}")),
+            (_, _, Some(f)) => out.push_str(&f.to_string()),
+            _ => out.push_str("null"),
+        },
+        Value::String(s) => {
+            let quoted = serde_json::to_string(s).unwrap_or_default();
+            out.push_str(&quoted.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029"));
+        }
+        Value::Array(list) => {
+            out.push('[');
+            for (i, x) in list.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical(x, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for (i, k) in keys.into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                canonical(&Value::String(k.clone()), out);
+                out.push(':');
+                canonical(&map[k], out);
+            }
+            out.push('}');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn act_follows_the_go_side() {
+        // Values computed by go-wot authz.Act.
+        let act_of = |input: &str| {
+            let v = if input.is_empty() { Value::Null } else { serde_json::from_str(input).unwrap() };
+            act("urn:eria:garage:1", "action", "open", &v)
+        };
+        assert_eq!(act_of(""), "3h2HocyseMW429vP64G6p4euXhzMNDsGQHosNzI4wR8");
+        assert_eq!(act_of(r#"{"b":1,"a":"x"}"#), "ET6xYSEvLBPmVV160_6L-GLSC0tZo6x7Q37RINVPKkY");
+        assert_eq!(act_of(r#"{ "a": "x", "b": 1.0, "c": [1.5, null, true], "d": "<é>" }"#), "xMsifOX2DfNrwzwjDupjrD45J3fVCoKlr9EhI317mfE");
+    }
 
     #[test]
     fn fingerprints_follow_the_go_side() {
