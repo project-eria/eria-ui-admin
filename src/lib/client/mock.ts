@@ -56,6 +56,12 @@ let records: TerminalRecord[] = [
 	{ id: 't4', name: 'Salle de bain', type: 'fixed', zone: 'sdb', floor: 5, roomOnly: false, status: 'blocked' }
 ];
 
+// Enrollment requests of terminals waiting for the admin (AUTH-DESIGN §1.2).
+let requests = [
+	{ id: 'r1', device: 'eria-ui-app 0.4 · ios', created: Date.now() / 1000 - 60, expires: Date.now() / 1000 + 540 },
+	{ id: 'r2', device: 'eria-ui-app 0.4 · android', created: Date.now() / 1000 - 180, expires: Date.now() / 1000 + 420 }
+];
+
 let me: Profile | null = profiles[1];
 const resources = () => ({ pages, themes: {}, themeErrors: {} });
 
@@ -176,6 +182,21 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 			return { ok: true };
 		case 'GET /v1/terminals':
 			return records;
+		case 'GET /v1/requests':
+			return requests;
+		case 'POST /v1/requests/:id/enroll': {
+			// The pretend terminal shows K7Q2X.
+			if (String(v.code).toUpperCase() !== 'K7Q2X') throw 'wrong code';
+			const r = requests.find((x) => x.id === id);
+			if (!r) throw 'not found';
+			requests = requests.filter((x) => x !== r);
+			if (v.existing) {
+				records = records.map((t) => (t.id === v.existing ? { ...t, status: 'active', device: r.device } : t));
+				return records.find((t) => t.id === v.existing);
+			}
+			records = [...records, { ...v.terminal, id: `t${records.length + 1}`, status: 'active', enrolled: Date.now() / 1000, device: r.device }];
+			return records.at(-1);
+		}
 		case 'GET /v1/config':
 			return { terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
 		case 'POST /v1/terminals':
@@ -327,9 +348,9 @@ export function mockRust() {
 					return me;
 				case 'enrollment':
 					return location.search.includes('enroll') ? 'none' : 'enrolled';
-				case 'enroll':
-					// A code starting with X is refused (mistyped, expired or used).
-					if (String(a.code).toUpperCase().startsWith('X')) throw 'code refused or expired';
+				case 'ask_enrollment':
+					return { code: 'K7Q2X', expires: Date.now() / 1000 + 600 };
+				case 'enrollment_request':
 					return null;
 				case 'gesture':
 				case 'admin_close':

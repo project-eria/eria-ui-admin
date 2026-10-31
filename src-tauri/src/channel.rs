@@ -68,6 +68,9 @@ pub struct Channel {
     gesture: AtomicBool,
     /// The last enrollment state told, for an interface that starts after it.
     enrollment: Mutex<Option<String>>,
+    /// This terminal's open enrollment request: its id, and {code, expires}
+    /// shown until the admin types the code (§1.2).
+    request: Mutex<Option<(String, Value)>>,
 }
 
 impl Channel {
@@ -88,6 +91,7 @@ impl Channel {
             admin: Mutex::new(None),
             gesture: AtomicBool::new(false),
             enrollment: Mutex::default(),
+            request: Mutex::default(),
         })
     }
 
@@ -434,7 +438,11 @@ impl Channel {
                 }
                 Err(Enrollment::Pending) => {
                     self.emit_enrollment("pending");
-                    Duration::from_secs(5)
+                    Duration::from_secs(3)
+                }
+                Err(Enrollment::Expired) => {
+                    self.emit_enrollment("expired");
+                    TERMINAL_RENEW
                 }
                 Err(Enrollment::Failed(e)) => {
                     log::warn!("no token: {e}");
@@ -470,7 +478,7 @@ impl Channel {
             self.set_session(None);
         }
         let proof = match auth::proof(self, &id.kid(), auth::DOMAIN_TERMINAL, "", |m| Ok(id.sign(m))).await {
-            Err(e) if e == auth::DENIED => return Err(Enrollment::None), // key unknown: enroll again
+            Err(e) if e == auth::DENIED => return Err(self.request_state().await), // key not bound yet
             r => r.map_err(Enrollment::Failed)?,
         };
         let reply = auth::call(self, "POST", "/v1/terminal-token", None, Some(&json!({"proof": proof})))
@@ -519,22 +527,45 @@ impl Channel {
         self.store.current_id().ok_or_else(|| "no server".to_string())
     }
 
-    /// Enrolls this terminal with the code shown by the administration (QR
-    /// secret or short code): a new identity key, bound by auth; the
-    /// terminal then waits for the admin's confirmation (§1.2).
-    pub async fn enroll(self: &Arc<Self>, code: &str) -> Result<(), String> {
+    /// Asks auth to enroll this terminal (§1.2): a new identity key, and a
+    /// code to show, which the admin types to bind it. Answers {code, expires}.
+    pub async fn ask_enrollment(self: &Arc<Self>) -> Result<Value, String> {
         let server = self.server_id()?;
         let id = Identity::create(&server)?;
-        let reply = auth::call(self, "POST", "/v1/enroll", None,
-            Some(&json!({"code": code.trim(), "identity": id.key_in(), "device": device()})))
+        let reply = auth::call(self, "POST", "/v1/requests", None,
+            Some(&json!({"identity": id.key_in(), "device": device()})))
             .await?;
         if !reply.ok() {
             Identity::forget(&server);
-            return Err("code refused or expired".into());
+            return Err(reply.error());
         }
+        let shown = json!({"code": reply.body["code"], "expires": reply.body["expires"]});
+        let request = reply.body["id"].as_str().unwrap_or_default().to_string();
+        *self.request.lock().unwrap() = Some((request, shown.clone()));
         self.set_session(None);
         self.wake.notify_one();
-        Ok(())
+        Ok(shown)
+    }
+
+    /// The open request's {code, expires}, for an interface started after it.
+    pub fn enrollment_request(&self) -> Option<Value> {
+        self.request.lock().unwrap().as_ref().map(|(_, shown)| shown.clone())
+    }
+
+    /// The identity key is not bound yet: the request still waits, or fell.
+    async fn request_state(self: &Arc<Self>) -> Enrollment {
+        let Some((id, _)) = self.request.lock().unwrap().clone() else {
+            return Enrollment::None;
+        };
+        match auth::call(self, "GET", &format!("/v1/requests/{id}"), None, None).await {
+            Ok(r) if r.ok() => Enrollment::Pending,
+            Ok(r) if r.status == 404 => {
+                *self.request.lock().unwrap() = None;
+                Enrollment::Expired
+            }
+            Ok(r) => Enrollment::Failed(r.error()),
+            Err(e) => Enrollment::Failed(e),
+        }
     }
 
     /// The names for the sign-in screen.
@@ -735,10 +766,12 @@ impl Channel {
 
 /// Why there is no token yet.
 enum Enrollment {
-    /// No identity key, or auth no longer knows it: enroll with a code.
+    /// No identity key, or auth no longer knows it: ask to enroll.
     None,
-    /// Enrolled, waiting for the admin's confirmation (or blocked).
+    /// The request waits for the admin to type its code (or the terminal is blocked).
     Pending,
+    /// The request fell (10 min, cancelled): ask again.
+    Expired,
     Failed(String),
 }
 

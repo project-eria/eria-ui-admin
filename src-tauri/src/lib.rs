@@ -334,10 +334,16 @@ fn enrollment(channel: State<'_, Arc<Channel>>) -> Option<String> {
 
 // --- auth (AUTH-DESIGN §3), through the relay's tunnel ---
 
-/// Enrolls this terminal with the code shown by the administration.
+/// Asks auth to enroll this terminal; answers the code to show.
 #[tauri::command]
-async fn enroll(code: String, channel: State<'_, Arc<Channel>>) -> Result<(), String> {
-    channel.inner().clone().enroll(&code).await
+async fn ask_enrollment(channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
+    channel.inner().clone().ask_enrollment().await
+}
+
+/// The open enrollment request's {code, expires} (null: none).
+#[tauri::command]
+fn enrollment_request(channel: State<'_, Arc<Channel>>) -> Option<Value> {
+    channel.enrollment_request()
 }
 
 /// Names for the sign-in screen.
@@ -507,7 +513,8 @@ pub fn run() {
             admin_add_thing,
             admin_forget_thing,
             thing_call,
-            enroll,
+            ask_enrollment,
+            enrollment_request,
             sign_in_names,
             login,
             logout,

@@ -61,7 +61,7 @@
 	// eria-ui-admin: the admin session; eria-ui-app: the parents, who manage the pages.
 	const isAdmin = $derived(ADMIN ? app.admin : canManagePages());
 	// This terminal is not enrolled with auth yet, or waits for the admin.
-	const enrolling = $derived(!!app.server && (app.enrollment === 'none' || app.enrollment === 'pending'));
+	const enrolling = $derived(!!app.server && (app.enrollment === 'none' || app.enrollment === 'pending' || app.enrollment === 'expired'));
 	const server = $derived(currentServer());
 	// The choice screen: no server chosen; eria-ui-admin: no master, or another one asked.
 	const choosing = $derived(ADMIN ? app.choosing || (app.server !== undefined && !server) : app.server === null);

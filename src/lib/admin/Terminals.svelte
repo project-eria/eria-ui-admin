@@ -1,15 +1,13 @@
 <script lang="ts">
-	// Terminals (admin session, design « Écrans terminaux »), kept by auth
-	// (AUTH-DESIGN §1.2, §2.5): adding one shows the code to type on it (10
-	// min) in EnrollDialog, which follows it until typed; an enrolled terminal
-	// waits in « À confirmer » at the top, with when and what typed the code.
-	// The fleet below says how each is doing; revoking them all takes the
-	// YubiKey. Each has a kind (fixed screen, personal phone, computer), a room
+	// Terminals (admin session, design « Écrans terminaux », sens inverse),
+	// kept by auth (AUTH-DESIGN §1.2, §2.5): a terminal that wants in asks and
+	// shows a code; its request waits at the top until the admin types that
+	// code (RequestDialog), for a new terminal or one enrolled again. The fleet
+	// below says how each is doing; revoking them all takes the YubiKey. Each has a kind (fixed screen, personal phone, computer), a room
 	// for a fixed screen, a level floor, "this room only", an owner for a
 	// phone, and its screen size and start page, edited in a Sheet.
 	import { onMount } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
-	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -19,12 +17,12 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import EnrollDialog from './EnrollDialog.svelte';
+	import RequestDialog from './RequestDialog.svelte';
 	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { client, type Enrollment, type Profile, type Terminal, type TerminalRecord } from '#lib/client/eria.ts';
+	import { client, type PendingRequest, type Profile, type Terminal, type TerminalRecord } from '#lib/client/eria.ts';
 	import { ago } from '#lib/time.ts';
 	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,13 +38,12 @@
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
 	let error = $state('');
-	// The code just made for a terminal, followed until typed (EnrollDialog).
-	let code = $state<Enrollment | null>(null);
-	const enrolling = $derived(code ? terminals.find((t) => t.id === code!.terminal) : undefined);
-	let refusing = $state(false); // deleting a pending terminal: « Refuser »
+	let requests = $state<PendingRequest[]>([]);
+	// RequestDialog: the request typed for (from the list), or the terminal enrolled again.
+	let enrolling = $state<{ request?: string; existing?: Row } | null>(null);
 	let revoking = $state(false);
 	let revokeBusy = $state(false);
-	// Sheet: the terminal edited (id "" = a new one) and its draft.
+	// Sheet: the terminal edited and its draft.
 	let editing = $state<Row | null>(null);
 	let draft = $state({ name: '', type: 'fixed' as TerminalRecord['type'], zone: '', floor: 1, roomOnly: false, owner: 0, screen: '', home: '' });
 	const houseHome = $derived(app.pages.find((p) => p.id === app.homePage));
@@ -54,10 +51,8 @@
 
 	const order = { pending: 0, new: 1, blocked: 2, active: 3 };
 	const sorted = $derived([...terminals].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)));
-	const pending = $derived(sorted.filter((t) => t.status === 'pending'));
-	const fleet = $derived(sorted.filter((t) => t.status !== 'pending'));
 	const time = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	const summary = (t: TerminalRecord) => [kindName(t.type), t.zone, m.level_n({ level: t.floor })].filter(Boolean).join(' · ');
+	const minutesLeft = (r: PendingRequest) => Math.max(1, Math.round((r.expires - Date.now() / 1000) / 60));
 	// An active terminal renews its token every few hours: 3 days of silence is news.
 	const STALE = 3 * 86400;
 	const staleDays = (t: TerminalRecord) => (t.status === 'active' && t.lastSeen && Date.now() / 1000 - t.lastSeen > STALE ? Math.floor((Date.now() / 1000 - t.lastSeen) / 86400) : 0);
@@ -73,7 +68,8 @@
 
 	async function load() {
 		try {
-			const [records, screensOf, people] = await Promise.all([client.terminalRecords(), client.screens(), client.profiles()]);
+			const [records, screensOf, people, open] = await Promise.all([client.terminalRecords(), client.screens(), client.profiles(), client.enrollmentRequests()]);
+			requests = open;
 			terminals = records.map((t) => ({ ...t, screen: screensOf.find((s) => s.id === t.id) }));
 			profiles = people.filter((p) => (p.level ?? 9) > 0);
 			error = '';
@@ -82,8 +78,8 @@
 		}
 	}
 
-	function open(t?: Row) {
-		editing = t ?? ({ id: '', name: '', type: 'fixed', floor: 1, roomOnly: false, status: 'new' } as Row);
+	function open(t: Row) {
+		editing = t;
 		draft = {
 			name: editing.name,
 			type: editing.type,
@@ -108,13 +104,9 @@
 			owner: draft.type === 'phone' ? draft.owner : 0
 		};
 		try {
-			if (!editing.id) {
-				code = await client.createTerminal({ ...settings, type: draft.type });
-			} else {
-				await client.updateTerminal(editing.id, settings);
-				if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home);
-				status = m.terminal_saved({ name: settings.name });
-			}
+			await client.updateTerminal(editing.id, settings);
+			if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home);
+			status = m.terminal_saved({ name: settings.name });
 			editing = null;
 			await load();
 		} catch (err) {
@@ -122,7 +114,7 @@
 		}
 	}
 
-	async function act(t: Row, op: 'confirm' | 'block' | 'unblock' | 'reset-counter') {
+	async function act(t: Row, op: 'block' | 'unblock' | 'reset-counter') {
 		try {
 			await client.terminalOp(t.id, op);
 			status = m.terminal_done({ name: t.name });
@@ -132,23 +124,10 @@
 		}
 	}
 
-	async function newCode(t: Row) {
-		try {
-			code = await client.newEnrollment(t.id);
-		} catch (err) {
-			error = m.edit_failed({ detail: detail(err) });
-		}
-	}
-
-	async function confirmEnrolled(t: Row) {
-		code = null;
-		await act(t, 'confirm');
-	}
-
-	function refuse(t: Row) {
-		code = null;
-		refusing = true;
-		deleting = t;
+	async function enrolled(t: TerminalRecord) {
+		enrolling = null;
+		status = m.enroll_admin_done({ name: t.name });
+		await load();
 	}
 
 	async function revokeAll(pin: string) {
@@ -161,7 +140,6 @@
 	async function remove() {
 		const t = deleting!;
 		deleting = null;
-		refusing = false;
 		try {
 			await client.deleteTerminal(t.id);
 			status = m.terminal_done({ name: t.name });
@@ -172,41 +150,36 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_terminals()}</h1>
-		<p class="text-muted-foreground">{m.terminals_intro()}</p>
-	</div>
-	<Button onclick={() => open()}><PlusIcon />{m.terminal_add()}</Button>
+<div class="grid gap-1">
+	<h1 class="text-2xl font-bold">{m.nav_terminals()}</h1>
+	<p class="text-muted-foreground">{m.terminals_intro()}</p>
 </div>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
 <div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-{#if pending.length}
-	<section aria-labelledby="pending" class="grid gap-3">
-		<h2 id="pending" class="text-lg font-bold">{m.terminals_pending({ count: pending.length })}</h2>
-		{#each pending as t (t.id)}
-			<div class="flex flex-wrap items-center gap-4 rounded-xl border-2 border-warning bg-card px-5 py-4">
-				<div class="grid flex-[1_1_22rem] gap-1">
-					<p class="text-lg font-bold">{t.name}</p>
-					<p class="text-muted-foreground">
-						{m.terminal_typed({ kind: kindName(t.type) + (t.zone ? ` · ${t.zone}` : ''), time: time(t.enrolled ?? 0), when: ago(t.enrolled ?? 0) })}{t.device ? ` · ${t.device}` : ''}
-					</p>
-					<p>{m.terminal_confirm_only()}</p>
+{#if requests.length}
+	<section aria-labelledby="requests" class="grid gap-3">
+		<div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+			<h2 id="requests" class="text-lg font-bold">{m.requests_heading({ count: requests.length })}</h2>
+			<p class="text-muted-foreground">{m.requests_intro()}</p>
+		</div>
+		{#each requests as r (r.id)}
+			<div class="flex flex-wrap items-center gap-4 rounded-xl border bg-card px-5 py-4">
+				<div class="grid flex-[1_1_20rem] gap-1">
+					<p class="text-lg font-bold">{m.request_title({ time: time(r.created) })}</p>
+					<p class="text-muted-foreground">{[r.device, m.request_expires({ minutes: minutesLeft(r) })].filter(Boolean).join(' · ')}</p>
 				</div>
-				<div class="flex gap-2">
-					<Button variant="outline" class="border-destructive text-destructive" onclick={() => refuse(t)}>{m.terminal_refuse()}</Button>
-					<Button onclick={() => act(t, 'confirm')}>{m.terminal_confirm()}</Button>
-				</div>
+				<Button onclick={() => (enrolling = { request: r.id })}>{m.request_enter()}</Button>
 			</div>
 		{/each}
+		<p class="text-sm text-muted-foreground">{m.request_ignore()}</p>
 	</section>
 {/if}
 
 <section aria-labelledby="fleet" class="grid gap-3">
-	<h2 id="fleet" class="text-lg font-bold">{m.terminals_park({ count: fleet.length })}</h2>
+	<h2 id="fleet" class="text-lg font-bold">{m.terminals_park({ count: sorted.length })}</h2>
 	<div class="overflow-hidden rounded-xl border bg-card">
 		<Table.Root>
 			<Table.Header>
@@ -219,7 +192,7 @@
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each fleet as t (t.id)}
+				{#each sorted as t (t.id)}
 					{@const stale = staleDays(t)}
 					<Table.Row>
 						<Table.Head scope="row">
@@ -231,6 +204,7 @@
 						<Table.Cell>
 							{#if t.status === 'blocked'}
 								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
+								<Button size="sm" variant="outline" class="ml-2" onclick={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</Button>
 							{:else if stale}
 								<span class="inline-flex items-center gap-2 rounded-full bg-warning/10 px-2.5 py-1 font-semibold text-warning">
 									<TriangleAlertIcon class="size-4" aria-hidden="true" />{m.terminal_stale({ days: stale })}
@@ -239,7 +213,7 @@
 								<span class="inline-flex items-center gap-2 font-semibold text-success"><span class="size-2.5 rounded-full bg-success" aria-hidden="true"></span>{statusName('active')}</span>
 								{#if t.lastSeen}<span class="text-muted-foreground"> · {m.terminal_seen({ when: ago(t.lastSeen) })}</span>{/if}
 							{:else}
-								<span class="text-muted-foreground">{m.terminal_no_code()}</span>
+								<span class="text-muted-foreground">{statusName(t.status)}</span>
 							{/if}
 						</Table.Cell>
 						<Table.Cell class="text-right">
@@ -252,7 +226,7 @@
 								<DropdownMenu.Content align="end">
 									<DropdownMenu.Group>
 										<DropdownMenu.Item onSelect={() => open(t)}>{m.terminal_edit()}</DropdownMenu.Item>
-										<DropdownMenu.Item onSelect={() => newCode(t)}>{m.terminal_new_code()}</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</DropdownMenu.Item>
 										{#if t.status === 'active'}
 											<DropdownMenu.Item onSelect={() => act(t, 'reset-counter')}>{m.terminal_reset_counter()}</DropdownMenu.Item>
 											<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>
@@ -281,14 +255,14 @@
 	<Button variant="outline" class="border-destructive text-destructive" onclick={() => (revoking = true)}>{m.revoke_all_button()}</Button>
 </section>
 
-<EnrollDialog
-	enrollment={code}
-	record={enrolling}
-	summary={enrolling ? summary(enrolling) : ''}
-	onnewcode={() => enrolling && newCode(enrolling)}
-	onconfirm={() => enrolling && confirmEnrolled(enrolling)}
-	onrefuse={() => enrolling && refuse(enrolling)}
-	onclose={() => (code = null)}
+<RequestDialog
+	open={enrolling !== null}
+	{requests}
+	request={enrolling?.request}
+	existing={enrolling?.existing ?? null}
+	{profiles}
+	onclose={() => (enrolling = null)}
+	ondone={enrolled}
 />
 
 <Dialog.Root open={revoking} onOpenChange={(o) => !o && !revokeBusy && (revoking = false)}>
@@ -306,7 +280,7 @@
 		{#if editing}
 			<form onsubmit={save} class="flex h-full flex-col gap-4 overflow-y-auto">
 				<Sheet.Header>
-					<Sheet.Title>{editing.id ? editing.name : m.terminal_add()}</Sheet.Title>
+					<Sheet.Title>{editing.name}</Sheet.Title>
 					{#if editing.id}<Sheet.Description>{statusName(editing.status)}</Sheet.Description>{/if}
 				</Sheet.Header>
 				<Field.Group class="px-4">
@@ -377,15 +351,15 @@
 	</Sheet.Content>
 </Sheet.Root>
 
-<AlertDialog.Root open={deleting !== null} onOpenChange={(o) => !o && ((deleting = null), (refusing = false))}>
+<AlertDialog.Root open={deleting !== null} onOpenChange={(o) => !o && (deleting = null)}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>{refusing ? m.terminal_refuse() : m.terminal_delete()}</AlertDialog.Title>
-			<AlertDialog.Description>{(refusing ? m.terminal_refuse_confirm : m.terminal_confirm_delete)({ name: deleting?.name ?? '' })}</AlertDialog.Description>
+			<AlertDialog.Title>{m.terminal_delete()}</AlertDialog.Title>
+			<AlertDialog.Description>{m.terminal_confirm_delete({ name: deleting?.name ?? '' })}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={remove}>{refusing ? m.terminal_refuse() : m.terminal_delete()}</AlertDialog.Action>
+			<AlertDialog.Action variant="destructive" onclick={remove}>{m.terminal_delete()}</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

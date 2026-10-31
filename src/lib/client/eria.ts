@@ -128,17 +128,27 @@ export interface TerminalRecord {
 	lastSeen?: number;
 }
 
-/** What the terminal is shown to enroll (10 min): the short code to type. */
-export interface Enrollment {
-	terminal: string;
-	secret: string;
+/** This terminal's enrollment request (AUTH-DESIGN §1.2): the code it shows
+ * until the admin types it, 10 min. */
+export interface EnrollmentRequest {
 	code: string;
 	expires: number;
 }
 
-/** Enrollment of this terminal: none (enter a code), pending (the admin
- * confirms), enrolled. */
-export type EnrollmentState = 'none' | 'pending' | 'enrolled';
+/** An open enrollment request, as the admin sees it: no code, they type it. */
+export interface PendingRequest {
+	id: string;
+	device?: string;
+	created: number;
+	expires: number;
+}
+
+/** The terminal settings the admin gives when enrolling a new one. */
+export type TerminalSettings = Omit<TerminalRecord, 'id' | 'status' | 'enrolled' | 'device' | 'lastSeen'>;
+
+/** Enrollment of this terminal: none (ask), pending (its code waits for the
+ * admin), expired (ask again), enrolled. */
+export type EnrollmentState = 'none' | 'pending' | 'expired' | 'enrolled';
 
 /** A failed request: its type (offline, refused, timeout, invalid, failed),
  * and seconds to wait when the profile is locked. */
@@ -356,9 +366,13 @@ export class EriaClient {
 
 	// --- auth, through the relay's tunnel (the Rust side keeps keys and tokens) ---
 
-	/** Enrolls this terminal with the code shown by the administration. */
-	async enroll(code: string) {
-		await this.transport.call('enroll', { code });
+	/** Asks to enroll this terminal: the code to show the admin. */
+	askEnrollment(): Promise<EnrollmentRequest> {
+		return this.transport.call('ask_enrollment');
+	}
+	/** The open request's code, for a screen opened after it was asked. */
+	enrollmentRequest(): Promise<EnrollmentRequest | null> {
+		return this.transport.call('enrollment_request');
 	}
 	/** Names for the sign-in screen. */
 	signInProfiles(): Promise<Profile[]> {
@@ -432,18 +446,18 @@ export class EriaClient {
 	terminalRecords(): Promise<TerminalRecord[]> {
 		return this.adminCall('GET', '/v1/terminals');
 	}
-	/** A new terminal and its code (10 min). */
-	createTerminal(t: Omit<TerminalRecord, 'id' | 'status' | 'enrolled' | 'device' | 'lastSeen'>): Promise<Enrollment> {
-		return this.adminCall('POST', '/v1/terminals', t);
+	/** The open enrollment requests of terminals. */
+	enrollmentRequests(): Promise<PendingRequest[]> {
+		return this.adminCall('GET', '/v1/requests');
+	}
+	/** Binds a request once its code is typed: a new terminal, or an existing one enrolled again. */
+	enroll(request: string, code: string, target: { terminal: TerminalSettings } | { existing: string }): Promise<TerminalRecord> {
+		return this.adminCall('POST', `/v1/requests/${request}/enroll`, { code, ...target });
 	}
 	async updateTerminal(id: string, t: Omit<TerminalRecord, 'id' | 'type' | 'status' | 'enrolled' | 'device' | 'lastSeen'>) {
 		await this.adminCall('PATCH', `/v1/terminals/${id}`, t);
 	}
-	/** A new code for a terminal: consuming it replaces its key. */
-	newEnrollment(id: string): Promise<Enrollment> {
-		return this.adminCall('POST', `/v1/terminals/${id}/enrollment`);
-	}
-	async terminalOp(id: string, op: 'confirm' | 'block' | 'unblock' | 'reset-counter') {
+	async terminalOp(id: string, op: 'block' | 'unblock' | 'reset-counter') {
 		await this.adminCall('POST', `/v1/terminals/${id}/${op}`);
 	}
 	async deleteTerminal(id: string) {
