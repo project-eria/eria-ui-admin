@@ -110,17 +110,19 @@
 							maxlength={8}
 							pattern="^[A-Za-z0-9]*$"
 							pasteTransformer={(text) => text.replace(/[^A-Za-z0-9]/g, '').toUpperCase()}
+							inputmode="text"
+							autocapitalize="characters"
 							autocomplete="one-time-code"
 							spellcheck="false"
 							aria-describedby="enroll-help"
 						>
 							{#snippet children({ cells })}
 								<InputOTP.Group>
-									{#each cells.slice(0, 4) as cell, i (i)}<InputOTP.Slot {cell} class="size-12 font-mono text-2xl font-bold uppercase" />{/each}
+									{#each cells.slice(0, 4) as cell, i (i)}<InputOTP.Slot {cell} class="h-12 w-8 font-mono text-xl font-bold uppercase sm:w-12 sm:text-2xl" />{/each}
 								</InputOTP.Group>
-								<InputOTP.Separator />
+								<InputOTP.Separator class="px-0.5 sm:px-1" />
 								<InputOTP.Group>
-									{#each cells.slice(4) as cell, i (i)}<InputOTP.Slot {cell} class="size-12 font-mono text-2xl font-bold uppercase" />{/each}
+									{#each cells.slice(4) as cell, i (i)}<InputOTP.Slot {cell} class="h-12 w-8 font-mono text-xl font-bold uppercase sm:w-12 sm:text-2xl" />{/each}
 								</InputOTP.Group>
 							{/snippet}
 						</InputOTP.Root>
