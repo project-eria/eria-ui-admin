@@ -48,13 +48,20 @@
 	const sorted = $derived([...terminals].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)));
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-	onMount(load);
+	// Polled: a terminal enrolls or reports its screen while this list is open.
+	// ponytail: 3 s poll, a push from auth if it ever weighs.
+	onMount(() => {
+		load();
+		const timer = setInterval(load, 3000);
+		return () => clearInterval(timer);
+	});
 
 	async function load() {
 		try {
 			const [records, screensOf, people] = await Promise.all([client.terminalRecords(), client.screens(), client.profiles()]);
 			terminals = records.map((t) => ({ ...t, screen: screensOf.find((s) => s.id === t.id) }));
 			profiles = people.filter((p) => (p.level ?? 9) > 0);
+			error = '';
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
