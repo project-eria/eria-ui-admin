@@ -387,6 +387,7 @@
 	"sidebar_toggle": "Show or hide the sidebar",
 	"connected": "Connected",
 	"reconnecting_short": "Reconnecting…",
+	"access_denied": "Access denied: ask a parent.",
 	"command_failed_title": "The command “{label}” failed",
 	"terminals_intro": "The screens, phones and computers that may reach the house.",
 	"terminal_col": "Terminal",

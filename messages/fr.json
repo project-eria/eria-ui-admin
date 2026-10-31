@@ -387,6 +387,7 @@
 	"sidebar_toggle": "Afficher ou masquer la barre latérale",
 	"connected": "Connecté",
 	"reconnecting_short": "Reconnexion…",
+	"access_denied": "Accès refusé, demandez à un parent.",
 	"command_failed_title": "Échec de la commande « {label} »",
 	"terminals_intro": "Les écrans, téléphones et ordinateurs qui ont accès à la maison.",
 	"terminal_col": "Terminal",

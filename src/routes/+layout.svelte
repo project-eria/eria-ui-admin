@@ -123,8 +123,9 @@
 		if (import.meta.env.DEV && !('__TAURI_INTERNALS__' in window)) void import('#lib/client/mock.ts').then((mock) => (mock.mockRust(), start()));
 		else start();
 		const onError = (e: Event) => {
-			const { label, message } = (e as CustomEvent<WidgetErrorDetail>).detail;
-			errors.push({ id: nextId++, label, detail: message });
+			const { label, message, type } = (e as CustomEvent<WidgetErrorDetail>).detail;
+			// A refusal: the Thing decided on this profile (AUTH-DESIGN §2.9).
+			errors.push({ id: nextId++, label, detail: type === 'refused' ? m.access_denied() : message });
 		};
 		document.addEventListener('eria-error', onError);
 		return () => document.removeEventListener('eria-error', onError);

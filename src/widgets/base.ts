@@ -5,6 +5,8 @@ import { m } from '../lib/paraglide/messages';
 export interface WidgetErrorDetail {
 	label: string;
 	message: string;
+	/** Error type of the server (refused: the Thing or the relay said no). */
+	type?: string;
 }
 
 export type Variant = 'tile' | 'full' | 'value';
@@ -112,7 +114,8 @@ export class EriaWidget extends LitElement {
 		try {
 			await command();
 		} catch (e) {
-			const detail: WidgetErrorDetail = { label: this.label, message: e instanceof Error ? e.message : String(e) };
+			const type = (e as { type?: unknown })?.type;
+			const detail: WidgetErrorDetail = { label: this.label, message: e instanceof Error ? e.message : String(e), type: typeof type === 'string' ? type : undefined };
 			this.dispatchEvent(new CustomEvent('eria-error', { detail, bubbles: true, composed: true }));
 		}
 	}

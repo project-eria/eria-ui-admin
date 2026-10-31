@@ -31,6 +31,8 @@ export interface Can {
 	read: string[];
 	write: string[];
 	invoke: string[];
+	/** Allowed with a confirmation (Face ID on a phone, AUTH-DESIGN §2.8). */
+	confirm?: string[];
 }
 
 export interface Service {
