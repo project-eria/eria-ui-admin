@@ -72,11 +72,11 @@ client.onProfile = (profile) => {
 client.onThingsChanged = loadServices;
 client.onEnrollment = (state) => (app.enrollment = state);
 
-// A gesture keeps the session open (AUTH-DESIGN §3.2); the client sends at
-// most one every 20 s.
+// A gesture keeps the session open, the admin session too (AUTH-DESIGN
+// §3.2); the client sends at most one every 20 s. Polling never counts.
 if (typeof document !== 'undefined')
 	for (const type of ['pointerdown', 'keydown'])
-		document.addEventListener(type, () => app.me && client.gesture(), { passive: true, capture: true });
+		document.addEventListener(type, () => (app.me || app.admin) && client.gesture(), { passive: true, capture: true });
 client.onRefused = (status) => (app.refused = status);
 /** Terminal type deduced from the screen, shown to the admin as "automatic". */
 export function detectedType(width = screen.width, coarse = matchMedia('(pointer: coarse)').matches): string {

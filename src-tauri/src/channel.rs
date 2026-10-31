@@ -639,8 +639,9 @@ impl Channel {
         *self.admin.lock().unwrap() = None;
     }
 
-    /// The admin token, renewed when old, each use counting as a gesture.
-    /// It goes to auth and to the master (§3.5), never to the relay.
+    /// The admin token, renewed when old. A gesture of the person keeps the
+    /// session open, a request never does: screens poll (§3.2). It goes to
+    /// auth and to the master (§3.5), never to the relay.
     pub async fn admin_token(self: &Arc<Self>) -> Result<String, String> {
         let (session, token, old) = {
             let guard = self.admin.lock().unwrap();
@@ -649,9 +650,10 @@ impl Channel {
         };
         if old {
             let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
+            let gesture = self.gesture.swap(false, Ordering::SeqCst);
             let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &session, |m| Ok(id.sign(m))).await?;
             let reply = auth::call(self, "POST", "/v1/sessions/renew", None,
-                Some(&json!({"session": session, "proof": proof, "gesture": true})))
+                Some(&json!({"session": session, "proof": proof, "gesture": gesture})))
                 .await?;
             if !reply.ok() {
                 self.admin_close();
