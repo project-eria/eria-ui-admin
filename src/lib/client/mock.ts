@@ -325,6 +325,8 @@ export function mockRust() {
 					return null;
 				case 'profile':
 					return me;
+				case 'enrollment':
+					return location.search.includes('enroll') ? 'none' : 'enrolled';
 				case 'enroll':
 					// A code starting with X is refused (mistyped, expired or used).
 					if (String(a.code).toUpperCase().startsWith('X')) throw 'code refused or expired';

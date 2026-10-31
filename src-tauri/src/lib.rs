@@ -326,6 +326,12 @@ fn connected(channel: State<'_, Arc<Channel>>) -> bool {
     channel.connected()
 }
 
+/// The enrollment state, for an interface that started after it was told.
+#[tauri::command]
+fn enrollment(channel: State<'_, Arc<Channel>>) -> Option<String> {
+    channel.enrollment()
+}
+
 // --- auth (AUTH-DESIGN §3), through the relay's tunnel ---
 
 /// Enrolls this terminal with the code shown by the administration.
@@ -484,6 +490,7 @@ pub fn run() {
             servers,
             cached,
             connected,
+            enrollment,
             set_master_url,
             master_info,
             master_read,

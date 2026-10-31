@@ -290,10 +290,13 @@ export class EriaClient {
 			on<string>('eria://yubikey', () => this.onYubikeyTouch());
 			on<Profile | null>('eria://profile', (profile) => this.onProfile(profile));
 		}
-		const [cached, connected] = await Promise.all([
+		const [cached, connected, enrollment] = await Promise.all([
 			this.transport.call<Cached>('cached'),
-			this.transport.call<boolean>('connected')
+			this.transport.call<boolean>('connected'),
+			// Told before this interface listened (a phone starts it late).
+			this.transport.call<EnrollmentState | null>('enrollment')
 		]);
+		if (enrollment) this.onEnrollment(enrollment);
 		this.onConnection(connected);
 		if (connected) this.#observeAll();
 		return { cached, connected };

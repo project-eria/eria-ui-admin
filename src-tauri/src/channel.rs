@@ -66,6 +66,8 @@ pub struct Channel {
     session: Mutex<Option<Session>>,
     admin: Mutex<Option<AdminSession>>,
     gesture: AtomicBool,
+    /// The last enrollment state told, for an interface that starts after it.
+    enrollment: Mutex<Option<String>>,
 }
 
 impl Channel {
@@ -85,6 +87,7 @@ impl Channel {
             session: Mutex::new(None),
             admin: Mutex::new(None),
             gesture: AtomicBool::new(false),
+            enrollment: Mutex::default(),
         })
     }
 
@@ -481,7 +484,13 @@ impl Channel {
     }
 
     fn emit_enrollment(&self, state: &str) {
+        *self.enrollment.lock().unwrap() = Some(state.to_string());
         let _ = self.app.emit("eria://enrollment", state);
+    }
+
+    /// The enrollment state told last (null: not known yet).
+    pub fn enrollment(&self) -> Option<String> {
+        self.enrollment.lock().unwrap().clone()
     }
 
     /// The person signed in, for the interface (null: nobody).
