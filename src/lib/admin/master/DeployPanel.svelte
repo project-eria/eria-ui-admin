@@ -22,8 +22,17 @@
 		app,
 		deployment,
 		nodes,
-		devices
-	}: { name: string; app: CatalogApp; deployment?: DeploymentInfo; nodes: Record<string, NodeInfo>; devices: Record<string, DeviceInfo> } = $props();
+		devices,
+		ondone
+	}: {
+		name: string;
+		app: CatalogApp;
+		deployment?: DeploymentInfo;
+		nodes: Record<string, NodeInfo>;
+		devices: Record<string, DeviceInfo>;
+		/** An action succeeded: the dialog holding the panel closes, its message shown there. */
+		ondone?: (message: string) => void;
+	} = $props();
 
 	const versions = $derived(deployableVersions(app));
 	// Form state seeded once: the 5 s refresh must not erase what is typed.
@@ -106,7 +115,9 @@
 		busy = true;
 		try {
 			await act(action, value);
-			message = m.master_done({ action, subject: name });
+			const done = m.master_done({ action, subject: name });
+			if (ondone) ondone(done);
+			else message = done;
 		} catch (e) {
 			message = m.command_failed({ label: action, detail: e instanceof Error ? e.message : String(e) });
 		} finally {

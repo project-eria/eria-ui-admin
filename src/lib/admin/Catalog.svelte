@@ -66,7 +66,7 @@
 	</div>
 	<Button variant="outline" onclick={refreshCatalog}><RefreshCwIcon />{m.catalog_refresh()}</Button>
 </div>
-<p class="sr-only" role="status">{status}</p>
+<p class="font-semibold empty:hidden" role="status">{status}</p>
 <div role="alert" class="grid gap-2">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
 	{#if master.catalog.error}<p class="font-semibold text-destructive">{m.catalog_error({ detail: master.catalog.error })}</p>{/if}
@@ -137,7 +137,7 @@
 					</Dialog.Description>
 				{/if}
 			</Dialog.Header>
-			<DeployPanel name={current.name} app={current.app} deployment={master.deployments[current.name]} nodes={master.nodes} devices={master.devices} />
+			<DeployPanel name={current.name} app={current.app} deployment={master.deployments[current.name]} nodes={master.nodes} devices={master.devices} ondone={(done) => ((managing = null), (status = done))} />
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
