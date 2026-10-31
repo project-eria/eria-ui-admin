@@ -129,7 +129,10 @@ mod iphone {
     use core_foundation::base::{CFType, CFTypeRef, TCFType};
     use objc2::rc::Retained;
     use objc2_foundation::NSString;
-    use objc2_local_authentication::LAContext;
+    use block2::RcBlock;
+    use objc2::runtime::Bool;
+    use objc2_foundation::NSError;
+    use objc2_local_authentication::{LAContext, LAPolicy};
     use serde_json::{Value, json};
     use std::ops::Deref;
 
@@ -293,16 +296,37 @@ mod iphone {
         /// Shows iOS's Face ID or Touch ID prompt with `reason` (what is
         /// signed, written by the Rust side, never by the interface) and
         /// blocks until it is answered; refused or cancelled, an error.
+        ///
+        /// The prompt is asked for explicitly, then the context is
+        /// invalidated: iOS keeps the key's reference within the process,
+        /// and a key used once with an evaluated context signed again
+        /// without any prompt (seen on 2026-10-31).
         pub fn sign(&self, msg: &[u8], reason: &str) -> Result<Vec<u8>, String> {
-            // SAFETY: a fresh LAContext, only used on this thread; an
-            // Objective-C object is a CFTypeRef (toll-free retain/release).
-            let ctx = unsafe {
-                let ctx = LAContext::new();
-                ctx.setLocalizedReason(&NSString::from_str(reason));
-                CFType::wrap_under_get_rule(Retained::as_ptr(&ctx) as CFTypeRef)
+            // SAFETY: a fresh LAContext, only used on this thread and by its
+            // reply block; an Objective-C object is a CFTypeRef (toll-free).
+            let ctx = unsafe { LAContext::new() };
+            let (tx, rx) = std::sync::mpsc::channel();
+            let reply = RcBlock::new(move |ok: Bool, _err: *mut NSError| {
+                let _ = tx.send(ok.as_bool());
+            });
+            unsafe {
+                ctx.evaluatePolicy_localizedReason_reply(
+                    LAPolicy::DeviceOwnerAuthenticationWithBiometrics,
+                    &NSString::from_str(reason),
+                    &reply,
+                )
             };
-            let key = EnclaveKey::load_with(&self.1, Some(ctx)).ok_or("the biometric key is gone")?;
-            key.try_sign(msg)
+            let passed = rx.recv().unwrap_or(false);
+            let signed = if passed {
+                let cf = unsafe { CFType::wrap_under_get_rule(Retained::as_ptr(&ctx) as CFTypeRef) };
+                EnclaveKey::load_with(&self.1, Some(cf))
+                    .ok_or_else(|| "the biometric key is gone".to_string())
+                    .and_then(|key| key.try_sign(msg))
+            } else {
+                Err("Face ID refused or cancelled".into())
+            };
+            unsafe { ctx.invalidate() };
+            signed
         }
     }
 }
