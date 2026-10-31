@@ -273,8 +273,17 @@ export function mockRust() {
 				case 'master_info':
 					return { url: 'http://192.168.1.11:2021/', typed: false };
 				case 'master_read':
-				case 'master_action':
 					return masterAction(String(a.name));
+				case 'master_action':
+					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
+					if (['deployApp', 'setAppVersion', 'setAppConfig', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
+						return { order: { id: 'ch1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } } } } };
+					return masterAction(String(a.name));
+				case 'master_validate':
+					if (a.pin !== '123456') throw 'wrong PIN';
+					return 'ok';
+				case 'master_forget':
+					return null;
 				case 'set_master_url':
 					return null;
 				// auth, through the relay's tunnel (Rust side)

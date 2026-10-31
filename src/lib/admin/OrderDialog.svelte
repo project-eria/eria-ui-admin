@@ -73,7 +73,8 @@
 </script>
 
 <Dialog.Root open={order !== null} onOpenChange={(open) => !open && !busy && cancel()}>
-	<Dialog.Content class="sm:max-w-md">
+	<!-- Above the dialog it comes from (the catalog's, the console's). -->
+	<Dialog.Content class="z-[60] sm:max-w-md" overlayClass="z-[60]">
 		{#if order}
 			<form onsubmit={validate} novalidate class="grid gap-4">
 				<Dialog.Header>
