@@ -226,7 +226,8 @@
 								<DropdownMenu.Content align="end">
 									<DropdownMenu.Group>
 										<DropdownMenu.Item onSelect={() => open(t)}>{m.terminal_edit()}</DropdownMenu.Item>
-										<DropdownMenu.Item onSelect={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</DropdownMenu.Item>
+										<!-- Never this computer: its key carries the admin session (auth refuses it too). -->
+										{#if t.id !== app.terminal?.id}<DropdownMenu.Item onSelect={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</DropdownMenu.Item>{/if}
 										{#if t.status === 'active'}
 											<DropdownMenu.Item onSelect={() => act(t, 'reset-counter')}>{m.terminal_reset_counter()}</DropdownMenu.Item>
 											<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>
