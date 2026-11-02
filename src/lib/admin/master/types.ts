@@ -35,6 +35,7 @@ export interface DeviceInfo {
 	pending?: string; // waiting-for-tags | no-firmware | ambiguous
 	deployedVersion?: string;
 	failedVersion?: string;
+	key?: string; // kid of its app key while it waits for acceptance, "" none (step 3e)
 }
 
 export interface ManifestInfo {

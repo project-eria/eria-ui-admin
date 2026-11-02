@@ -5,7 +5,7 @@
 // when import.meta.env.DEV and no Tauri runtime.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import type { Page, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
+import type { AppRecord, Page, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
 import type { Notice } from '../../sdk';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
@@ -60,16 +60,27 @@ let records: TerminalRecord[] = [
 		bioPending: { since: Date.now() / 1000 - 120, print: '3F9A21C4', kid: 'k6', key: 'x' } }
 ];
 
+// App keys registered by the master (AUTH-DESIGN §1.3): one stale, one cut, one ESP32.
+const nowS = Date.now() / 1000;
+let apps: AppRecord[] = [
+	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1 },
+	{ id: 'a2', app: 'service-astral', node: 'technique', kid: 'h7TqLm2WbX0rN4sYvD1kPq8eFz3uJc6aG5tHiOwMyRl', registered: nowS - 9 * 86400, lastToken: 0, things: 0 },
+	{ id: 'a3', app: 'gateway-knx', node: 'etage', kid: 'Lw3Rt8QaZx1cV5bN7mK2jH4gF6dS9aP0oI8uY3tR5eW', registered: nowS - 20 * 86400, lastToken: nowS - 2 * 86400 - 600, things: 0 },
+	{ id: 'a4', app: 'eria-a37e7c', node: 'eria-a37e7c', kid: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA', registered: nowS - 3600, lastToken: 0, things: 1 },
+	{ id: 'a5', app: 'manager-pool', node: 'technique', kid: '', registered: nowS - 5 * 86400, lastToken: nowS - 5 * 86400, things: 1 }
+];
+
 // Enrollment requests of terminals waiting for the admin (AUTH-DESIGN §1.2).
 // Rights per Thing (auth): one waiting, two adopted.
 const read: Rule = { l: [9, 9, 8] };
 const command: Rule = { l: [9, 8, 0], c: 'never' };
 let rightsThings: ThingRights[] = [
-	{ id: 'urn:eria:dummy:rdc:garage', title: 'Porte du garage', types: ['GarageDoor'], seenTypes: ['GarageDoor'], functions: ['action/close/invoke', 'action/open/invoke', 'property/open/read'],
+	{ id: 'urn:eria:dummy:rdc:garage', title: 'Porte du garage', app: 'a4', types: ['GarageDoor'], seenTypes: ['GarageDoor'], functions: ['action/close/invoke', 'action/open/invoke', 'property/open/read'],
 		zones: ['garage'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } }, effective: {} },
-	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
+	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
 		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
-	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
+	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
+	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
 ];
 
 let requests = [
@@ -156,7 +167,10 @@ function masterAction(name: string): unknown {
 				core3: { url: 'http://192.168.1.13:8100', status: 'setup', tags: ['os:linux', 'arch:amd64'] }
 			};
 		case 'devices':
-			return { 'esp-cave': { address: '192.168.1.52', status: 'configured', pending: 'waiting-for-tags', tags: [] } };
+			return {
+				'esp-cave': { address: '192.168.1.52', status: 'configured', pending: 'waiting-for-tags', tags: [], key: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA' },
+				'esp-old': { address: '192.168.1.53', status: 'configured', tags: ['cap:onewire'], key: '' }
+			};
 		case 'catalog':
 			return {
 				refreshedAt: now,
@@ -204,6 +218,18 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 		return { revoked: records.length - 1 };
 	}
 	if (path.startsWith('/v1/things') || path === '/v1/simulate') return rightsCall(method, path, v);
+	if (path === '/v1/apps') return apps;
+	if (path === '/v1/apps/servers') return { interieur: Date.now() / 1000 - 40, exterieur: 0 };
+	if (path.endsWith('/retire')) {
+		apps = apps.map((a) => (a.id === id ? { ...a, kid: '' } : a));
+		return { ok: true };
+	}
+	if (path.endsWith('/release')) {
+		const released = rightsThings.filter((t) => t.app === id).length;
+		rightsThings = rightsThings.map((t) => (t.app === id ? { ...t, app: '' } : t));
+		apps = apps.map((a) => (a.id === id ? { ...a, things: 0 } : a));
+		return { released };
+	}
 	switch (`${method} ${path.replace(/\/v1\/(\w+)\/[^/]+/, '/v1/$1/:id')}`) {
 		case 'GET /v1/profiles':
 			return profiles;

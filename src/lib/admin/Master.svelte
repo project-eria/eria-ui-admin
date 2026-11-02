@@ -5,6 +5,7 @@
 	// irreversible action asks in an AlertDialog. The admin token stays on the
 	// Rust side; orders are signed by the YubiKey (OrderDialog).
 	import { onMount } from 'svelte';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -35,7 +36,9 @@
 	// The log shown in the Sheet.
 	let log = $state<{ node: string; app: string; lines: string[]; filter: string; at: string } | null>(null);
 	// The action waiting for its confirmation.
-	let asking = $state<{ title: string; text: string; destructive: boolean; run: () => void } | null>(null);
+	// key: accepting a device shows its app key (kid), "" when its firmware has none.
+	let asking = $state<{ title: string; text: string; destructive: boolean; run: () => void; key?: string } | null>(null);
+	const print = (kid: string) => kid.slice(0, 8).replace(/(.{4})(?=.)/, '$1 ');
 
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const isAuto = (tag: string) => tag.startsWith('os:') || tag.startsWith('arch:');
@@ -310,7 +313,11 @@
 				<Card.Content class="grid gap-4">
 					<div class="flex flex-wrap gap-2">
 						{#if d.status === 'configured'}
-							<Button onclick={() => ask(m.master_accept(), m.master_confirm_accept({ node: id }), () => act('acceptDevice', { id }, m.master_done({ action: 'acceptDevice', subject: id })))}
+							<Button
+								onclick={() => {
+									ask(m.master_accept(), m.master_confirm_accept_device({ id }), () => act('acceptDevice', { id }, m.master_done({ action: 'acceptDevice', subject: id })));
+									asking!.key = d.key ?? '';
+								}}
 								>{m.master_accept()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
@@ -444,6 +451,21 @@
 			<AlertDialog.Title>{asking?.title}</AlertDialog.Title>
 			<AlertDialog.Description>{asking?.text}</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if asking?.key}
+			<div class="grid gap-2 rounded-lg bg-muted p-4">
+				<p class="font-semibold">{m.device_key()}</p>
+				<p class="font-mono text-3xl tracking-wide">{print(asking.key)}</p>
+				<p class="text-muted-foreground">{m.device_key_text()}</p>
+			</div>
+		{:else if asking?.key === ''}
+			<div class="flex gap-3 rounded-lg bg-warning/10 p-4 text-warning">
+				<TriangleAlertIcon class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+				<div class="grid gap-1">
+					<p class="font-bold">{m.device_no_key()}</p>
+					<p>{m.device_no_key_text()}</p>
+				</div>
+			</div>
+		{/if}
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
 			<AlertDialog.Action

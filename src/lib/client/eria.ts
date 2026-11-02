@@ -120,9 +120,21 @@ export interface Rule {
 
 /** A Thing as auth sees it: its functions, defaults, the admin's rules, the
  * overrides of the states, and the table it gets now. */
+/** An app key registered by the master (auth GET /v1/apps, AUTH-DESIGN §1.3). */
+export interface AppRecord {
+	id: string;
+	app: string;
+	node: string; // an ESP32 is registered under its own name: node === app
+	kid: string; // "" once cut
+	registered: number;
+	lastToken: number; // 0: never asked for one
+	things: number; // Things whose description it signed
+}
+
 export interface ThingRights {
 	id: string;
 	title: string;
+	app: string; // id of the app that signs its description, "" none yet
 	types: string[];
 	seenTypes: string[];
 	functions: string[];
@@ -588,6 +600,22 @@ export class EriaClient {
 	/** What a Thing would decide for this terminal and profile (0: signed out). */
 	simulate(q: { terminal: string; profile: number; out: boolean; thing: string; key: string }): Promise<Simulation> {
 		return this.adminCall('POST', '/v1/simulate', q);
+	}
+
+	/** The apps and devices with a key, and when each eria-ui-server last got its token. */
+	apps(): Promise<AppRecord[]> {
+		return this.adminCall('GET', '/v1/apps');
+	}
+	relayTokens(): Promise<{ interieur: number; exterieur: number }> {
+		return this.adminCall('GET', '/v1/apps/servers');
+	}
+	/** Cuts an app off: its key goes, its tokens fall. */
+	async retireApp(id: string) {
+		await this.adminCall('POST', `/v1/apps/${encodeURIComponent(id)}/retire`);
+	}
+	/** Frees the Things of a cut app: the next app to sign their description takes them. */
+	async releaseApp(id: string): Promise<number> {
+		return (await this.adminCall<{ released: number }>('POST', `/v1/apps/${encodeURIComponent(id)}/release`)).released;
 	}
 
 	/** Terminal records (admin session). */

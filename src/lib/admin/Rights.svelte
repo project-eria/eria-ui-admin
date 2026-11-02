@@ -8,6 +8,7 @@
 	// this terminal be allowed? » with the decision of the Things.
 	import { onMount } from 'svelte';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
@@ -17,11 +18,14 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { client, type Profile, type Rule, type Simulation, type TerminalRecord, type ThingRights } from '#lib/client/eria.ts';
+	import { client, type AppRecord, type Profile, type Rule, type Simulation, type TerminalRecord, type ThingRights } from '#lib/client/eria.ts';
 	import { levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let things = $state<ThingRights[]>([]);
+	// The apps that sign the Things' descriptions (step 3d): "Provided by".
+	let apps = $state<AppRecord[]>([]);
+	const appOf = (t: ThingRights) => apps.find((a) => a.id === t.app);
 	let contexts = $state<{ id: string; label: string }[]>([]);
 	let status = $state('');
 	let error = $state('');
@@ -31,6 +35,7 @@
 
 	const waiting = $derived(things.filter((t) => !t.adopted));
 	const adopted = $derived(things.filter((t) => t.adopted));
+	const unsigned = $derived(adopted.filter((t) => !t.app).length);
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const places = [m.rights_local, m.rights_remote, m.rights_outside];
 	const confirms = ['never', 'outside', 'remote', 'always'] as const;
@@ -56,8 +61,13 @@
 
 	async function load() {
 		try {
-			const [list, config] = await Promise.all([client.thingRights(), client.adminCall<{ contexts?: { id: string; label: string }[] }>('GET', '/v1/config')]);
+			const [list, config, owners] = await Promise.all([
+				client.thingRights(),
+				client.adminCall<{ contexts?: { id: string; label: string }[] }>('GET', '/v1/config'),
+				client.apps()
+			]);
 			things = list;
+			apps = owners;
 			contexts = config.contexts ?? [];
 			if (open) open = list.find((t) => t.id === open!.id) ?? null;
 			error = '';
@@ -150,12 +160,18 @@
 
 <section aria-labelledby="rights-things" class="grid gap-2">
 	<h2 id="rights-things" class="text-xl font-bold">{m.rights_things()}</h2>
+	{#if unsigned}
+		<p class="flex items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
+			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" /><span><strong>{m.rights_unsigned({ count: unsigned })}</strong> {m.rights_unsigned_text()}</span>
+		</p>
+	{/if}
 	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
 					<Table.Head>{m.rights_thing()}</Table.Head>
 					<Table.Head>{m.rights_zones()}</Table.Head>
+					<Table.Head>{m.rights_provider()}</Table.Head>
 					<Table.Head>{m.rights_functions()}</Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -168,13 +184,22 @@
 						</Table.Head>
 						<Table.Cell>{t.zones.join(', ') || '—'}</Table.Cell>
 						<Table.Cell>
+							{#if !t.app}
+								<Badge variant="outline" class="border-warning text-warning">{m.rights_no_app()}</Badge>
+							{:else}
+								{@const owner = appOf(t)}
+								<a href="/apps" class="underline underline-offset-4">{owner?.app ?? t.app}</a>
+								{#if owner?.kid === ''}<Badge variant="outline" class="ml-2 border-destructive text-destructive">{m.app_cut()}</Badge>{/if}
+							{/if}
+						</Table.Cell>
+						<Table.Cell>
 							{t.functions.length}
 							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}</Badge>{/if}
 							{#if t.types.join() !== t.seenTypes.join()}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}</Badge>{/if}
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={3} class="text-muted-foreground">{m.rights_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{m.rights_none()}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>

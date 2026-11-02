@@ -14,6 +14,7 @@
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
+	import BoxesIcon from '@lucide/svelte/icons/boxes';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
@@ -72,6 +73,7 @@
 	// Level 0 screens: the pages' management here, the rest in eria-ui-admin.
 	const adminLinks = [
 		{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
+		{ href: '/apps', label: m.nav_apps, icon: BoxesIcon },
 		{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
 		{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
 		{ href: '/things', label: m.nav_things, icon: CpuIcon },

@@ -18,5 +18,7 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	for (const [platform, a] of Object.entries((f.assets ?? {}) as Record<string, { sha256: string }>)) rows.push([platform, short(a.sha256)]);
 	if (f.sha256) rows.push(['sha256', short(f.sha256)]);
 	if (f.configHash) rows.push(['config', short(f.configHash)]);
+	// acceptDevice: the device's app key, the one it shows now (step 3e).
+	if (f.key) rows.push([m.device_key(), short(f.key)]);
 	return rows;
 }
