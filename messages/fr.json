@@ -1008,6 +1008,7 @@
 	"rights_unsigned_text": "Leur description n'est pas signée : ils seront refusés à l'activation de la maison.",
 	"master_confirm_accept_device": "Accepter l'appareil « {id} » ? Le maître pourra y installer un firmware. Faites-le seulement si cet appareil est bien le vôtre.",
 	"device_key": "Clé de l'appareil",
+	"order_grants_added": "Droits demandés en plus",
 	"device_key_text": "Créée par l'appareil à son premier démarrage. C'est cette clé que vous acceptez : elle sera enregistrée auprès d'auth, et un appareil qui en montrerait une autre devrait être accepté à nouveau.",
 	"device_no_key": "Cet appareil n'a pas de clé",
 	"device_no_key_text": "Son firmware est antérieur aux clés d'app : ses descriptions ne sont pas signées, et il sera refusé à l'activation de la maison. Après l'acceptation, déployez-lui un firmware récent, puis acceptez-le à nouveau pour enregistrer sa clé."

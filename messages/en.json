@@ -1008,6 +1008,7 @@
 	"rights_unsigned_text": "Their description is not signed: they will be refused when the house is activated.",
 	"master_confirm_accept_device": "Accept the device “{id}”? The master will be able to install a firmware on it. Only do it if this device really is yours.",
 	"device_key": "Device key",
+	"order_grants_added": "Extra rights asked",
 	"device_key_text": "Made by the device at its first start. This is the key you accept: it will be registered with auth, and a device showing another one would have to be accepted again.",
 	"device_no_key": "This device has no key",
 	"device_no_key_text": "Its firmware predates the app keys: its descriptions are not signed, and it will be refused when the house is activated. After accepting it, deploy a recent firmware to it, then accept it again to register its key."

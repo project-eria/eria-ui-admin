@@ -20,5 +20,9 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	if (f.configHash) rows.push(['config', short(f.configHash)]);
 	// acceptDevice: the device's app key, the one it shows now (step 3e).
 	if (f.key) rows.push([m.device_key(), short(f.key)]);
+	// deployApp, setAppVersion: the grants this version adds (step 4b),
+	// accepted with the order.
+	const added = (f.grantsAdded ?? []) as string[];
+	if (added.length) rows.push([m.order_grants_added(), added.join(', ')]);
 	return rows;
 }
