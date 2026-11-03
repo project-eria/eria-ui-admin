@@ -1,5 +1,7 @@
-//! The eria-manager master, reached directly over HTTP on the LAN, never
-//! through eria-ui-server (which only serves the interfaces). eria-ui-admin
+//! The eria-manager master, reached directly on the LAN, never through
+//! eria-ui-server (which only serves the interfaces): over HTTPS, only with
+//! a certificate of the house for the role `maitre` (AUTH-DESIGN §4.7 step
+//! 5d); plain HTTP while the master has none. eria-ui-admin
 //! connects to masters: found over mDNS on every ERIA network, or typed; the
 //! eria-ui-server of a master is then found from its deployments over mDNS.
 
@@ -40,6 +42,7 @@ impl Master {
         Self {
             http: reqwest::Client::builder()
                 .timeout(TIMEOUT)
+                .use_preconfigured_tls((*crate::pki::client_config(crate::pki::ROLE_MASTER).expect("deployment roots")).clone())
                 .build()
                 .expect("HTTP client"),
             found: Mutex::default(),

@@ -19,6 +19,7 @@ const TEST_ROOTS: &str = include_str!("../keys/test-roots.pem");
 
 pub const ROLE_RELAY: &str = "relais-interieur";
 pub const ROLE_AUTH: &str = "auth";
+pub const ROLE_MASTER: &str = "maitre";
 
 fn roots() -> RootCertStore {
     let mut store = RootCertStore::empty();
