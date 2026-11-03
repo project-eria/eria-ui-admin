@@ -2,7 +2,8 @@
 	// Profiles (admin session, design screen 8 of lot 21), kept by auth: who
 	// may sign in, with which level (0 = administration, with a passphrase; 1
 	// to 8 with a 4-digit PIN, AUTH-DESIGN §2.1, §3.3). Adding and editing in a
-	// Dialog, deleting from the row menu with a confirmation.
+	// Dialog, deleting from the row menu with a confirmation. The grants of a
+	// person (§2.6, step 4d) in ProfileGrants.
 	import { onMount, tick } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
@@ -16,8 +17,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import PinField from '#lib/PinField.svelte';
-	import { client, type Profile } from '#lib/client/eria.ts';
-	import { initials, levelLabel } from '#lib/time.ts';
+	import ProfileGrants from './ProfileGrants.svelte';
+	import { client, type PersonGrant, type Profile, type ThingRights } from '#lib/client/eria.ts';
+	import { day, initials, levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const levels = Array.from({ length: 9 }, (_, i) => i);
@@ -32,12 +34,23 @@
 	let pin = $state(''); // the PIN, or the passphrase at level 0
 	let formError = $state('');
 	let deleting = $state<Profile | null>(null);
+	let grants = $state<PersonGrant[]>([]);
+	let things = $state<ThingRights[]>([]); // what the grants cover
+	let granting = $state<Profile | null>(null);
+
+	// A person's grants in force, and the first deadline within 30 days.
+	const active = (p: Profile) => grants.filter((g) => g.profile === p.id && (!g.expires || g.expires > Date.now() / 1000));
+	const soon = (p: Profile) =>
+		active(p)
+			.map((g) => g.expires)
+			.filter((e) => e && e < Date.now() / 1000 + 30 * 86400)
+			.sort()[0];
 
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	async function reload() {
 		try {
-			profiles = await client.profiles();
+			[profiles, grants, things] = await Promise.all([client.profiles(), client.grants(), client.thingRights().catch(() => [])]);
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
@@ -96,12 +109,13 @@
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-<div class="overflow-hidden rounded-lg border bg-card">
+<div class="overflow-x-auto rounded-lg border bg-card">
 	<Table.Root>
 		<Table.Header>
 			<Table.Row>
 				<Table.Head>{m.profile_col()}</Table.Head>
 				<Table.Head>{m.profile_level()}</Table.Head>
+				<Table.Head>{m.grants_col()}</Table.Head>
 				<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
 			</Table.Row>
 		</Table.Header>
@@ -115,6 +129,18 @@
 						</span>
 					</Table.Head>
 					<Table.Cell>{levelLabel(p.level ?? 9)}</Table.Cell>
+					<Table.Cell>
+						{#if p.level === 0}
+							<span class="text-muted-foreground">{m.grants_admin()}</span>
+						{:else}
+							{@const n = active(p).length}
+							{@const when = soon(p)}
+							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => (granting = p)} aria-label={m.grants_of({ name: p.name })}>
+								{n ? m.grants_count({ count: n }) : m.grants_give_short()}
+							</Button>
+							{#if when}<span class="ml-2 inline-flex rounded-full bg-warning/10 px-2.5 py-0.5 text-sm font-semibold text-warning">{m.grants_soon({ when: day(when) })}</span>{/if}
+						{/if}
+					</Table.Cell>
 					<Table.Cell class="text-right">
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger>
@@ -124,6 +150,7 @@
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content align="end">
 								<DropdownMenu.Item onSelect={() => open(p)}>{m.terminal_edit()}</DropdownMenu.Item>
+								{#if p.level !== 0}<DropdownMenu.Item onSelect={() => (granting = p)}>{m.grants_menu()}</DropdownMenu.Item>{/if}
 								<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = p)}>{m.profile_delete()}</DropdownMenu.Item>
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
@@ -185,3 +212,5 @@
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
+
+<ProfileGrants bind:profile={granting} {grants} {things} changed={async (done) => { status = done; await reload(); }} />

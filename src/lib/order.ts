@@ -20,9 +20,13 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	if (f.configHash) rows.push(['config', short(f.configHash)]);
 	// acceptDevice: the device's app key, the one it shows now (step 3e).
 	if (f.key) rows.push([m.device_key(), short(f.key)]);
-	// deployApp, setAppVersion: the grants this version adds (step 4b),
-	// accepted with the order.
-	const added = (f.grantsAdded ?? []) as string[];
-	if (added.length) rows.push([m.order_grants_added(), added.join(', ')]);
 	return rows;
+}
+
+/** deployApp, setAppVersion: the grants this version adds, accepted with the
+ * order (step 4b), and those the deployment held already. */
+export function orderGrants(f: Record<string, unknown>): { added: string[]; kept: string[] } {
+	const all = (f.grants ?? []) as string[];
+	const added = (f.grantsAdded ?? []) as string[];
+	return { added, kept: all.filter((g) => !added.includes(g)) };
 }

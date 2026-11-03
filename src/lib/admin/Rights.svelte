@@ -5,7 +5,8 @@
 	// outside) and, for a command, a confirmation. Defaults come from the
 	// capabilities; an unclassified function is closed to everyone. A state of
 	// the house (away…) may only close more. The simulator answers « would
-	// this terminal be allowed? » with the decision of the Things.
+	// this terminal be allowed? », or this app, with the decision of the
+	// Things, and names the grant that allowed it.
 	import { onMount } from 'svelte';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -20,6 +21,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, type AppRecord, type Profile, type Rule, type Simulation, type TerminalRecord, type ThingRights } from '#lib/client/eria.ts';
 	import { levelLabel } from '#lib/time.ts';
+	import { functionLabel, grantLabel } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let things = $state<ThingRights[]>([]);
@@ -43,12 +45,6 @@
 	// Short in the grid: the help says a lower level gives more rights.
 	const levelText = (l: number) => (l === 0 ? m.rights_nobody() : String(l));
 
-	/** "property/on/write" → "on · modifier". */
-	function functionLabel(key: string) {
-		const [kind, name, op] = key.split('/');
-		const verb = (<Record<string, () => string>>{ read: kind === 'event' ? m.rights_op_event : m.rights_op_read, write: m.rights_op_write, invoke: m.rights_op_invoke })[op]?.() ?? op;
-		return `${name} · ${verb}`;
-	}
 	const isCommand = (key: string) => !key.endsWith('/read');
 
 	/** The rule shown for a function: the override of the state, else the admin's, else the default. */
@@ -109,7 +105,13 @@
 	// --- Simulator ---
 	let terminals = $state<TerminalRecord[]>([]);
 	let profiles = $state<Profile[]>([]);
-	let sim = $state({ terminal: '', profile: 0, out: false, thing: '', key: '' });
+	let sim = $state({ app: '', terminal: '', profile: 0, out: false, thing: '', key: '' });
+	// « Who »: signed out, a profile, or an app (its service token, no terminal).
+	const who = $derived(sim.app ? `app:${sim.app}` : String(sim.profile));
+	function setWho(v: string) {
+		sim.app = v.startsWith('app:') ? v.slice(4) : '';
+		sim.profile = sim.app ? 0 : Number(v);
+	}
 	let result = $state<Simulation | null>(null);
 	let simError = $state('');
 	onMount(async () => {
@@ -215,16 +217,17 @@
 		<Card.Content class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<Field.Label for="sim-term">{m.rights_sim_terminal()}</Field.Label>
-				<NativeSelect.Root id="sim-term" class="w-full" bind:value={sim.terminal} required>
+				<NativeSelect.Root id="sim-term" class="w-full" bind:value={sim.terminal} required={!sim.app} disabled={!!sim.app}>
 					<NativeSelect.Option value="">—</NativeSelect.Option>
 					{#each terminals.filter((x) => x.status === 'active') as x (x.id)}<NativeSelect.Option value={x.id}>{x.name}{x.zone ? ` (${x.zone})` : ''}</NativeSelect.Option>{/each}
 				</NativeSelect.Root>
 			</Field.Field>
 			<Field.Field>
 				<Field.Label for="sim-profile">{m.rights_sim_profile()}</Field.Label>
-				<NativeSelect.Root id="sim-profile" class="w-full" value={String(sim.profile)} onchange={(e) => (sim.profile = Number(e.currentTarget.value))}>
+				<NativeSelect.Root id="sim-profile" class="w-full" value={who} onchange={(e) => setWho(e.currentTarget.value)}>
 					<NativeSelect.Option value="0">{m.rights_sim_signed_out()}</NativeSelect.Option>
 					{#each profiles.filter((p) => (p.level ?? 9) > 0) as p (p.id)}<NativeSelect.Option value={String(p.id)}>{p.name} ({levelLabel(p.level ?? 9)})</NativeSelect.Option>{/each}
+					{#each apps.filter((a) => a.kid && a.node !== a.app) as a (a.id)}<NativeSelect.Option value="app:{a.id}">{m.rights_sim_app({ name: a.app })}</NativeSelect.Option>{/each}
 				</NativeSelect.Root>
 			</Field.Field>
 			<Field.Field>
@@ -253,6 +256,7 @@
 					<span class={result.allow ? 'text-success' : 'text-destructive'}>
 						{result.allow ? m.rights_sim_allow({ level: result.level }) : m.rights_sim_deny({ step: result.step, reason: stepText(result), level: result.level })}
 					</span>
+					{#if result.grant}<span class="block font-normal text-foreground">{m.rights_sim_grant({ grant: grantLabel(result.grant, things), step: result.withoutStep ?? 7 })}</span>{/if}
 				{/if}
 			</div>
 			<p role="alert" class="font-semibold text-destructive empty:hidden">{simError}</p>

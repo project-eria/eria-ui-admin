@@ -5,7 +5,7 @@
 // when import.meta.env.DEV and no Tauri runtime.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import type { AppRecord, Page, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
+import type { AppRecord, Page, PersonGrant, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
 import type { Notice } from '../../sdk';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
@@ -63,11 +63,19 @@ let records: TerminalRecord[] = [
 // App keys registered by the master (AUTH-DESIGN §1.3): one stale, one cut, one ESP32.
 const nowS = Date.now() / 1000;
 let apps: AppRecord[] = [
-	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1 },
-	{ id: 'a2', app: 'service-astral', node: 'technique', kid: 'h7TqLm2WbX0rN4sYvD1kPq8eFz3uJc6aG5tHiOwMyRl', registered: nowS - 9 * 86400, lastToken: 0, things: 0 },
-	{ id: 'a3', app: 'gateway-knx', node: 'etage', kid: 'Lw3Rt8QaZx1cV5bN7mK2jH4gF6dS9aP0oI8uY3tR5eW', registered: nowS - 20 * 86400, lastToken: nowS - 2 * 86400 - 600, things: 0 },
-	{ id: 'a4', app: 'eria-a37e7c', node: 'eria-a37e7c', kid: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA', registered: nowS - 3600, lastToken: 0, things: 1 },
-	{ id: 'a5', app: 'manager-pool', node: 'technique', kid: '', registered: nowS - 5 * 86400, lastToken: nowS - 5 * 86400, things: 1 }
+	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1, grants: ['room:garage:read', 'thing:urn:eria:dummy:technique:piscine:read'] },
+	{ id: 'a2', app: 'service-astral', node: 'technique', kid: 'h7TqLm2WbX0rN4sYvD1kPq8eFz3uJc6aG5tHiOwMyRl', registered: nowS - 9 * 86400, lastToken: 0, things: 0, grants: [] },
+	{ id: 'a3', app: 'gateway-knx', node: 'etage', kid: 'Lw3Rt8QaZx1cV5bN7mK2jH4gF6dS9aP0oI8uY3tR5eW', registered: nowS - 20 * 86400, lastToken: nowS - 2 * 86400 - 600, things: 0, grants: [] },
+	{ id: 'a4', app: 'eria-a37e7c', node: 'eria-a37e7c', kid: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA', registered: nowS - 3600, lastToken: 0, things: 1, grants: [] },
+	{ id: 'a5', app: 'manager-pool', node: 'technique', kid: '', registered: nowS - 5 * 86400, lastToken: nowS - 5 * 86400, things: 1, grants: ['thing:urn:eria:dummy:rdc:garage:invoke'] }
+];
+
+// Anne's extra rights (step 4c): a room, the garage door (confirmable, soon
+// over), one expired.
+let personGrants: PersonGrant[] = [
+	{ profile: 3, grant: 'room:garage:*', expires: 0, added: nowS - 20 * 86400, confirmable: false },
+	{ profile: 3, grant: 'thing:urn:eria:dummy:rdc:garage:invoke', expires: nowS + 12 * 86400, added: nowS - 78 * 86400, confirmable: true },
+	{ profile: 3, grant: 'thing:urn:eria:dummy:etage:bureau:write', expires: nowS - 2 * 86400, added: nowS - 92 * 86400, confirmable: false }
 ];
 
 // Enrollment requests of terminals waiting for the admin (AUTH-DESIGN §1.2).
@@ -146,6 +154,10 @@ function op(req: Record<string, unknown>): unknown {
 	}
 }
 
+// A version asking one grant more than the deployment held (step 4b).
+const versionGrants = (verb: string) =>
+	['deployApp', 'setAppVersion'].includes(verb) ? { grants: ['room:garage:invoke', 'thing:urn:eria:dummy:technique:piscine:read'], grantsAdded: ['room:garage:invoke'] } : {};
+
 // The YubiKey: 123456 signs after a touch; 000000 is wrong (2 tries left),
 // 111111 is not touched in time, 222222 finds no key.
 async function yubikey(pin: string): Promise<string> {
@@ -195,7 +207,12 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	const op = path.split('/')[4];
 	const edit = (f: (t: ThingRights) => ThingRights) => (rightsThings = rightsThings.map((t) => (t.id === id ? f(t) : t)));
 	if (method === 'GET') return rightsThings;
-	if (path === '/v1/simulate') return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9 };
+	if (path === '/v1/simulate') {
+		// Anne's room grant opens the garage's state; an app reads with its grant.
+		if (v.profile === 3 && v.thing === 'urn:eria:dummy:rdc:garage' && v.key === 'property/open/read') return { allow: true, step: 0, reason: '', level: 2, grant: 'room:garage:*', withoutStep: 7 };
+		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'room:garage:read', withoutStep: 7 };
+		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9 };
+	}
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
 	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes }));
 	if (op === 'zones') edit((t) => ({ ...t, zones: v }));
@@ -219,6 +236,19 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 	}
 	if (path.startsWith('/v1/things') || path === '/v1/simulate') return rightsCall(method, path, v);
 	if (path === '/v1/apps') return apps;
+	if (path === '/v1/grants') return personGrants;
+	const granting = path.match(/^\/v1\/profiles\/(\d+)\/grants(?:\/(.+))?$/);
+	if (granting) {
+		const profile = Number(granting[1]);
+		const grant = method === 'DELETE' ? decodeURIComponent(granting[2]) : String(v.grant);
+		personGrants = personGrants.filter((g) => !(g.profile === profile && g.grant === grant));
+		if (method === 'DELETE') return { ok: true };
+		const confirmable = grant.startsWith('thing:urn:eria:dummy:rdc:garage:invoke');
+		const max = Date.now() / 1000 + 90 * 86400;
+		const g = { profile, grant, expires: confirmable ? Math.min(v.expires || max, max) : v.expires, added: Date.now() / 1000, confirmable };
+		personGrants = [...personGrants, g];
+		return g;
+	}
 	if (path === '/v1/apps/servers') return { interieur: Date.now() / 1000 - 40, exterieur: 0 };
 	if (path.endsWith('/retire')) {
 		apps = apps.map((a) => (a.id === id ? { ...a, kid: '' } : a));
@@ -384,7 +414,7 @@ export function mockRust() {
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
-						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } } } } };
+						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } }, ...versionGrants(String(a.name)) } } };
 					return masterAction(String(a.name));
 				case 'master_validate':
 				case 'admin_validate':
@@ -430,7 +460,7 @@ export function mockRust() {
 					if (!location.search.includes('bio')) throw 'denied';
 					return [
 						{ request: 'q1', kind: 'admin-session', origin: 'MacOS25', expires: Date.now() / 1000 + 280 },
-						{ request: 'o1', kind: 'order', origin: 'MacOS25', expires: Date.now() / 1000 + 280, verb: 'deployApp', facts: JSON.stringify({ app: 'service-weather', version: '1.4.0', configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { sha256: '51d1d871a4bc0149' } } }) }
+						{ request: 'o1', kind: 'order', origin: 'MacOS25', expires: Date.now() / 1000 + 280, verb: 'setAppVersion', facts: JSON.stringify({ app: 'service-weather', version: '1.4.0', configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { sha256: '51d1d871a4bc0149' } }, ...versionGrants('setAppVersion') }) }
 					];
 				case 'validate_admin':
 					return null;

@@ -34,3 +34,6 @@ export function levelLabel(level: number): string {
 	const word = (<Record<number, () => string>>{ 0: m.level_admin, 5: m.level_member, 9: m.level_readonly })[level]?.();
 	return word ? `${level} · ${word}` : String(level);
 }
+
+/** A unix time as a day: "1 févr. 2027". */
+export const day = (unix: number) => new Date(unix * 1000).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric' });

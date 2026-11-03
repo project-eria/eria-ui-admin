@@ -4,7 +4,9 @@
 	// installed and the ESP32 accepted by the admin (registered under their own
 	// name). Cutting an app retires its key and its tokens; the Things of a cut
 	// app can be freed for its replacement. The two eria-ui-server have no app
-	// key (their certificate is their identity): shown, never cut here.
+	// key (their certificate is their identity): shown, never cut here. Each
+	// app's grants on the Things of others (step 4d): accepted with the order
+	// that deployed its version, taken back by a version without them.
 	import { onMount } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -13,7 +15,8 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { client, type AppRecord } from '#lib/client/eria.ts';
+	import { client, type AppRecord, type ThingRights } from '#lib/client/eria.ts';
+	import { covered, coversConfirmable, grantLabel } from '#lib/grants.ts';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -21,6 +24,7 @@
 	const STALE = 86400;
 
 	let apps = $state<AppRecord[]>([]);
+	let things = $state<ThingRights[]>([]); // what the grants cover
 	let servers = $state({ interieur: 0, exterieur: 0 });
 	let status = $state('');
 	let error = $state('');
@@ -42,7 +46,7 @@
 
 	async function load() {
 		try {
-			[apps, servers] = await Promise.all([client.apps(), client.relayTokens()]);
+			[apps, servers, things] = await Promise.all([client.apps(), client.relayTokens(), client.thingRights().catch(() => things)]);
 			error = '';
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
@@ -93,6 +97,7 @@
 					<Table.Head>{m.app_node()}</Table.Head>
 					<Table.Head>{m.app_key()}</Table.Head>
 					<Table.Head>{m.app_activity()}</Table.Head>
+					<Table.Head>{m.app_grants()}</Table.Head>
 					<Table.Head class="text-right">{m.app_things()}</Table.Head>
 					<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
 				</Table.Row>
@@ -121,6 +126,21 @@
 								<span class="text-muted-foreground"> · {m.app_token({ when: ago(a.lastToken) })}</span>
 							{/if}
 						</Table.Cell>
+						<Table.Cell>
+							{#if a.grants?.length}
+								<ul class="grid gap-1">
+									{#each a.grants as g (g)}
+										{@const n = covered(g, things).filter((c) => c.keys.length).length}
+										<li>
+											{grantLabel(g, things)}{#if g.startsWith('room:')}{' '}<span class="text-muted-foreground">{m.app_grant_things({ count: n })}</span>{/if}
+											{#if coversConfirmable(g, things)}<span class="ml-1 inline-flex rounded-full bg-warning/10 px-2 py-0.5 text-sm font-semibold text-warning">{m.app_grant_confirmable()}</span>{/if}
+										</li>
+									{/each}
+								</ul>
+							{:else}
+								<span class="text-muted-foreground">{isDevice(a) ? m.app_grants_device() : m.app_grants_none()}</span>
+							{/if}
+						</Table.Cell>
 						<Table.Cell class="text-right">{#if a.things}<a href="/rights" class="font-semibold underline underline-offset-4">{a.things}</a>{:else}0{/if}</Table.Cell>
 						<Table.Cell class="text-right">
 							{#if !cut(a) || a.things}
@@ -144,12 +164,12 @@
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={6} class="text-muted-foreground">{m.apps_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={7} class="text-muted-foreground">{m.apps_none()}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
 	</div>
-	<p class="text-sm text-muted-foreground">{m.apps_note()}</p>
+	<p class="text-sm text-muted-foreground">{m.apps_note()} {m.apps_grants_note()}</p>
 </section>
 
 <section aria-labelledby="servers" class="grid gap-3">
@@ -165,6 +185,7 @@
 				</p>
 			{/each}
 		</div>
+		<p>{m.apps_servers_grants()}</p>
 		<p class="text-muted-foreground">{m.apps_servers_text()} <code class="font-mono text-foreground">restore-auth --compromise</code>.</p>
 	</div>
 </section>

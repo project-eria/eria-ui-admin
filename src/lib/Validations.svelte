@@ -11,7 +11,8 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { client, type Validation } from './client/eria.ts';
-	import { orderDetails, orderSummary } from './order.ts';
+	import { orderDetails, orderGrants, orderSummary } from './order.ts';
+	import { grantLabel } from './grants.ts';
 	import { m } from './paraglide/messages.js';
 
 	let pending = $state<Validation[]>([]);
@@ -85,6 +86,15 @@
 						</dl>
 					{/if}
 				</div>
+				{#if orderGrants(facts(v)).added.length}
+					<!-- What Face ID signs: the grant as the version writes it, in words. -->
+					<div class="grid gap-1 rounded-lg bg-warning/10 p-3">
+						<p class="font-semibold text-warning">{m.order_grants_added()}</p>
+						<ul class="grid gap-1">
+							{#each orderGrants(facts(v)).added as g (g)}<li class="text-lg font-bold">{grantLabel(g)}</li>{/each}
+						</ul>
+					</div>
+				{/if}
 				<p class="font-semibold">{m.validation_order_warn()}</p>
 			{:else}
 				<p class="text-lg">{m.validation_text({ origin: v.origin })}</p>

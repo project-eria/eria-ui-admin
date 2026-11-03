@@ -129,6 +129,16 @@ export interface AppRecord {
 	registered: number;
 	lastToken: number; // 0: never asked for one
 	things: number; // Things whose description it signed
+	grants: string[]; // on the Things of other apps, accepted at its deployment (step 4)
+}
+
+/** A grant the admin gave a person (AUTH-DESIGN §2.6, step 4c). */
+export interface PersonGrant {
+	profile: number;
+	grant: string; // <thing|room>:<selector>:<read|write|invoke|*>
+	expires: number; // unix, 0: never
+	added: number;
+	confirmable: boolean; // covers a confirmable command today: 90 days at most
 }
 
 export interface ThingRights {
@@ -152,6 +162,9 @@ export interface Simulation {
 	step: number;
 	reason: string;
 	level: number;
+	/** The grant that allowed it, and the step it ends at without it. */
+	grant?: string;
+	withoutStep?: number;
 }
 
 export interface TerminalRecord {
@@ -597,8 +610,20 @@ export class EriaClient {
 	async setRule(id: string, key: string, rule: Rule | null, state = '') {
 		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/rules`, { state, key, rule });
 	}
-	/** What a Thing would decide for this terminal and profile (0: signed out). */
-	simulate(q: { terminal: string; profile: number; out: boolean; thing: string; key: string }): Promise<Simulation> {
+	/** The grants of every profile. */
+	grants(): Promise<PersonGrant[]> {
+		return this.adminCall('GET', '/v1/grants');
+	}
+	/** Gives a profile a grant, or renews it; expires 0: never (90 days at most on a confirmable command). */
+	addGrant(profile: number, grant: string, expires = 0): Promise<PersonGrant> {
+		return this.adminCall('POST', `/v1/profiles/${profile}/grants`, { grant, expires });
+	}
+	/** Takes a grant back: the person's tokens fall, the next ones come without it. */
+	async removeGrant(profile: number, grant: string) {
+		await this.adminCall('DELETE', `/v1/profiles/${profile}/grants/${encodeURIComponent(grant)}`);
+	}
+	/** What a Thing would decide for this terminal and profile (0: signed out), or for an app. */
+	simulate(q: { app?: string; terminal: string; profile: number; out: boolean; thing: string; key: string }): Promise<Simulation> {
 		return this.adminCall('POST', '/v1/simulate', q);
 	}
 

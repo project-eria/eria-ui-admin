@@ -8,7 +8,9 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
 	import { client } from '#lib/client/eria.ts';
-	import { orderDetails, orderSummary } from '#lib/order.ts';
+	import { orderDetails, orderGrants, orderSummary } from '#lib/order.ts';
+	import { covered, functionLabel, grantLabel } from '#lib/grants.ts';
+	import type { ThingRights } from '#lib/client/eria.ts';
 	import { master } from './master/master.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -17,6 +19,12 @@
 	const order = $derived(master.order);
 	const summary = $derived(order ? orderSummary(order.verb, order.facts) : '');
 	const details = $derived(order ? orderDetails(order.facts) : []);
+	// A version asking more grants: what they cover today (step 4d).
+	const grants = $derived(order ? orderGrants(order.facts) : { added: [], kept: [] });
+	let things = $state<ThingRights[]>([]);
+	$effect(() => {
+		if (grants.added.length) client.thingRights().then((t) => (things = t), () => {});
+	});
 
 	function finish(out: unknown) {
 		const o = order!;
@@ -80,6 +88,34 @@
 					</dl>
 				{/if}
 			</div>
+			{#if grants.added.length}
+				<div class="grid gap-3 rounded-lg border-2 border-warning bg-warning/10 p-4">
+					<p class="font-bold text-warning">{m.order_grants_heading({ count: grants.added.length })}</p>
+					{#each grants.added as g (g)}
+						{@const cov = covered(g, things)}
+						<div class="grid gap-1">
+							<p class="font-bold">{grantLabel(g, things)}</p>
+							{#if cov.length}
+								<ul class="grid list-disc gap-1 pl-5">
+									{#each cov as c (c.thing.id)}
+										<li>{c.thing.title || c.thing.id} — {c.keys.length ? c.keys.map(functionLabel).join(', ') : m.order_grant_only_confirmable()}</li>
+									{/each}
+								</ul>
+							{:else}
+								<p>{m.grant_covers_none()}</p>
+							{/if}
+						</div>
+					{/each}
+					<p class="text-sm text-muted-foreground">{m.grant_room_grows()}</p>
+				</div>
+				{#if grants.kept.length}
+					<details class="rounded-lg border px-4">
+						<summary class="flex min-h-(--control-h) cursor-pointer items-center font-semibold">{m.order_grants_kept({ count: grants.kept.length })}</summary>
+						<ul class="grid gap-1 pb-3">{#each grants.kept as g (g)}<li>{grantLabel(g, things)}</li>{/each}</ul>
+					</details>
+				{/if}
+				<p class="rounded-lg bg-muted px-4 py-3">{m.order_grants_accept()}</p>
+			{/if}
 			{#if order.phone}
 				<p role="status" class="flex items-center gap-2.5 rounded-lg border border-dashed border-input px-4 py-3">
 					<LoaderIcon class="size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />{m.order_wait_phone()}
