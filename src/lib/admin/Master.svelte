@@ -21,6 +21,7 @@
 	import { act as masterAct, follow, master, saveAddress as storeAddress } from '#lib/admin/master/master.svelte.ts';
 	import type { NodeInfo } from '#lib/admin/master/types.ts';
 	import { validations } from '#lib/admin/master/catalog.ts';
+	import AppReleases from '#lib/admin/master/AppReleases.svelte';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -210,7 +211,10 @@
 		<Tabs.Trigger value="devices">{m.master_devices()}</Tabs.Trigger>
 		<Tabs.Trigger value="events">{m.master_events()}</Tabs.Trigger>
 		<Tabs.Trigger value="access">{m.master_address()}</Tabs.Trigger>
+		<Tabs.Trigger value="app">{m.release_title()}</Tabs.Trigger>
 	</Tabs.List>
+
+	<Tabs.Content value="app"><AppReleases /></Tabs.Content>
 
 	<Tabs.Content value="nodes" class="grid gap-4">
 		{#each nodes as [node, info] (node)}

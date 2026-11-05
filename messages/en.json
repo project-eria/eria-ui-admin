@@ -1223,5 +1223,21 @@
 	"update_ready": "Version {version} ready",
 	"update_ready_text": "Checked by the house. The app restarts to install it.",
 	"update_install": "Install and restart",
-	"update_failed": "Install refused: {detail}"
+	"update_failed": "Install refused: {detail}",
+	"release_title": "Application",
+	"release_intro": "The versions the build put here. A published version is offered to the house's computers; never one older than theirs.",
+	"release_offered": "Offered to the computers",
+	"release_phones": "Phones: through the distribution (TestFlight, Play), not from here.",
+	"release_caption": "Versions put here, the newest first",
+	"release_version": "Version",
+	"release_computers": "Computers",
+	"release_state": "State",
+	"release_state_offered": "Published · offered",
+	"release_state_new": "Not published",
+	"release_publish": "Publish…",
+	"release_published": "Version {version} published: the computers will offer it.",
+	"release_none": "No version put here.",
+	"release_rejected": "Folder left out: {folder}",
+	"release_where": "The build puts each version on the master, in app-releases/<version>/<platform>/, with the update key's signature.",
+	"order_publishAppRelease": "Publish version {version} of the app"
 }

@@ -173,6 +173,17 @@ async function yubikey(pin: string): Promise<string> {
 function masterAction(name: string): unknown {
 	const now = new Date().toISOString();
 	switch (name) {
+		case 'readAppReleases': {
+			const t = (sha: string) => ({ file: 'ERIA.app.tar.gz', sha256: sha, signature: 'x' });
+			return {
+				versions: [
+					{ version: '0.11.0', published: false, targets: { 'darwin-aarch64': t('5e1a90c4aa'), 'windows-x86_64': t('b27f3d08bb'), 'linux-x86_64': t('0c9ea611cc') } },
+					{ version: '0.10.0', published: true, targets: { 'darwin-aarch64': t('7d3b11fedd'), 'windows-x86_64': t('e480c25aee') } },
+					{ version: '0.9.2', published: true, targets: { 'darwin-aarch64': t('11111111ff') } }
+				],
+				rejected: [{ folder: '0.11.1', reason: 'windows-x86_64: no ERIA_0.11.1_x64-setup.exe.sig (minisign, update key)' }]
+			};
+		}
 		case 'nodes':
 			return {
 				'pi-garage': { url: 'http://192.168.1.31:8100', status: 'ready', tags: ['os:linux', 'arch:arm64', 'knx'], lastSeen: now, apps: { 'gateway-knx': { state: 'running', version: '1.8.2', restarts: 0 }, 'manager-lights': { state: 'failed', version: '0.9.0', restarts: 5 } } },
@@ -441,6 +452,8 @@ export function mockRust() {
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
 					if (a.name === 'eraseAuthJournal') return { order: { id: 'ch2', phone: 'o2', verb: a.name, facts: a.value } };
+					if (a.name === 'publishAppRelease')
+						return { order: { id: 'ch3', phone: 'o3', verb: a.name, facts: { version: (a.value as Record<string, unknown>).version, targets: { 'darwin-aarch64': '5e1a90c4aa', 'windows-x86_64': 'b27f3d08bb', 'linux-x86_64': '0c9ea611cc' } } } };
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
 						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } }, ...versionGrants(String(a.name)) } } };
 					return masterAction(String(a.name));

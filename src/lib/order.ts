@@ -13,11 +13,21 @@ export function orderSummary(verb: string, f: Record<string, unknown>): string {
 	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node), until: text(f.until) }) : verb;
 }
 
+/** An updater target in words: darwin-aarch64 → « Mac (Apple) ». */
+export function platformLabel(target: string): string {
+	const [os, arch] = target.split('-');
+	const name = { darwin: 'Mac', windows: 'Windows', linux: 'Linux' }[os] ?? os;
+	if (os === 'darwin') return `${name} (${arch === 'aarch64' ? 'Apple' : 'Intel'})`;
+	return arch === 'x86_64' ? name : `${name} (${arch})`;
+}
+
 /** The signed facts, fingerprints shortened: artifacts by platform, sha256, configHash. */
 export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	const rows: [string, string][] = [];
 	for (const [platform, a] of Object.entries((f.assets ?? {}) as Record<string, { sha256: string }>)) rows.push([platform, short(a.sha256)]);
 	if (f.sha256) rows.push(['sha256', short(f.sha256)]);
+	// publishAppRelease: each computer's package (AUTH-DESIGN §3.4).
+	for (const [target, sha] of Object.entries((f.targets ?? {}) as Record<string, string>).sort()) rows.push([platformLabel(target), short(sha)]);
 	if (f.configHash) rows.push(['config', short(f.configHash)]);
 	// acceptDevice: the device's app key, the one it shows now (step 3e).
 	if (f.key) rows.push([m.device_key(), short(f.key)]);

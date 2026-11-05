@@ -1223,5 +1223,21 @@
 	"update_ready": "Version {version} prête",
 	"update_ready_text": "Vérifiée par la maison. L'application redémarre pour l'installer.",
 	"update_install": "Installer et redémarrer",
-	"update_failed": "Installation refusée : {detail}"
+	"update_failed": "Installation refusée : {detail}",
+	"release_title": "Application",
+	"release_intro": "Les versions déposées par le build. Une version publiée est proposée à l'installation sur les ordinateurs de la maison ; jamais une version plus ancienne que la leur.",
+	"release_offered": "Proposée aux ordinateurs",
+	"release_phones": "Téléphones : par la distribution (TestFlight, Play), pas d'ici.",
+	"release_caption": "Versions déposées, la plus récente d'abord",
+	"release_version": "Version",
+	"release_computers": "Ordinateurs",
+	"release_state": "État",
+	"release_state_offered": "Publiée · proposée",
+	"release_state_new": "Pas publiée",
+	"release_publish": "Publier…",
+	"release_published": "Version {version} publiée : les ordinateurs la proposeront.",
+	"release_none": "Aucune version déposée.",
+	"release_rejected": "Dossier écarté : {folder}",
+	"release_where": "Le build dépose chaque version sur le maître, dans app-releases/<version>/<plateforme>/, avec la signature de la clé de mise à jour.",
+	"order_publishAppRelease": "Publier la version {version} de l'application"
 }
