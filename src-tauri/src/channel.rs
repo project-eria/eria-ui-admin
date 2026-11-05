@@ -24,6 +24,8 @@ use tokio_tungstenite::tungstenite::{self, Message, client::IntoClientRequest};
 /// Longest wait for a reply before answering `timeout` to the interface.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRY_MAX: Duration = Duration::from_secs(30);
+/// An eria-ui-server out of reach (the inner one, from the VPN) is given up after this.
+const CONNECT_WAIT: Duration = Duration::from_secs(10);
 /// A person's token lives 5 min: renewed every minute, which also carries the
 /// gestures that keep the session open (§3.2).
 const SESSION_RENEW: Duration = Duration::from_secs(60);
@@ -56,6 +58,8 @@ pub struct Channel {
     pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
     next_id: AtomicU64,
     connected: AtomicBool,
+    /// The outer eria-ui-server answered last: tried first next time.
+    outside: AtomicBool,
     /// Reconnect now: the server address changed.
     restart: Notify,
     /// Bumped at each connection: the token loop of an old one stops.
@@ -86,6 +90,7 @@ impl Channel {
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             connected: AtomicBool::new(false),
+            outside: AtomicBool::new(false),
             restart: Notify::new(),
             generation: AtomicU64::new(0),
             wake: Notify::new(),
@@ -119,7 +124,7 @@ impl Channel {
                 self.restart.notified().await; // no server chosen yet
                 continue;
             };
-            let restarted = match self.connect(&server).await {
+            let restarted = match self.connect_either(&server).await {
                 Ok(restarted) => {
                     wait = Duration::from_secs(1);
                     restarted
@@ -141,6 +146,24 @@ impl Channel {
         }
     }
 
+    /// One connection to the inner eria-ui-server or the outer one (from the
+    /// VPN, AUTH-DESIGN §2.3), the one that answered last first.
+    async fn connect_either(self: &Arc<Self>, inner: &str) -> Result<bool, String> {
+        let Some(outer) = self.store.outer().filter(|o| o != inner) else {
+            return self.connect(inner).await;
+        };
+        let outside = self.outside.load(Ordering::SeqCst);
+        let (first, second) = if outside { (outer.as_str(), inner) } else { (inner, outer.as_str()) };
+        match self.connect(first).await {
+            Err(e) => {
+                log::info!("channel to {first}: {e}; trying {second}");
+                self.outside.store(!outside, Ordering::SeqCst);
+                self.connect(second).await
+            }
+            done => done,
+        }
+    }
+
     /// One connection, until it drops (Err), or the server changes (Ok(true)).
     async fn connect(self: &Arc<Self>, server: &str) -> Result<bool, String> {
         let request = ws_url(server)?
@@ -149,9 +172,9 @@ impl Channel {
             .map_err(|e| e.to_string())?;
         // The relay's certificate is checked against the house's roots and
         // its role name, whatever its address.
-        let tls = tokio_tungstenite::Connector::Rustls(pki::client_config(pki::ROLE_RELAY)?);
+        let tls = tokio_tungstenite::Connector::Rustls(pki::client_config_for(&[pki::ROLE_RELAY, pki::ROLE_RELAY_OUT])?);
         let (ws, _) = tokio::select! {
-            r = tokio_tungstenite::connect_async_tls_with_config(request, None, false, Some(tls)) => r.map_err(|e| {
+            r = tokio::time::timeout(CONNECT_WAIT, tokio_tungstenite::connect_async_tls_with_config(request, None, false, Some(tls))) => r.map_err(|_| "no answer".to_string())?.map_err(|e| {
                 // Reached a web server that refused the channel: not an
                 // eria-ui-server (or an old one). Tell the interface.
                 if let tungstenite::Error::Http(response) = &e {
@@ -222,6 +245,10 @@ impl Channel {
                 }
             }
             Some("welcome") => {
+                // The inner eria-ui-server tells where the outer one is.
+                if let Some(outer) = msg["outerUrl"].as_str().filter(|u| ws_url(u).is_ok()) {
+                    self.store.set_outer(outer);
+                }
                 if msg["terminal"].is_null() {
                     return; // before the token: nothing for the interface yet
                 }

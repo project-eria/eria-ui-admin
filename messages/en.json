@@ -1217,5 +1217,7 @@
 	"journal_type_journal_read": "Journal read",
 	"journal_type_journal_erased": "Days erased up to {object}",
 	"journal_type_journal_diverged": "Journal copy differs",
-	"journal_type_summary_sent": "Daily summary sent"
+	"journal_type_summary_sent": "Daily summary sent",
+	"connected_outside": "Connected from outside",
+	"journal_reason_network": "outside the house's networks"
 }

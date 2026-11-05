@@ -18,6 +18,8 @@ const ROOTS: &str = include_str!("../keys/roots.pem");
 const TEST_ROOTS: &str = include_str!("../keys/test-roots.pem");
 
 pub const ROLE_RELAY: &str = "relais-interieur";
+/// The outer eria-ui-server, reached from the VPN (AUTH-DESIGN §2.3).
+pub const ROLE_RELAY_OUT: &str = "relais-exterieur";
 pub const ROLE_AUTH: &str = "auth";
 pub const ROLE_MASTER: &str = "maitre";
 
@@ -41,10 +43,18 @@ fn provider() -> Arc<CryptoProvider> {
 
 /// A TLS 1.3 client that accepts a certificate of the house for `role` only.
 pub fn client_config(role: &str) -> Result<Arc<ClientConfig>, String> {
+    client_config_for(&[role])
+}
+
+/// The same, for any of `roles` (the inner and the outer eria-ui-server).
+pub fn client_config_for(roles: &[&str]) -> Result<Arc<ClientConfig>, String> {
     let inner = WebPkiServerVerifier::builder_with_provider(Arc::new(roots()), provider())
         .build()
         .map_err(|e| format!("no deployment root: {e}"))?;
-    let role = ServerName::try_from(role.to_string()).map_err(|e| e.to_string())?;
+    let role = roles
+        .iter()
+        .map(|r| ServerName::try_from(r.to_string()).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
     let config = ClientConfig::builder_with_provider(provider())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| e.to_string())?
@@ -59,7 +69,7 @@ pub fn client_config(role: &str) -> Result<Arc<ClientConfig>, String> {
 #[derive(Debug)]
 struct RoleVerifier {
     inner: Arc<WebPkiServerVerifier>,
-    role: ServerName<'static>,
+    role: Vec<ServerName<'static>>,
 }
 
 impl ServerCertVerifier for RoleVerifier {
@@ -71,8 +81,14 @@ impl ServerCertVerifier for RoleVerifier {
         ocsp_response: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        self.inner
-            .verify_server_cert(end_entity, intermediates, &self.role, ocsp_response, now)
+        let mut result = Err(rustls::Error::General("no role".into()));
+        for role in &self.role {
+            result = self.inner.verify_server_cert(end_entity, intermediates, role, ocsp_response, now);
+            if result.is_ok() {
+                break;
+            }
+        }
+        result
     }
 
     fn verify_tls12_signature(

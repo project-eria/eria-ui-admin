@@ -1217,5 +1217,7 @@
 	"journal_type_journal_read": "Lecture du journal",
 	"journal_type_journal_erased": "Jours effacés jusqu'au {object}",
 	"journal_type_journal_diverged": "Copie du journal divergente",
-	"journal_type_summary_sent": "Résumé quotidien envoyé"
+	"journal_type_summary_sent": "Résumé quotidien envoyé",
+	"connected_outside": "Connecté de l'extérieur",
+	"journal_reason_network": "hors des réseaux de la maison"
 }

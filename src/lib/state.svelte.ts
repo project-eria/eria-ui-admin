@@ -37,6 +37,8 @@ export const app = $state({
 	loading: true,
 	error: '',
 	connected: false,
+	/** Through the outer eria-ui-server: the restricted functions stay closed. */
+	outside: false,
 	/** HTTP status of the last refused connection, until one succeeds. */
 	refused: null as number | null,
 	/** This terminal with auth: none (enter a code), pending (the admin
@@ -99,6 +101,7 @@ client.onStatus = (thing, online) => {
 	for (const s of app.services) if (s.thing === thing) s.online = online;
 };
 client.onResources = useResources;
+client.onOutside = (outside) => (app.outside = outside);
 client.onTerminal = (terminal) => {
 	app.terminal = terminal;
 };

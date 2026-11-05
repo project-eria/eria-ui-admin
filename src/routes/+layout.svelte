@@ -454,7 +454,7 @@
 					<Notices />
 					<Badge role="status" variant="outline" class="gap-1.5">
 						<span class={['size-2 rounded-full', app.connected ? 'bg-success' : 'bg-warning']} aria-hidden="true"></span>
-						{app.connected ? m.connected() : m.reconnecting_short()}
+						{app.connected ? (app.outside ? m.connected_outside() : m.connected()) : m.reconnecting_short()}
 					</Badge>
 				</div>
 			</header>

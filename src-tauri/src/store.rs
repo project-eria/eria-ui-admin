@@ -29,6 +29,10 @@ struct Saved {
     /// The master's address when mDNS can't find it (none: found on the LAN).
     #[serde(default)]
     master_url: Option<String>,
+    /// The outer eria-ui-server's address, told by the inner one: used when
+    /// the inner one can't be reached (from the VPN, AUTH-DESIGN §2.3).
+    #[serde(default)]
+    outer: Option<String>,
     /// eria-ui-admin: TD addresses of the Things added by hand on this network.
     #[serde(default)]
     things: Vec<String>,
@@ -113,6 +117,7 @@ impl Store {
             url,
             color: PALETTE[0].to_string(),
             master_url: None,
+            outer: None,
             things: vec![],
             validator: None,
         });
@@ -134,6 +139,26 @@ impl Store {
             .current()
             .map(|s| s.url.clone())
             .filter(|url| !url.is_empty())
+    }
+
+    /// The outer eria-ui-server of the server in use, once the inner one told it.
+    pub fn outer(&self) -> Option<String> {
+        self.settings.lock().unwrap().current().and_then(|s| s.outer.clone())
+    }
+
+    /// Keeps the outer eria-ui-server's address for the server in use.
+    pub fn set_outer(&self, url: &str) {
+        let url = url.trim().trim_end_matches('/');
+        let changed = match self.settings.lock().unwrap().current_mut() {
+            Some(saved) if saved.outer.as_deref() != Some(url) => {
+                saved.outer = Some(url.to_string());
+                true
+            }
+            _ => false,
+        };
+        if changed {
+            self.save();
+        }
     }
 
     /// The servers added on this terminal, in the order they were added.
@@ -168,6 +193,7 @@ impl Store {
                 name,
                 color,
                 master_url: None,
+                outer: None,
                 things: vec![],
                 validator: None,
             });
@@ -193,6 +219,7 @@ impl Store {
                 name,
                 color,
                 master_url: Some(master_url),
+                outer: None,
                 things: vec![],
                 validator: None,
             });
@@ -436,6 +463,10 @@ mod tests {
             again.read_cache("services"),
             Some(serde_json::json!(["home"]))
         );
+        // The outer eria-ui-server, told by the inner one, kept per server.
+        assert!(again.outer().is_none());
+        again.set_outer("wss://192.168.20.5:8090/");
+        assert_eq!(Store::open(dir.clone()).outer().as_deref(), Some("wss://192.168.20.5:8090"));
         again.edit(&dummy.id, "Maison test", "teal").unwrap();
         again.remove(&dummy.id).unwrap();
         assert_eq!(again.list().len(), 1);

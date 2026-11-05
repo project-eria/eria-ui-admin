@@ -278,7 +278,7 @@ export interface ThingHandle {
 type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
 
 type Push =
-	| { push: 'welcome'; profile: Profile | null; terminal: Terminal; level: number; signedIn: boolean }
+	| { push: 'welcome'; profile: Profile | null; terminal: Terminal; level: number; signedIn: boolean; outside?: boolean }
 	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
 	| { push: 'event'; thing: string; event: string; value: unknown }
@@ -378,6 +378,8 @@ export class EriaClient {
 	onResources: (resources: Resources) => void = () => {};
 	/** This terminal, at each connection and when the admin changes it. */
 	onTerminal: (terminal: Terminal) => void = () => {};
+	/** Connected through the outer eria-ui-server (from the VPN, AUTH-DESIGN §2.3). */
+	onOutside: (outside: boolean) => void = () => {};
 	/** Whether this terminal is enrolled with auth. */
 	onEnrollment: (state: EnrollmentState) => void = () => {};
 	/** The YubiKey took the PIN and blinks: touch it now. */
@@ -902,6 +904,7 @@ export class EriaClient {
 				const { profile, terminal } = msg as { profile: Profile | null; terminal: Parameters<typeof toTerminal>[0] };
 				this.onTerminal(toTerminal(terminal));
 				this.onProfile(profile);
+				this.onOutside((msg as { outside?: boolean }).outside === true);
 				break;
 			}
 			case 'terminal':
