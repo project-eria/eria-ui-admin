@@ -228,6 +228,13 @@ impl Channel {
         }
         match msg.get("push").and_then(Value::as_str) {
             Some("resources") => {
+                // A version the admin published (AUTH-DESIGN §3.4): only the
+                // inner eria-ui-server tells one, at the server's address.
+                #[cfg(desktop)]
+                if let (Some(server), false) = (self.store.server(), msg["release"].is_null()) {
+                    let (app, release) = (self.app.clone(), msg["release"].clone());
+                    tauri::async_runtime::spawn(crate::update::consider(app, server, release));
+                }
                 let ch = self.clone();
                 tauri::async_runtime::spawn(async move { ch.sync_resources(msg).await });
             }

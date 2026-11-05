@@ -430,6 +430,10 @@ export function mockRust() {
 				case 'use_server':
 					saved = saved.map((s) => ({ ...s, current: s.id === a.id }));
 					return null;
+				case 'update_ready':
+					return '0.6.0'; // a checked version waits
+				case 'install_update':
+					return null;
 				case 'master_info':
 					return { url: 'http://192.168.1.11:2021/', typed: false };
 				case 'master_read':

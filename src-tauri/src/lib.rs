@@ -13,6 +13,8 @@ mod things;
 mod store;
 mod pki;
 mod themes;
+#[cfg(desktop)]
+mod update;
 mod yubikey;
 
 use base64::Engine;
@@ -27,6 +29,30 @@ use tauri::{Emitter, Manager, State};
 use themes::Themes;
 
 /// Sends one request on the channel; answers {result} or {error: {type, message}}.
+/// The app version ready to install (AUTH-DESIGN §3.4), none on a phone.
+#[tauri::command]
+fn update_ready(app: tauri::AppHandle) -> Option<String> {
+    #[cfg(desktop)]
+    return app.state::<Arc<update::Updates>>().ready();
+    #[cfg(mobile)]
+    return {
+        let _ = app;
+        None
+    };
+}
+
+/// Installs the ready version, then restarts.
+#[tauri::command]
+fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    return app.state::<Arc<update::Updates>>().install(&app);
+    #[cfg(mobile)]
+    return {
+        let _ = app;
+        Err("updates come from the store on a phone".into())
+    };
+}
+
 #[tauri::command]
 async fn request(req: Value, channel: State<'_, Arc<Channel>>) -> Result<Value, ()> {
     Ok(channel.inner().clone().request(req).await)
@@ -522,8 +548,13 @@ fn set_yubikey(pem: String, store: State<'_, Arc<Store>>) -> Result<(), String> 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .setup(|app| {
+            #[cfg(desktop)]
+            app.manage(Arc::new(update::Updates::default()));
             let data = app.path().app_data_dir()?;
             let store = Arc::new(Store::open(data.clone()));
             let themes = Arc::new(Themes::new(data.join("cache")));
@@ -566,6 +597,8 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            update_ready,
+            install_update,
             request,
             server,
             set_server,

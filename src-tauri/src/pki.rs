@@ -23,13 +23,32 @@ pub const ROLE_RELAY_OUT: &str = "relais-exterieur";
 pub const ROLE_AUTH: &str = "auth";
 pub const ROLE_MASTER: &str = "maitre";
 
-fn roots() -> RootCertStore {
-    let mut store = RootCertStore::empty();
+/// The house's root certificates (the test one in development builds only).
+fn root_certs() -> Vec<CertificateDer<'static>> {
     let mut pem = ROOTS.to_string();
     if cfg!(debug_assertions) {
         pem.push_str(TEST_ROOTS);
     }
-    for cert in CertificateDer::pem_slice_iter(pem.as_bytes()).flatten() {
+    CertificateDer::pem_slice_iter(pem.as_bytes()).flatten().collect()
+}
+
+/// The deployment keys: the Ed25519 keys of the house's roots, which sign
+/// the app's release descriptors (AUTH-DESIGN §3.4). A root is self-signed:
+/// its one SubjectPublicKeyInfo is its key, whose Ed25519 encoding is fixed.
+pub fn deployment_keys() -> Vec<[u8; 32]> {
+    const ED25519_SPKI: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+    root_certs()
+        .iter()
+        .filter_map(|der| {
+            let at = der.windows(ED25519_SPKI.len()).position(|w| w == ED25519_SPKI)? + ED25519_SPKI.len();
+            der.get(at..at + 32)?.try_into().ok()
+        })
+        .collect()
+}
+
+fn roots() -> RootCertStore {
+    let mut store = RootCertStore::empty();
+    for cert in root_certs() {
         if let Err(e) = store.add(cert) {
             log::warn!("deployment root refused: {e}");
         }

@@ -1219,5 +1219,9 @@
 	"journal_type_journal_diverged": "Copie du journal divergente",
 	"journal_type_summary_sent": "Résumé quotidien envoyé",
 	"connected_outside": "Connecté de l'extérieur",
-	"journal_reason_network": "hors des réseaux de la maison"
+	"journal_reason_network": "hors des réseaux de la maison",
+	"update_ready": "Version {version} prête",
+	"update_ready_text": "Vérifiée par la maison. L'application redémarre pour l'installer.",
+	"update_install": "Installer et redémarrer",
+	"update_failed": "Installation refusée : {detail}"
 }

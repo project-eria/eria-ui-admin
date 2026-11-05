@@ -378,6 +378,16 @@ export class EriaClient {
 	onResources: (resources: Resources) => void = () => {};
 	/** This terminal, at each connection and when the admin changes it. */
 	onTerminal: (terminal: Terminal) => void = () => {};
+	/** A version of the app checked and ready to install (AUTH-DESIGN §3.4). */
+	onUpdate: (version: string) => void = () => {};
+	/** The version ready to install, once checked; none on a phone. */
+	updateReady(): Promise<string | null> {
+		return this.transport.call('update_ready');
+	}
+	/** Installs the ready version; the app restarts. */
+	async installUpdate() {
+		await this.transport.call('install_update');
+	}
 	/** Connected through the outer eria-ui-server (from the VPN, AUTH-DESIGN §2.3). */
 	onOutside: (outside: boolean) => void = () => {};
 	/** Whether this terminal is enrolled with auth. */
@@ -404,6 +414,7 @@ export class EriaClient {
 			on<EnrollmentState>('eria://enrollment', (state) => this.onEnrollment(state));
 			on<string>('eria://yubikey', () => this.onYubikeyTouch());
 			on<Profile | null>('eria://profile', (profile) => this.onProfile(profile));
+			on<string>('eria://update', (version) => this.onUpdate(version));
 		}
 		const [cached, connected, enrollment] = await Promise.all([
 			this.transport.call<Cached>('cached'),

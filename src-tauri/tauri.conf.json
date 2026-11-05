@@ -36,5 +36,11 @@
       "developmentTeam": "R9NMJSZGDG",
       "minimumSystemVersion": "16.0"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFBMzVENTg4OUFENDhEREEKUldUYWpkU2FpTlUxR29qWUtqaEN0c0xmWXNsNjBBNXl4OWNQTEhydWl1QS9jUWhPeTRRRFVBaWIK",
+      "endpoints": []
+    }
   }
 }

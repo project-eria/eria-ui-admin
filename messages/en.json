@@ -1219,5 +1219,9 @@
 	"journal_type_journal_diverged": "Journal copy differs",
 	"journal_type_summary_sent": "Daily summary sent",
 	"connected_outside": "Connected from outside",
-	"journal_reason_network": "outside the house's networks"
+	"journal_reason_network": "outside the house's networks",
+	"update_ready": "Version {version} ready",
+	"update_ready_text": "Checked by the house. The app restarts to install it.",
+	"update_install": "Install and restart",
+	"update_failed": "Install refused: {detail}"
 }

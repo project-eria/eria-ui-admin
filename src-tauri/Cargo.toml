@@ -44,6 +44,9 @@ bytes = "1.12.1"
 # Computers: the identity key in the system keychain, the admin's YubiKey.
 [target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 keyring = "4.2.0"
+# The app's updates (AUTH-DESIGN §3.4): installed once the descriptor signed by
+# the house allows them; minor version pinned (configure_client follows reqwest).
+tauri-plugin-updater = "~2.14"
 pcsc = "2.9.0"
 
 # iPhone: the keys in the Secure Enclave; LocalAuthentication gives the
