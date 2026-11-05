@@ -519,7 +519,8 @@ impl Channel {
             Err(e) if e == auth::DENIED => return Err(self.request_state().await), // key not bound yet
             r => r.map_err(Enrollment::Failed)?,
         };
-        let reply = auth::call(self, "POST", "/v1/terminal-token", None, Some(&json!({"proof": proof})))
+        let body = json!({"proof": proof, "profileExpires": profile_expires()});
+        let reply = auth::call(self, "POST", "/v1/terminal-token", None, Some(&body))
             .await
             .map_err(Enrollment::Failed)?;
         match reply.status {
@@ -1080,9 +1081,28 @@ fn order_reason(verb: &str, facts: &Value) -> String {
     }
 }
 
+/// The expiry of the iOS provisioning profile (ad hoc, one year, AUTH-DESIGN
+/// §1.2): sent with each terminal token request, auth announces it in the
+/// daily summary 30 days before. None elsewhere.
+fn profile_expires() -> Option<String> {
+    if !cfg!(target_os = "ios") {
+        return None;
+    }
+    let path = std::env::current_exe().ok()?.with_file_name("embedded.mobileprovision");
+    expiration(&std::fs::read(path).ok()?)
+}
+
+/// The ExpirationDate of a profile: a plain XML plist in a CMS envelope.
+fn expiration(profile: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(profile);
+    let after = text.split_once("<key>ExpirationDate</key>")?.1;
+    let date = after.split_once("<date>")?.1.split_once("</date>")?.0;
+    Some(date.trim().to_string())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{order_reason, ws_url};
+    use super::{expiration, order_reason, ws_url};
 
     #[test]
     fn order_prompt() {
@@ -1090,6 +1110,14 @@ mod tests {
             "assets": {"linux/amd64": {"sha256": "aaaa1111"}, "linux/arm64": {"sha256": "bbbb2222"}}});
         assert_eq!(order_reason("deployApp", &facts), "Déployer weather 1.2.0 (aaaa 1111)");
         assert_eq!(order_reason("acceptNode", &serde_json::json!({"node": "core1"})), "Accepter le nœud core1");
+    }
+
+    #[test]
+    fn profile_expiration() {
+        let profile = b"\x30\x80junk<plist><dict><key>CreationDate</key><date>2026-11-05T10:00:00Z</date>\
+            <key>ExpirationDate</key>\n\t<date>2027-11-05T10:00:00Z</date></dict></plist>junk";
+        assert_eq!(expiration(profile).as_deref(), Some("2027-11-05T10:00:00Z"));
+        assert_eq!(expiration(b"no profile"), None);
     }
 
     #[test]

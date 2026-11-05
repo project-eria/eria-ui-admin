@@ -35,3 +35,33 @@ require `https://` (PLAN §10).
 pnpm tauri build                   # desktop bundle (Android: `pnpm tauri android build`, needs the Android SDK)
 pnpm admin:build                   # eria-ui-admin bundle
 ```
+
+## Distribute (AUTH-DESIGN §1.2, §3.4)
+
+Release builds need the update key's public half in `src-tauri/keys/themes.key.pub` and the
+house's roots in `src-tauri/keys/roots.pem` (`eria-manager tls-root` on the master); build.rs
+refuses them otherwise.
+
+**Computers**: on each computer kind (Mac, Windows, Linux), build and deposit on the master:
+
+```sh
+scripts/release.sh <master-host>:<appReleasesDir>
+```
+
+It builds the package signed with the update key (`~/.tauri/eria.key`, password asked),
+copies it to `<appReleasesDir>/<version>/<target>/` with its `.sig`, and prints its
+fingerprint. Publish it from eria-ui-admin (Orchestrateur, Application tab) after comparing
+the fingerprint; the inner eria-ui-server then offers it to every computer. Bump `version` in
+`tauri.conf.json` first: a computer never installs a version that isn't higher. `--debug`
+builds a development package, to try the path on eria-dummy with `keys/test.key`.
+
+**iPhone (ad hoc)**: the phones are declared in the Apple Developer account, then:
+
+```sh
+pnpm ios build --export-method release-testing
+```
+
+and install the `.ipa` (`src-tauri/gen/apple/build/arm64/`) with Finder or
+`xcrun devicectl device install app --device <id> <ipa>`. The profile lasts one year: the
+app sends its expiry to auth, whose daily summary names the phone 30 days before. An update in
+place keeps the keys; uninstalling means enrolling again.
