@@ -15,6 +15,7 @@
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import BoxesIcon from '@lucide/svelte/icons/boxes';
+	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
@@ -77,6 +78,7 @@
 		{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
 		{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
 		{ href: '/things', label: m.nav_things, icon: CpuIcon },
+		{ href: '/journal', label: m.nav_journal, icon: ScrollTextIcon },
 		{ href: '/master', label: m.nav_master, icon: NetworkIcon },
 		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
 		{ href: '/servers', label: m.nav_masters, icon: ServerIcon }

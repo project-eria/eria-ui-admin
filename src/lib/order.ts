@@ -8,8 +8,9 @@ const text = (v: unknown) => (v == null ? '' : String(v));
 const short = (v: unknown) => text(v).slice(0, 4) + ' ' + text(v).slice(4, 8);
 
 export function orderSummary(verb: string, f: Record<string, unknown>): string {
-	const says = (m as unknown as Record<string, (p: Record<string, string>) => string>)[`order_${verb}`];
-	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node) }) : verb;
+	const key = verb === 'eraseAuthJournal' && f.all === true ? 'order_eraseAuthJournalAll' : `order_${verb}`;
+	const says = (m as unknown as Record<string, (p: Record<string, string>) => string>)[key];
+	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node), until: text(f.until) }) : verb;
 }
 
 /** The signed facts, fingerprints shortened: artifacts by platform, sha256, configHash. */

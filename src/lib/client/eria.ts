@@ -132,6 +132,21 @@ export interface AppRecord {
 	grants: string[]; // on the Things of other apps, accepted at its deployment (step 4)
 }
 
+/** A journal line as auth keeps it (AUTH-DESIGN §4.5). */
+export interface JournalLine {
+	id: number;
+	at: number; // unix seconds, auth's clock
+	source: string; // auth, maitre, eria-ui-server-…, app:<id>
+	type: string;
+	subject?: string;
+	object?: string;
+	result: string; // ok, denied
+	reason?: string;
+	jti?: string;
+	detail?: string;
+	keep: number; // days: 30 or 365
+}
+
 /** A grant the admin gave a person (AUTH-DESIGN §2.6, step 4c). */
 export interface PersonGrant {
 	profile: number;
@@ -625,6 +640,15 @@ export class EriaClient {
 	/** What a Thing would decide for this terminal and profile (0: signed out), or for an app. */
 	simulate(q: { app?: string; terminal: string; profile: number; out: boolean; thing: string; key: string }): Promise<Simulation> {
 		return this.adminCall('POST', '/v1/simulate', q);
+	}
+
+	/** The journal's lines from `from` to `to` (unix seconds, two days at most): the reading is journaled. */
+	journal(from: number, to: number): Promise<JournalLine[]> {
+		return this.adminCall('GET', `/v1/journal?from=${Math.floor(from)}&to=${Math.floor(to)}`);
+	}
+	/** The lines of one session: its opening, its tokens' uses and refusals, its closing. */
+	journalSession(session: string): Promise<JournalLine[]> {
+		return this.adminCall('GET', `/v1/journal?session=${encodeURIComponent(session)}`);
 	}
 
 	/** The apps and devices with a key, and when each eria-ui-server last got its token. */

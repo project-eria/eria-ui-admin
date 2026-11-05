@@ -5,7 +5,7 @@
 // when import.meta.env.DEV and no Tauri runtime.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import type { AppRecord, Page, PersonGrant, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
+import type { AppRecord, JournalLine, Page, PersonGrant, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
 import type { Notice } from '../../sdk';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
@@ -226,6 +226,27 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	return { ok: true };
 }
 
+// A day of the journal, around noon today (AUTH-DESIGN §4.5).
+function journalLines(): JournalLine[] {
+	const noon = new Date();
+	noon.setHours(12, 0, 0, 0);
+	const at = (h: number, min: number) => noon.getTime() / 1000 + (h - 12) * 3600 + min * 60;
+	const g = 'urn:eria:dummy:rdc:garage';
+	return [
+		{ id: 1, at: at(7, 0), source: 'auth', type: 'summary.sent', result: 'ok', keep: 30 },
+		{ id: 2, at: at(8, 2), source: 'auth', type: 'session.pin', subject: 'profil:3', object: 'term:t3', result: 'denied', reason: 'pin', keep: 365 },
+		{ id: 3, at: at(8, 3), source: 'auth', type: 'session.open', subject: 'profil:3', object: 'term:t3', jti: 's7.1', detail: 'session s7 zone cuisine out false lvl 2 admin false grants ', result: 'ok', keep: 30 },
+		{ id: 4, at: at(8, 5), source: 'app:a1', type: 'guard.command', subject: 'profil:3', object: 'urn:eria:dummy:etage:bureau', jti: 's7.2', detail: 'action toggle', result: 'ok', keep: 30 },
+		{ id: 5, at: at(8, 6), source: 'app:a4', type: 'guard.denied', subject: 'profil:3', object: g, jti: 's7.2', detail: 'action open', result: 'denied', reason: 'step 7', keep: 30 },
+		{ id: 6, at: at(10, 6), source: 'auth', type: 'session.close', subject: 'profil:3', object: 'term:t3', reason: 'idle', detail: 'session s7', result: 'ok', keep: 30 },
+		{ id: 7, at: at(12, 15), source: 'app:a4', type: 'guard.mode', object: 'minimal', detail: 'isolated 0s', result: 'ok', keep: 365 },
+		{ id: 8, at: at(12, 19), source: 'app:a4', type: 'guard.mode', object: 'normal', detail: 'isolated 240s', result: 'ok', keep: 365 },
+		{ id: 9, at: at(18, 7), source: 'maitre', type: 'order.validated', subject: 'profil:1', object: 'deployApp', result: 'ok', keep: 365 },
+		{ id: 10, at: at(19, 32), source: 'app:a4', type: 'guard.confirmable', subject: 'profil:2', object: g, jti: 's9.1', detail: 'action open outside', result: 'ok', keep: 365 },
+		{ id: 11, at: at(21, 10), source: 'eria-ui-server-exterieur', type: 'relay.refused', result: 'denied', reason: 'token', keep: 30 }
+	];
+}
+
 function adminCall(method: string, path: string, body: unknown): unknown {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const v = body as any; // loose on purpose: pretend data
@@ -236,6 +257,8 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 	}
 	if (path.startsWith('/v1/things') || path === '/v1/simulate') return rightsCall(method, path, v);
 	if (path === '/v1/apps') return apps;
+	if (path.startsWith('/v1/journal?session=')) return journalLines().filter((l) => (l.jti ?? '').startsWith('s7.') || (l.detail ?? '').startsWith('session s7'));
+	if (path.startsWith('/v1/journal')) return journalLines();
 	if (path === '/v1/grants') return personGrants;
 	const granting = path.match(/^\/v1\/profiles\/(\d+)\/grants(?:\/(.+))?$/);
 	if (granting) {
@@ -413,6 +436,7 @@ export function mockRust() {
 					return masterAction(String(a.name));
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
+					if (a.name === 'eraseAuthJournal') return { order: { id: 'ch2', phone: 'o2', verb: a.name, facts: a.value } };
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
 						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } }, ...versionGrants(String(a.name)) } } };
 					return masterAction(String(a.name));
