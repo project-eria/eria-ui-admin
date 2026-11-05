@@ -35,5 +35,9 @@ export function levelLabel(level: number): string {
 	return word ? `${level} · ${word}` : String(level);
 }
 
+/** A unix time to the minute: "5 nov. 2026, 12:31". */
+export const dateTime = (unix: number) =>
+	new Date(unix * 1000).toLocaleString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
 /** A unix time as a day: "1 févr. 2027". */
 export const day = (unix: number) => new Date(unix * 1000).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric' });

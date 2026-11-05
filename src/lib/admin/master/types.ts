@@ -25,6 +25,16 @@ export interface NodeInfo {
 	tags?: string[];
 	lastSeen?: string;
 	apps?: Record<string, AppInfo>;
+	/** Generation of its auth keyset, 0: not activated; absent: an older agent (step 5i). */
+	activation?: number | null;
+}
+
+/** A device's guard (step 5i), unix seconds; time 0: no time at all. */
+export interface DeviceGuard {
+	generation: number;
+	mode: 'normal' | 'minimal' | 'offline';
+	time: number;
+	lastBeat: number;
 }
 
 export interface DeviceInfo {
@@ -36,6 +46,8 @@ export interface DeviceInfo {
 	deployedVersion?: string;
 	failedVersion?: string;
 	key?: string; // kid of its app key while it waits for acceptance, "" none (step 3e)
+	/** null: not activated; absent: a firmware that can't be (step 5i). */
+	guard?: DeviceGuard | null;
 }
 
 export interface ManifestInfo {

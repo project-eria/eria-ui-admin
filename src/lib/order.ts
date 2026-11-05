@@ -3,6 +3,7 @@
 // fingerprints shortened to 8 hex characters in two groups, to recognise
 // them (the full sha256 is signed).
 import { m } from './paraglide/messages.js';
+import { dateTime, day } from './time.ts';
 
 const text = (v: unknown) => (v == null ? '' : String(v));
 const short = (v: unknown) => text(v).slice(0, 4) + ' ' + text(v).slice(4, 8);
@@ -31,6 +32,10 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	if (f.configHash) rows.push(['config', short(f.configHash)]);
 	// acceptDevice: the device's app key, the one it shows now (step 3e).
 	if (f.key) rows.push([m.device_key(), short(f.key)]);
+	// activateNode, activateDevice: the auth keyset, by its date (a generation
+	// is milliseconds); setNodeTime, setDeviceTime: the time sent.
+	if (typeof f.generation === 'number') rows.push([m.activation_keys_row(), day(f.generation / 1000)]);
+	if (typeof f.time === 'number') rows.push([m.activation_time_row(), dateTime(f.time)]);
 	return rows;
 }
 

@@ -1066,6 +1066,11 @@ fn order_reason(verb: &str, facts: &Value) -> String {
         "undeployDevice" => format!("Remettre le firmware de base sur l'appareil {}", f("device")),
         "acceptDevice" => format!("Accepter l'appareil {}", f("device")),
         "acceptNode" => format!("Accepter le nœud {}", f("node")),
+        "activateNode" => format!("Activer le nœud {}", f("node")),
+        "activateDevice" => format!("Activer l'appareil {}", f("device")),
+        // The time sent, which Face ID validates (UTC: no time zone here).
+        "setNodeTime" => format!("Remettre le nœud {} à {}", f("node"), utc(facts["time"].as_i64().unwrap_or(0))),
+        "setDeviceTime" => format!("Remettre l'appareil {} à {}", f("device"), utc(facts["time"].as_i64().unwrap_or(0))),
         _ => format!("Ordre {verb}"),
     };
     // serde_json keeps keys sorted: the same platform as the computer's first row.
@@ -1079,6 +1084,21 @@ fn order_reason(verb: &str, facts: &Value) -> String {
         Some(p) if p.len() >= 8 => format!("{what} ({} {})", &p[..4], &p[4..8]),
         _ => what,
     }
+}
+
+/// Unix seconds as "2026-11-05 12:31 UTC" (civil date from days, H. Hinnant).
+fn utc(secs: i64) -> String {
+    let (days, rest) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year}-{month:02}-{day:02} {:02}:{:02} UTC", rest / 3600, rest % 3600 / 60)
 }
 
 /// The expiry of the iOS provisioning profile (ad hoc, one year, AUTH-DESIGN
@@ -1110,6 +1130,9 @@ mod tests {
             "assets": {"linux/amd64": {"sha256": "aaaa1111"}, "linux/arm64": {"sha256": "bbbb2222"}}});
         assert_eq!(order_reason("deployApp", &facts), "Déployer weather 1.2.0 (aaaa 1111)");
         assert_eq!(order_reason("acceptNode", &serde_json::json!({"node": "core1"})), "Accepter le nœud core1");
+        assert_eq!(order_reason("setDeviceTime", &serde_json::json!({"device": "eria-a37e7c", "time": 1_793_881_860})),
+            "Remettre l'appareil eria-a37e7c à 2026-11-05 12:31 UTC");
+        assert_eq!(super::utc(951_782_400), "2000-02-29 00:00 UTC");
     }
 
     #[test]

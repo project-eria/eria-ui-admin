@@ -88,6 +88,7 @@ let rightsThings: ThingRights[] = [
 	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
 		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
 	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
+	{ id: 'urn:eria:dummy:rdc:camera', title: 'Caméra entrée', app: '', types: [], seenTypes: [], functions: ['property/motion/read'], zones: ['entree'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
 ];
 
@@ -186,14 +187,26 @@ function masterAction(name: string): unknown {
 		}
 		case 'nodes':
 			return {
-				'pi-garage': { url: 'http://192.168.1.31:8100', status: 'ready', tags: ['os:linux', 'arch:arm64', 'knx'], lastSeen: now, apps: { 'gateway-knx': { state: 'running', version: '1.8.2', restarts: 0 }, 'manager-lights': { state: 'failed', version: '0.9.0', restarts: 5 } } },
-				core3: { url: 'http://192.168.1.13:8100', status: 'setup', tags: ['os:linux', 'arch:amd64'] }
+				'pi-garage': { url: 'http://192.168.1.31:8100', status: 'ready', activation: 0, tags: ['os:linux', 'arch:arm64', 'knx'], lastSeen: now, apps: { 'gateway-knx': { state: 'running', version: '1.8.2', restarts: 0 }, 'manager-lights': { state: 'failed', version: '0.9.0', restarts: 5 } } },
+				core3: { url: 'http://192.168.1.13:8100', status: 'setup', activation: 0, tags: ['os:linux', 'arch:amd64'] },
+				technique: { url: 'http://192.168.1.14:8100', status: 'ready', activation: Date.UTC(2026, 10, 3) , tags: ['os:linux', 'arch:arm64'], lastSeen: now, apps: { 'service-weather': { state: 'running', version: '1.0.0' } } }
 			};
 		case 'devices':
 			return {
 				'esp-cave': { address: '192.168.1.52', status: 'configured', pending: 'waiting-for-tags', tags: [], key: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA' },
-				'esp-old': { address: '192.168.1.53', status: 'configured', tags: ['cap:onewire'], key: '' }
+				'esp-old': { address: '192.168.1.53', status: 'configured', tags: ['cap:onewire'], key: '' },
+				'eria-a37e7c': { address: '192.168.1.54', status: 'deployed', tags: ['cap:onewire'], lastSeen: now, deployedVersion: '1.2.0',
+					guard: { generation: Date.UTC(2026, 10, 3), mode: 'minimal', time: Date.now() / 1000 + 2 * 86400, lastBeat: Date.now() / 1000 - 2 * 86400 } },
+				'eria-1b22f0': { address: '192.168.1.55', status: 'deployed', tags: ['cap:pool'], lastSeen: now, deployedVersion: '1.0.0', guard: null }
 			};
+		case 'activation':
+			return { keyset: { generation: Date.UTC(2026, 10, 3), issued: Date.UTC(2026, 10, 3) / 1000 }, certExpires: Date.UTC(2027, 10, 4) / 1000, authTime: Math.floor(Date.now() / 1000) };
+		case 'inventory':
+			return [
+				{ id: 'eria:dummy:rdc:garage', host: 'pi-garage', url: 'http://192.168.1.31/garage', node: 'pi-garage' },
+				{ id: 'eria:dummy:rdc:camera', host: 'pi-garage', url: 'http://192.168.1.31/camera', node: 'pi-garage' },
+				{ id: 'eria:dummy:technique:piscine', host: 'eria-1b22f0', url: 'http://192.168.1.55/piscine', node: 'eria-1b22f0' }
+			];
 		case 'catalog':
 			return {
 				refreshedAt: now,
@@ -452,6 +465,11 @@ export function mockRust() {
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
 					if (a.name === 'eraseAuthJournal') return { order: { id: 'ch2', phone: 'o2', verb: a.name, facts: a.value } };
+					if (['activateNode', 'activateDevice', 'setNodeTime', 'setDeviceTime'].includes(String(a.name))) {
+						const v = a.value as Record<string, unknown>;
+						const target = v.node ? { node: v.node } : { device: v.id };
+						return { order: { id: 'ch4', phone: 'o4', verb: a.name, facts: v.time ? { ...target, time: v.time } : { ...target, generation: Date.UTC(2026, 10, 3) } } };
+					}
 					if (a.name === 'publishAppRelease')
 						return { order: { id: 'ch3', phone: 'o3', verb: a.name, facts: { version: (a.value as Record<string, unknown>).version, targets: { 'darwin-aarch64': '5e1a90c4aa', 'windows-x86_64': 'b27f3d08bb', 'linux-x86_64': '0c9ea611cc' } } } };
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))

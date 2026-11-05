@@ -14,4 +14,9 @@ describe('order', () => {
 			['Windows', 'b27f 3d08']
 		]);
 	});
+	it('shows the keys an activation sends, or the time sent', () => {
+		expect(orderDetails({ node: 'rdc', generation: Date.UTC(2026, 10, 3, 12) }).map(([k]) => k)).toEqual(['Clés d\'auth']);
+		expect(orderDetails({ device: 'eria-a37e7c', time: 1_793_881_860 })).toHaveLength(1);
+		expect(orderDetails({ node: 'rdc' })).toEqual([]);
+	});
 });

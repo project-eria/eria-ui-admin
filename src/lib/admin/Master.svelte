@@ -22,6 +22,7 @@
 	import type { NodeInfo } from '#lib/admin/master/types.ts';
 	import { validations } from '#lib/admin/master/catalog.ts';
 	import AppReleases from '#lib/admin/master/AppReleases.svelte';
+	import Activation from '#lib/admin/master/Activation.svelte';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -212,9 +213,11 @@
 		<Tabs.Trigger value="events">{m.master_events()}</Tabs.Trigger>
 		<Tabs.Trigger value="access">{m.master_address()}</Tabs.Trigger>
 		<Tabs.Trigger value="app">{m.release_title()}</Tabs.Trigger>
+		<Tabs.Trigger value="activation">{m.activation_title()}</Tabs.Trigger>
 	</Tabs.List>
 
 	<Tabs.Content value="app"><AppReleases /></Tabs.Content>
+	<Tabs.Content value="activation"><Activation /></Tabs.Content>
 
 	<Tabs.Content value="nodes" class="grid gap-4">
 		{#each nodes as [node, info] (node)}
