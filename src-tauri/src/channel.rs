@@ -464,11 +464,15 @@ impl Channel {
             let wait = match self.next_token().await {
                 Ok((token, every)) => {
                     let r = self.request(json!({"op": "token", "value": token})).await;
-                    if !r["error"].is_null() {
-                        log::warn!("token refused by the relay: {}", r["error"]);
-                    }
                     self.emit_enrollment("enrolled");
-                    every
+                    if r["error"].is_null() {
+                        every
+                    } else {
+                        // A new auth key (restore) makes every token fall: a
+                        // fresh one in 15 s, not at the next renewal (6 h).
+                        log::warn!("token refused by the relay: {}", r["error"]);
+                        Duration::from_secs(15)
+                    }
                 }
                 Err(Enrollment::None) => {
                     self.emit_enrollment("none");
