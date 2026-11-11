@@ -65,7 +65,22 @@
 	}
 
 	async function sign(pin: string) {
-		finish(await client.masterValidate(order!.id, pin));
+		const o = order!;
+		let out: unknown;
+		try {
+			out = await client.masterValidate(o.id, pin);
+		} catch (err) {
+			// The YubiKey's own errors stay in its prompt (PIN, touch, none on
+			// this computer: the phone may still sign). Any other comes from
+			// the master once the signature is checked: the order is spent,
+			// it goes back to the screen that asked for it.
+			const text = String(err);
+			if (text.startsWith('yubikey:') || text.startsWith('no YubiKey') || master.order !== o) throw err;
+			master.order = null;
+			o.failed(err instanceof Error ? err : new Error(String(err)));
+			return;
+		}
+		finish(out);
 	}
 </script>
 

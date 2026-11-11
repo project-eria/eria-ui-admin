@@ -36,6 +36,14 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	// is milliseconds); setNodeTime, setDeviceTime: the time sent.
 	if (typeof f.generation === 'number') rows.push([m.activation_keys_row(), day(f.generation / 1000)]);
 	if (typeof f.time === 'number') rows.push([m.activation_time_row(), dateTime(f.time)]);
+	// restoreAuth: the backup by its date, and how the old node is known stopped;
+	// authKeyset: the fingerprint as typed, whole (it is what gets compared).
+	if (typeof f.backup === 'number') rows.push([m.restore_backup_row(), dateTime(f.backup / 1000)]);
+	if (f.old && f.oldState !== 'none') {
+		const node = text(f.old);
+		rows.push([m.restore_old_row(), f.oldState === 'seen stopped' ? m.restore_old_seen({ node }) : m.restore_old_declared({ node })]);
+	}
+	if (f.fingerprint) rows.push([m.restore_fp_row(), text(f.fingerprint)]);
 	return rows;
 }
 

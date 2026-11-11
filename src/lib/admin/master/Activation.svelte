@@ -17,6 +17,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, type ThingRights } from '#lib/client/eria.ts';
 	import { act, master } from './master.svelte.ts';
+	import RestoreAuth from './RestoreAuth.svelte';
 	import type { DeviceGuard } from './types.ts';
 	import { ago, dateTime, day } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,6 +27,9 @@
 		certExpires?: number;
 		authTime?: number;
 		authError?: string;
+		authDown?: boolean;
+		lastBackup?: number;
+		masterNode?: string;
 	}
 	interface InventoryEntry {
 		id: string;
@@ -179,6 +183,10 @@
 		{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 	</p>
 	<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+
+	{#if house.authDown}
+		<RestoreAuth lastBackup={house.lastBackup} masterNode={house.masterNode} onerror={(text) => (error = text)} />
+	{/if}
 
 	<section aria-labelledby="activation-before" class="grid gap-3 rounded-xl border bg-card px-5 py-4">
 		<h3 id="activation-before" class="font-bold">{m.activation_before()}</h3>

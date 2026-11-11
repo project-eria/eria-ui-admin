@@ -171,6 +171,12 @@ async function yubikey(pin: string): Promise<string> {
 }
 
 // The master: two nodes, one app failed, one device waiting.
+// The pretend house with auth down: ?authdown in the address.
+const mockAuthDown = typeof location !== 'undefined' && location.search.includes('authdown');
+// The restore's new key, as the target node answered it.
+const RESTORED_KID = 'mli3MQ0eqLeaIwmhD4moUfDEI6IgtmocVZEHMUmwrYw';
+let lastOrder: { verb: string; facts: Record<string, unknown> } | null = null;
+
 function masterAction(name: string): unknown {
 	const now = new Date().toISOString();
 	switch (name) {
@@ -186,6 +192,12 @@ function masterAction(name: string): unknown {
 			};
 		}
 		case 'nodes':
+			if (mockAuthDown)
+				return {
+					core1: { url: 'http://192.168.1.11:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-manager': { state: 'running', version: '1.4.0' } } },
+					core2: { url: 'http://192.168.1.12:8100', status: 'down', activation: Date.UTC(2026, 10, 3), apps: { 'eria-auth': { state: 'healthy', version: '0.9.0' } } },
+					core3: { url: 'http://192.168.1.13:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-auth': { state: 'failed', version: '0.9.0' } } }
+				};
 			return {
 				'pi-garage': { url: 'http://192.168.1.31:8100', status: 'ready', activation: 0, tags: ['os:linux', 'arch:arm64', 'knx'], lastSeen: now, apps: { 'gateway-knx': { state: 'running', version: '1.8.2', restarts: 0 }, 'manager-lights': { state: 'failed', version: '0.9.0', restarts: 5 } } },
 				core3: { url: 'http://192.168.1.13:8100', status: 'setup', activation: 0, tags: ['os:linux', 'arch:amd64'] },
@@ -200,6 +212,10 @@ function masterAction(name: string): unknown {
 				'eria-1b22f0': { address: '192.168.1.55', status: 'deployed', tags: ['cap:pool'], lastSeen: now, deployedVersion: '1.0.0', guard: null }
 			};
 		case 'activation':
+			// auth unreachable: the screen offers the guided restore (§4.2).
+			if (mockAuthDown)
+				return { keyset: { generation: Date.UTC(2026, 10, 3), issued: Date.UTC(2026, 10, 3) / 1000 }, certExpires: Date.UTC(2027, 10, 4) / 1000,
+					authError: 'auth unreachable: dial tcp: i/o timeout', authDown: true, lastBackup: Date.now() - 2 * 3600e3, masterNode: 'core1' };
 			return { keyset: { generation: Date.UTC(2026, 10, 3), issued: Date.UTC(2026, 10, 3) / 1000 }, certExpires: Date.UTC(2027, 10, 4) / 1000, authTime: Math.floor(Date.now() / 1000) };
 		case 'inventory':
 			return [
@@ -465,6 +481,14 @@ export function mockRust() {
 				case 'master_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
 					if (a.name === 'eraseAuthJournal') return { order: { id: 'ch2', phone: 'o2', verb: a.name, facts: a.value } };
+					if (a.name === 'restoreAuth' || a.name === 'authKeyset') {
+						const v = a.value as Record<string, unknown>;
+						const facts = a.name === 'restoreAuth'
+							? { node: v.node, old: v.old, oldState: 'declared stopped', backup: Date.now() - 2 * 3600e3 }
+							: { node: v.node, fingerprint: v.fingerprint };
+						lastOrder = { verb: String(a.name), facts };
+						return { order: { id: 'ch5', phone: 'o5', verb: a.name, facts } };
+					}
 					if (['activateNode', 'activateDevice', 'setNodeTime', 'setDeviceTime'].includes(String(a.name))) {
 						const v = a.value as Record<string, unknown>;
 						const target = v.node ? { node: v.node } : { device: v.id };
@@ -476,6 +500,16 @@ export function mockRust() {
 						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } }, ...versionGrants(String(a.name)) } } };
 					return masterAction(String(a.name));
 				case 'master_validate':
+					return yubikey(String(a.pin)).then(() => {
+						const o = lastOrder;
+						lastOrder = null;
+						if (o?.verb === 'restoreAuth') return { node: o.facts.node, step: 'fingerprint' };
+						if (o?.verb === 'authKeyset') {
+							if (!RESTORED_KID.startsWith(String(o.facts.fingerprint))) throw new Error(`fingerprint differs: the node answered ${RESTORED_KID}, nothing signed`);
+							return { node: o.facts.node, nodes: ['core1', 'core3'], missedNodes: [], devices: ['eria-a37e7c'], missedDevices: ['eria-1b22f0'] };
+						}
+						return 'ok';
+					});
 				case 'admin_validate':
 					return yubikey(String(a.pin));
 				case 'admin_revoke_all':
