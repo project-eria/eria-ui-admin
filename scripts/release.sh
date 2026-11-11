@@ -46,7 +46,9 @@ export TAURI_SIGNING_PRIVATE_KEY=${TAURI_SIGNING_PRIVATE_KEY:-$HOME/.tauri/eria.
 [ -f "$TAURI_SIGNING_PRIVATE_KEY" ] && TAURI_SIGNING_PRIVATE_KEY=$(cat "$TAURI_SIGNING_PRIVATE_KEY")
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]; then
 	printf 'Password of the update key: ' >&2
+	trap 'stty echo; exit 1' INT TERM # echo back after a Ctrl-C
 	stty -echo; read -r TAURI_SIGNING_PRIVATE_KEY_PASSWORD; stty echo; echo >&2
+	trap - INT TERM
 	export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 fi
 
