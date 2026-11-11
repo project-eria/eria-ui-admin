@@ -94,6 +94,9 @@
 
 	// A generation is the keyset's issue time in milliseconds.
 	const keysOf = (generation: number) => day(generation / 1000);
+	// Behind the master's keyset (a restore of auth it missed): refuses the
+	// new tokens until activated again (§4.2).
+	const stale = (generation: number) => !!house.keyset && generation > 0 && generation < house.keyset.generation;
 
 	function since(g: DeviceGuard): string {
 		return g.lastBeat ? ago(g.lastBeat) : m.activation_never_beat();
@@ -223,6 +226,8 @@
 								{@render badge(m.activation_down(), 'muted')}
 							{:else if n.generation == null}
 								<p>{m.activation_old_agent()}</p>
+							{:else if stale(n.generation)}
+								{@render badge(m.activation_stale({ date: keysOf(n.generation) }), 'warning')}
 							{:else if n.generation > 0}
 								{@render badge(m.activation_on({ date: keysOf(n.generation) }), 'success')}
 							{:else}
@@ -231,8 +236,10 @@
 						</Table.Cell>
 						<Table.Cell class="align-top whitespace-normal">{@render refusedList(n.generation === 0 && !n.down ? n.refused : null)}</Table.Cell>
 						<Table.Cell class="text-right align-top">
-							{#if !n.down && n.generation === 0}
-								<Button onclick={() => (activating = { kind: 'node', name: n.name, apps: n.apps, refused: n.refused })}>{m.activation_activate()}<span class="sr-only"> {n.name}</span></Button>
+							{#if !n.down && (n.generation === 0 || (n.generation != null && stale(n.generation)))}
+								<Button onclick={() => (activating = { kind: 'node', name: n.name, apps: n.apps, refused: n.refused })}
+									>{n.generation ? m.activation_reactivate() : m.activation_activate()}<span class="sr-only"> {n.name}</span></Button
+								>
 							{:else if !n.down && n.generation}
 								<Button variant="outline" onclick={() => askRetime('node', n.name)}>{m.activation_retime()}<span class="sr-only"> {n.name}</span></Button>
 							{/if}
@@ -266,6 +273,8 @@
 								<p>{m.activation_old_firmware()}</p>
 							{:else if g === null}
 								{@render badge(m.activation_off(), 'muted')}
+							{:else if stale(g.generation)}
+								{@render badge(m.activation_stale({ date: keysOf(g.generation) }), 'warning')}
 							{:else if g.mode === 'normal'}
 								{@render badge(m.activation_on({ date: keysOf(g.generation) }), 'success')}
 							{:else}
@@ -279,8 +288,10 @@
 						</Table.Cell>
 						<Table.Cell class="align-top whitespace-normal">{@render refusedList(g === null && !d.down ? d.refused : null)}</Table.Cell>
 						<Table.Cell class="text-right align-top">
-							{#if !d.down && g === null}
-								<Button onclick={() => (activating = { kind: 'device', name: d.name, apps: [], refused: d.refused })}>{m.activation_activate()}<span class="sr-only"> {d.name}</span></Button>
+							{#if !d.down && (g === null || (g && stale(g.generation)))}
+								<Button onclick={() => (activating = { kind: 'device', name: d.name, apps: [], refused: d.refused })}
+									>{g ? m.activation_reactivate() : m.activation_activate()}<span class="sr-only"> {d.name}</span></Button
+								>
 							{:else if !d.down && g}
 								<Button variant={g.mode === 'normal' ? 'outline' : 'default'} onclick={() => askRetime('device', d.name, g.time || undefined)}
 									>{m.activation_retime()}<span class="sr-only"> {d.name}</span></Button

@@ -1345,5 +1345,7 @@
 	"restore_old_seen": "{node}, seen stopped",
 	"restore_fp_row": "Fingerprint typed",
 	"order_restoreAuth": "Restore auth on {node}",
-	"order_authKeyset": "Sign the auth keys of {node}"
+	"order_authKeyset": "Sign the auth keys of {node}",
+	"activation_stale": "Old keys (of {date})",
+	"activation_reactivate": "Activate again…"
 }
