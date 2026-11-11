@@ -11,11 +11,20 @@
 # Key: ~/.tauri/eria.key, or TAURI_SIGNING_PRIVATE_KEY (path or content); its
 # password is asked unless TAURI_SIGNING_PRIVATE_KEY_PASSWORD is set.
 # --debug: a development build (accepts the test keys and the test house),
-# to try the whole path on eria-dummy with keys/test.key.
+# always signed with src-tauri/keys/test.key, never the real update key, to
+# try the whole path on eria-dummy.
+# The target's folder of this version is replaced: no stale package or
+# descriptor is left beside the new one.
 set -eu
 cd "$(dirname "$0")/.."
-dest=${1:?usage: scripts/release.sh <host:appReleasesDir | folder> [--debug]}
-debug=${2:-}
+usage='usage: scripts/release.sh <host:appReleasesDir | folder> [--debug]'
+dest=${1:?$usage}
+[ $# -le 2 ] || { echo "$usage" >&2; exit 1; }
+case ${2:-} in
+"") debug= ;;
+--debug) debug=--debug ;;
+*) echo "unknown option ${2}; $usage" >&2; exit 1 ;;
+esac
 
 # The updater's target name, and the package it installs.
 arch=$(uname -m)
@@ -29,6 +38,9 @@ esac
 target=$os-$arch
 version=$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' src-tauri/tauri.conf.json | head -1)
 
+if [ -n "$debug" ]; then
+	export TAURI_SIGNING_PRIVATE_KEY=src-tauri/keys/test.key TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
+fi
 export TAURI_SIGNING_PRIVATE_KEY=${TAURI_SIGNING_PRIVATE_KEY:-$HOME/.tauri/eria.key}
 # A path is read here: the build resolves it from another folder.
 [ -f "$TAURI_SIGNING_PRIVATE_KEY" ] && TAURI_SIGNING_PRIVATE_KEY=$(cat "$TAURI_SIGNING_PRIVATE_KEY")
@@ -39,7 +51,9 @@ if [ -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD+set}" ]; then
 fi
 
 profile=release
-[ "$debug" = --debug ] && profile=debug
+[ -n "$debug" ] && profile=debug
+# The package picked below is this build's: no older one is left to pick.
+rm -f src-tauri/target/$profile/bundle/$pattern src-tauri/target/$profile/bundle/$pattern.sig
 pnpm tauri build ${debug:+--debug} --bundles "$bundle" \
 	-c '{"bundle":{"createUpdaterArtifacts":true}}'
 
@@ -51,7 +65,10 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$version/$target"
 cp "$package" "$package.sig" "$stage/$version/$target/"
-rsync -r "$stage/" "$dest/"
+# --delete within <version>/<target> only: the filters keep the other
+# versions and targets out of the transfer, so out of the deletion too.
+rsync -r --delete --include "/$version/" --include "/$version/$target/" \
+	--include "/$version/$target/*" --exclude '*' "$stage/" "$dest/"
 
 sha=$( (sha256sum "$package" 2>/dev/null || shasum -a 256 "$package") | cut -c1-64)
 echo "Deposited $version for $target: $(basename "$package")"
