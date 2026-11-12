@@ -928,7 +928,7 @@
 	"rights_thing": "Appareil",
 	"rights_zones": "Pièces",
 	"rights_functions": "Fonctions",
-	"rights_unclassified_n": "{n} à classer",
+	"rights_unclassified_n": "{n} sans règle",
 	"rights_types_changed": "Capacités changées",
 	"rights_none": "Aucun appareil adopté.",
 	"rights_sim": "Simulateur",
@@ -1002,10 +1002,24 @@
 	"app_release_hint": "À faire juste avant d'installer le remplaçant, et à vérifier ensuite dans Droits, colonne Fourni par.",
 	"app_release_button": "Libérer ({count})",
 	"app_release_done": "Things de {name} libérés : {count}.",
-	"rights_provider": "Fourni par",
-	"rights_no_app": "Sans app",
-	"rights_unsigned": "Things sans app : {count}.",
-	"rights_unsigned_text": "Leur description n'est pas signée : ils seront refusés à l'activation de la maison.",
+	"rights_provider": "Signé par",
+	"rights_no_app": "Non signé",
+	"rights_unsigned": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "{count} appareil non signé.",
+				"countPlural=other": "{count} appareils non signés."
+			}
+		}
+	],
+	"rights_unsigned_text": "Aucune app ne garantit leur description : ils seront refusés à l'activation de la maison.",
 	"master_confirm_accept_device": "Accepter l'appareil « {id} » ? Le maître pourra y installer un firmware. Faites-le seulement si cet appareil est bien le vôtre.",
 	"device_key": "Clé de l'appareil",
 	"order_grants_added": "Droits demandés en plus",
@@ -1356,5 +1370,12 @@
 	"rights_adopt_proposed": "Proposé d'après l'appareil :",
 	"rights_adopt_check": "Vérifiez : c'est ce champ qui décide qui est « dans la pièce », pas l'appareil.",
 	"rights_adopt_none": "L'appareil ne dit pas où il est installé : rien à proposer. Vous pourrez régler ses pièces plus tard dans ses droits.",
-	"rights_adopt_ignored": "Étiquettes ignorées : {tags} (les pièces s'écrivent en minuscules, chiffres et tirets)."
+	"rights_adopt_ignored": "Étiquettes ignorées : {tags} (les pièces s'écrivent en minuscules, chiffres et tirets).",
+	"rights_provider_help": "L'app qui garantit sa description",
+	"rights_no_app_why": "Aucune app ne garantit sa description. Il sera refusé à l'activation.",
+	"rights_unclassified_why": "Fermées à tous sauf l'admin, tant que vous ne leur donnez pas de niveau.",
+	"rights_app_cut": "App coupée",
+	"rights_app_cut_why": "La clé de son app a été retirée : ses Things sont refusés.",
+	"rights_types_changed_why": "L'appareil annonce d'autres capacités qu'à l'adoption.",
+	"rights_legend": "Non signé : refusé à l'activation · Sans règle : fermé à tous sauf l'admin"
 }

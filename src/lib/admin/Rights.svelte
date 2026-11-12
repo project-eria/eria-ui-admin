@@ -73,6 +73,8 @@
 	const waiting = $derived(things.filter((t) => !t.adopted));
 	const adopted = $derived(things.filter((t) => t.adopted));
 	const unsigned = $derived(adopted.filter((t) => !t.app).length);
+	// Devices of the same title show their id below it.
+	const sameTitle = (t: { title: string }) => adopted.filter((o) => o.title === t.title).length > 1;
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const places = [m.rights_local, m.rights_remote, m.rights_outside];
 	const confirms = ['never', 'outside', 'remote', 'always'] as const;
@@ -209,13 +211,14 @@
 			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" /><span><strong>{m.rights_unsigned({ count: unsigned })}</strong> {m.rights_unsigned_text()}</span>
 		</p>
 	{/if}
+	{#if adopted.length}<p class="text-sm text-muted-foreground">{m.rights_legend()}</p>{/if}
 	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
 					<Table.Head>{m.rights_thing()}</Table.Head>
 					<Table.Head>{m.rights_zones()}</Table.Head>
-					<Table.Head>{m.rights_provider()}</Table.Head>
+					<Table.Head>{m.rights_provider()}<span class="block text-sm font-normal text-muted-foreground">{m.rights_provider_help()}</span></Table.Head>
 					<Table.Head>{m.rights_functions()}</Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -225,21 +228,22 @@
 					<Table.Row>
 						<Table.Head scope="row">
 							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => show(t)}>{t.title || t.id}</Button>
+							{#if t.title && sameTitle(t)}<span class="block font-mono text-sm font-normal text-muted-foreground">{t.id.replace(/^urn:/, '')}</span>{/if}
 						</Table.Head>
 						<Table.Cell>{t.zones.join(', ') || '—'}</Table.Cell>
 						<Table.Cell>
 							{#if !t.app}
-								<Badge variant="outline" class="border-warning text-warning">{m.rights_no_app()}</Badge>
+								<Badge variant="outline" class="border-warning text-warning">{m.rights_no_app()}<span class="sr-only">: {m.rights_no_app_why()}</span></Badge>
 							{:else}
 								{@const owner = appOf(t)}
 								<a href="/apps" class="underline underline-offset-4">{owner?.app ?? t.app}</a>
-								{#if owner?.kid === ''}<Badge variant="outline" class="ml-2 border-destructive text-destructive">{m.app_cut()}</Badge>{/if}
+								{#if owner?.kid === ''}<Badge variant="outline" class="ml-2 border-destructive text-destructive">{m.rights_app_cut()}<span class="sr-only">: {m.rights_app_cut_why()}</span></Badge>{/if}
 							{/if}
 						</Table.Cell>
 						<Table.Cell>
 							{t.functions.length}
-							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}</Badge>{/if}
-							{#if t.types.join() !== t.seenTypes.join()}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}</Badge>{/if}
+							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}<span class="sr-only">: {m.rights_unclassified_why()}</span></Badge>{/if}
+							{#if t.types.join() !== t.seenTypes.join()}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}<span class="sr-only">: {m.rights_types_changed_why()}</span></Badge>{/if}
 						</Table.Cell>
 					</Table.Row>
 				{:else}
