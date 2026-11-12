@@ -99,6 +99,10 @@ impl Updates {
 /// Considers the release a server told: fetches and checks its package for
 /// this target, then tells the interface it is ready.
 pub async fn consider(app: AppHandle, server: String, release: Value) {
+    // `tauri dev` runs a bare binary: the updater would take target/ for the bundle.
+    if tauri::is_dev() {
+        return log::info!("update {} ignored in tauri dev", release["version"]);
+    }
     let updates = app.state::<std::sync::Arc<Updates>>();
     let current = app.package_info().version.to_string();
     let r = match allowed(&release, &target(), &current, &pki::deployment_keys()) {
