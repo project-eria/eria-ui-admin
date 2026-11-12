@@ -8,7 +8,10 @@ export default defineConfig({
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
-			strategy: ['preferredLanguage', 'baseLocale']
+			strategy: ['preferredLanguage', 'baseLocale'],
+			// The dev servers' structure: the app and the admin share this outdir,
+			// a different one here would remove the files a running server imports.
+			outputStructure: 'locale-modules'
 		})
 	],
 	build: {
