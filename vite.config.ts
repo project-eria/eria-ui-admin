@@ -12,7 +12,8 @@ export default defineConfig(({ mode }) => ({
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
-			strategy: ['preferredLanguage', 'baseLocale']
+			strategy: ['preferredLanguage', 'baseLocale'],
+			outputStructure: 'message-modules' // as vite.sdk.config.ts
 		})
 	],
 	// Served to the Tauri window in development (src-tauri/tauri.conf.json);

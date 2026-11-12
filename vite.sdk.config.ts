@@ -9,9 +9,10 @@ export default defineConfig({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
 			strategy: ['preferredLanguage', 'baseLocale'],
-			// The dev servers' structure: the app and the admin share this outdir,
-			// a different one here would remove the files a running server imports.
-			outputStructure: 'locale-modules'
+			// One structure for every compile (dev servers, SDK, `paraglide-js
+			// compile` of check/test): they share this outdir, another one would
+			// remove the files a running server imports.
+			outputStructure: 'message-modules'
 		})
 	],
 	build: {
