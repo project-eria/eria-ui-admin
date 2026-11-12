@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
 use tokio_tungstenite::tungstenite::{self, Message, client::IntoClientRequest};
 
 /// Longest wait for a reply before answering `timeout` to the interface.
@@ -67,6 +67,9 @@ pub struct Channel {
     /// Get a token now: enrolled, signed in or out.
     wake: Notify,
     tunnels: Mutex<Tunnels>,
+    /// The relay's limit of tunnels at once (maxTunnels): a call waits for a
+    /// free one instead of being refused, the admin's pages ask in parallel.
+    tunnel_slots: Arc<Semaphore>,
     session: Mutex<Option<Session>>,
     admin: Mutex<Option<AdminSession>>,
     gesture: AtomicBool,
@@ -95,6 +98,7 @@ impl Channel {
             generation: AtomicU64::new(0),
             wake: Notify::new(),
             tunnels: Mutex::new(HashMap::new()),
+            tunnel_slots: Arc::new(Semaphore::new(4)),
             session: Mutex::new(None),
             admin: Mutex::new(None),
             gesture: AtomicBool::new(false),
@@ -417,6 +421,8 @@ impl Channel {
     /// A tunnel to auth through the relay: the bytes of a TLS session of this
     /// side's own, which the relay passes on without reading them.
     pub async fn tunnel(self: &Arc<Self>) -> Result<tokio::io::DuplexStream, String> {
+        // Held until the relay has closed the tunnel.
+        let slot = self.tunnel_slots.clone().acquire_owned().await.map_err(|e| e.to_string())?;
         let reply = self.request(json!({"op": "tunnelOpen"})).await;
         let id = reply["result"]["tunnel"]
             .as_u64()
@@ -444,6 +450,7 @@ impl Channel {
             }
             ch.request(json!({"op": "tunnelClose", "tunnel": id})).await;
             ch.tunnels.lock().unwrap().remove(&id);
+            drop(slot);
         });
         tauri::async_runtime::spawn(async move {
             while let Some(Some(data)) = rx.recv().await {
