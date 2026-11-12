@@ -410,7 +410,10 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &PathBuf) -> Option<T> {
 
 /// Writes a file readable by the user only, replaced atomically.
 fn write_private(path: &PathBuf, content: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
+    // A name of its own: two writes of the same file at once must not share it.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("tmp{}-{n}", std::process::id()));
     fs::write(&tmp, content)?;
     #[cfg(unix)]
     {
