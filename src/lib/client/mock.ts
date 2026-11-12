@@ -89,7 +89,9 @@ let rightsThings: ThingRights[] = [
 		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
 	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:rdc:camera', title: 'Caméra entrée', app: '', types: [], seenTypes: [], functions: ['property/motion/read'], zones: ['entree'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
-	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
+	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null },
+	// An ESP32 that says where it is installed (piste 8): its rooms proposed at adoption.
+	{ id: 'urn:eria:garage:1', title: 'Porte de garage', app: '', types: [], seenTypes: ['Door'], functions: ['action/open/invoke'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
 ];
 
 let requests = [
@@ -209,7 +211,8 @@ function masterAction(name: string): unknown {
 				'esp-old': { address: '192.168.1.53', status: 'configured', tags: ['cap:onewire'], key: '' },
 				'eria-a37e7c': { address: '192.168.1.54', status: 'deployed', tags: ['cap:onewire'], lastSeen: now, deployedVersion: '1.2.0',
 					guard: { generation: Date.UTC(2026, 10, 3), mode: 'minimal', time: Date.now() / 1000 + 2 * 86400, lastBeat: Date.now() / 1000 - 2 * 86400 } },
-				'eria-1b22f0': { address: '192.168.1.55', status: 'deployed', tags: ['cap:pool'], lastSeen: now, deployedVersion: '1.0.0', guard: null }
+				'eria-1b22f0': { address: '192.168.1.55', status: 'deployed', tags: ['cap:pool'], lastSeen: now, deployedVersion: '1.0.0', guard: null },
+				'eria-9c41aa': { address: '192.168.1.56', status: 'deployed', tags: ['cap:door', 'room:garage', 'room:Atelier'], lastSeen: now, deployedVersion: '1.0.0', guard: null }
 			};
 		case 'activation':
 			// auth unreachable: the screen offers the guided restore (§4.2).
@@ -221,7 +224,8 @@ function masterAction(name: string): unknown {
 			return [
 				{ id: 'eria:dummy:rdc:garage', host: 'pi-garage', url: 'http://192.168.1.31/garage', node: 'pi-garage' },
 				{ id: 'eria:dummy:rdc:camera', host: 'pi-garage', url: 'http://192.168.1.31/camera', node: 'pi-garage' },
-				{ id: 'eria:dummy:technique:piscine', host: 'eria-1b22f0', url: 'http://192.168.1.55/piscine', node: 'eria-1b22f0' }
+				{ id: 'eria:dummy:technique:piscine', host: 'eria-1b22f0', url: 'http://192.168.1.55/piscine', node: 'eria-1b22f0' },
+				{ id: 'eria:garage:1', host: 'eria-9c41aa', url: 'http://192.168.1.56/garage', node: 'eria-9c41aa' }
 			];
 		case 'catalog':
 			return {

@@ -1347,5 +1347,14 @@
 	"order_restoreAuth": "Restaurer auth sur {node}",
 	"order_authKeyset": "Signer les clés d'auth de {node}",
 	"activation_stale": "Anciennes clés (du {date})",
-	"activation_reactivate": "Réactiver…"
+	"activation_reactivate": "Réactiver…",
+	"rights_adopt_ask": "Adopter…",
+	"rights_installed_in": "installé dans : {rooms}",
+	"rights_adopt_title": "Adopter {name}",
+	"rights_adopt_text": "Une fois adopté, il applique les droits de la maison. Ses fonctions non classées restent fermées à tous sauf à l'admin.",
+	"rights_adopt_zones": "Pièces de cet appareil",
+	"rights_adopt_proposed": "Proposé d'après l'appareil :",
+	"rights_adopt_check": "Vérifiez : c'est ce champ qui décide qui est « dans la pièce », pas l'appareil.",
+	"rights_adopt_none": "L'appareil ne dit pas où il est installé : rien à proposer. Vous pourrez régler ses pièces plus tard dans ses droits.",
+	"rights_adopt_ignored": "Étiquettes ignorées : {tags} (les pièces s'écrivent en minuscules, chiffres et tirets)."
 }

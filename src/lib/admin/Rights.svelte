@@ -35,6 +35,41 @@
 	let shownState = $state(''); // '' = normal, else the state whose overrides are edited
 	let zones = $state('');
 
+	// Adoption (piste 8): the rooms a device says it is installed in, read
+	// on the master (its devices' room: tags, through the inventory),
+	// proposed in the field; only what the admin leaves there is saved. A
+	// Go app gets no proposal: its node holds apps of several rooms.
+	const ZONE = /^[a-z0-9-]{1,32}$/; // auth's grammar (SetZones), 8 at most
+	let inventory = $state<{ id: string; host: string }[]>([]);
+	let deviceTags = $state<Record<string, string[]>>({});
+	let adopting = $state<{ t: ThingRights; zones: string; proposed: string[]; ignored: string[] } | null>(null);
+	function roomsOf(t: ThingRights): { proposed: string[]; ignored: string[] } {
+		const host = inventory.find((e) => 'urn:' + e.id === t.id)?.host ?? '';
+		const rooms = (deviceTags[host] ?? []).filter((g) => g.startsWith('room:')).map((g) => g.slice(5));
+		const proposed = rooms.filter((r) => ZONE.test(r)).slice(0, 8);
+		return { proposed, ignored: rooms.filter((r) => !proposed.includes(r)) };
+	}
+	function askAdopt(t: ThingRights) {
+		const { proposed, ignored } = roomsOf(t);
+		adopting = { t, zones: proposed.join(', '), proposed, ignored };
+	}
+	async function adopt(e: SubmitEvent) {
+		e.preventDefault();
+		const a = adopting!;
+		adopting = null;
+		const list = a.zones.split(',').map((z) => z.trim()).filter(Boolean);
+		try {
+			await client.adoptThing(a.t.id);
+		} catch (err) {
+			error = m.rights_failed({ detail: detail(err) });
+			return;
+		}
+		// Adopted first: a failure here leaves it in no room (remote), visible in Rights.
+		await act(async () => {
+			if (list.length) await client.setZones(a.t.id, list);
+		}, m.rights_adopted({ name: a.t.title }));
+	}
+
 	const waiting = $derived(things.filter((t) => !t.adopted));
 	const adopted = $derived(things.filter((t) => t.adopted));
 	const unsigned = $derived(adopted.filter((t) => !t.app).length);
@@ -64,6 +99,13 @@
 			]);
 			things = list;
 			apps = owners;
+			// The master's view of the devices, for the rooms proposed at adoption.
+			const [inv, devices] = await Promise.all([
+				client.masterRead('inventory').catch(() => []),
+				client.masterRead('devices').catch(() => ({}))
+			]);
+			inventory = (inv ?? []) as { id: string; host: string }[];
+			deviceTags = Object.fromEntries(Object.entries((devices ?? {}) as Record<string, { tags?: string[] }>).map(([id, d]) => [id, d.tags ?? []]));
 			contexts = config.contexts ?? [];
 			if (open) open = list.find((t) => t.id === open!.id) ?? null;
 			error = '';
@@ -150,10 +192,10 @@
 					<div class="mr-auto grid">
 						<span class="font-semibold">{t.title || t.id}</span>
 						<span class="font-mono text-sm text-muted-foreground">{t.id}</span>
-						<span class="text-sm">{t.seenTypes.length ? t.seenTypes.join(', ') : m.rights_no_type()}</span>
+						<span class="text-sm">{t.seenTypes.length ? t.seenTypes.join(', ') : m.rights_no_type()}{#if roomsOf(t).proposed.length} · {m.rights_installed_in({ rooms: roomsOf(t).proposed.join(', ') })}{/if}</span>
 					</div>
 					<Button variant="outline" onclick={() => act(() => client.forgetThingRights(t.id), m.rights_forgotten({ name: t.title }))}>{m.rights_forget()}</Button>
-					<Button onclick={() => act(() => client.adoptThing(t.id), m.rights_adopted({ name: t.title }))}>{m.rights_adopt()}<span class="sr-only"> {t.title}</span></Button>
+					<Button onclick={() => askAdopt(t)}>{m.rights_adopt_ask()}<span class="sr-only"> {t.title}</span></Button>
 				</li>
 			{/each}
 		</ul>
@@ -344,6 +386,39 @@
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (open = null)}>{m.dismiss()}</Button>
 			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={adopting !== null} onOpenChange={(o) => !o && (adopting = null)}>
+	<Dialog.Content>
+		{#if adopting}
+			<form onsubmit={adopt} class="grid gap-4">
+				<Dialog.Header>
+					<Dialog.Title>{m.rights_adopt_title({ name: adopting.t.title || adopting.t.id })}</Dialog.Title>
+					<Dialog.Description>{m.rights_adopt_text()}</Dialog.Description>
+				</Dialog.Header>
+				<Field.Field>
+					<Field.Label for="adopt-zones">{m.rights_adopt_zones()}</Field.Label>
+					<Input id="adopt-zones" bind:value={adopting.zones} autocomplete="off" aria-describedby="adopt-zones-help adopt-zones-from" />
+					<Field.Description id="adopt-zones-help">{m.rights_zones_help()}</Field.Description>
+				</Field.Field>
+				<div id="adopt-zones-from" class="grid gap-1.5 rounded-lg bg-muted px-4 py-3">
+					{#if adopting.proposed.length}
+						<p><b>{m.rights_adopt_proposed()}</b> {m.rights_installed_in({ rooms: adopting.proposed.join(', ') })}</p>
+						<p class="text-muted-foreground">{m.rights_adopt_check()}</p>
+					{:else}
+						<p>{m.rights_adopt_none()}</p>
+					{/if}
+					{#if adopting.ignored.length}
+						<p class="text-muted-foreground">{m.rights_adopt_ignored({ tags: adopting.ignored.join(', ') })}</p>
+					{/if}
+				</div>
+				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={() => (adopting = null)}>{m.edit_cancel()}</Button>
+					<Button type="submit">{m.rights_adopt()}</Button>
+				</Dialog.Footer>
+			</form>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

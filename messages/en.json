@@ -1347,5 +1347,14 @@
 	"order_restoreAuth": "Restore auth on {node}",
 	"order_authKeyset": "Sign the auth keys of {node}",
 	"activation_stale": "Old keys (of {date})",
-	"activation_reactivate": "Activate again…"
+	"activation_reactivate": "Activate again…",
+	"rights_adopt_ask": "Adopt…",
+	"rights_installed_in": "installed in: {rooms}",
+	"rights_adopt_title": "Adopt {name}",
+	"rights_adopt_text": "Once adopted, it applies the house's rights. Its unclassified functions stay closed to all but the admin.",
+	"rights_adopt_zones": "Rooms of this device",
+	"rights_adopt_proposed": "Proposed from the device:",
+	"rights_adopt_check": "Check it: this field decides who is \"in the room\", not the device.",
+	"rights_adopt_none": "The device doesn't say where it is installed: nothing to propose. You can set its rooms later in its rights.",
+	"rights_adopt_ignored": "Tags ignored: {tags} (rooms are written in lower case, digits and dashes)."
 }
