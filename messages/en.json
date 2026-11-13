@@ -698,7 +698,6 @@
 	"master_address_help": "Leave empty to find it on the local network (mDNS). Otherwise, for example http://192.168.1.11:2021.",
 	"master_address_saved": "Master address saved.",
 	"master_address_search": "The master is searched for on the local network.",
-	"admin_master_without_server": "The Orchestrator and the Catalog talk to the master directly: they work without this server.",
 	"master_heading": "Choose the master",
 	"masters_found": "Masters found on the network",
 	"masters_searching": "Looking for masters on the network… You can also type the address.",

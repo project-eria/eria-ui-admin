@@ -93,10 +93,10 @@
 	);
 	/** The other app's screens, not reachable from this one. */
 	const elsewhere = ADMIN ? [...manageLinks, { href: '/page' }] : adminLinks;
-	// eria-ui-admin shows nothing but the sign-in to anyone below level 0,
-	// except the master's screens: they talk to the master directly, under its
-	// token, so they work before any eria-ui-server exists (a new network).
-	const masterLinks = ['/master', '/catalog', '/servers'];
+	// eria-ui-admin shows nothing but the sign-in without the admin session,
+	// except the list of masters, to choose one: the master's own screens ask
+	// it with the admin token (§3.5).
+	const masterLinks = ['/servers'];
 	const onMaster = $derived(masterLinks.some((h) => path === h || path.startsWith(`${h}/`)));
 	const gated = $derived(ADMIN && !isAdmin && !onMaster);
 
@@ -482,10 +482,7 @@
 				{#if ADMIN && enrolling}
 					<Enroll />
 				{:else if gated && path !== '/login' && !app.connected}
-					<div class="grid justify-items-center gap-4">
-						{@render connecting()}
-						<p class="max-w-md text-center">{m.admin_master_without_server()} <a class="underline underline-offset-4" href="/master">{m.nav_master()}</a></p>
-					</div>
+					{@render connecting()}
 				{:else if gated && path !== '/login'}
 					<Empty.Root>
 						<Empty.Header>
