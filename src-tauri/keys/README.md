@@ -8,13 +8,14 @@ with these public keys before loading anything.
 The app update key signs the real themes (and, later, the app updates). Release builds
 accept this key only.
 
-- **Generated** on 2026-10-16 by Cédric, on his Mac, with:
+- **Generated** on 2026-11-13 by Cédric, on his Mac (replacing the key of 2026-10-16,
+  `1A35D5889AD48DDA`, whose password was lost; no release build had shipped it), with:
 
   ```sh
   pnpm tauri signer generate -w ~/.tauri/eria.key
   ```
 
-  (minisign key, key id `1A35D5889AD48DDA`).
+  (minisign key, key id `FFEFB02551C150E5`).
 - **Private key**: `~/.tauri/eria.key` on Cédric's Mac (readable by him only). **Never in a
   repository.** A copy belongs in the safe (AUTH-DESIGN §1.1: lost = new key and reinstall
   everywhere; stolen = a malicious theme or update could be accepted).
