@@ -526,10 +526,22 @@ impl Channel {
             // Ended (inactivity, 2 h, revoked): back to the terminal's token.
             self.set_session(None);
         }
-        let proof = match auth::proof(self, &id.kid(), auth::DOMAIN_TERMINAL, "", |m| Ok(id.sign(m))).await {
-            Err(e) if e == auth::DENIED => return Err(self.request_state().await), // key not bound yet
-            r => r.map_err(Enrollment::Failed)?,
-        };
+        let mut proof = auth::proof(self, &id.kid(), auth::DOMAIN_TERMINAL, "", |m| Ok(id.sign(m))).await;
+        if matches!(&proof, Err(e) if e == auth::DENIED) {
+            // Key not bound yet: still waiting, or the request is gone. Gone
+            // is expired, or consumed by the admin's code between the two
+            // calls: the key is then bound, so try once more before saying so.
+            match self.request_state().await {
+                Enrollment::Expired => {
+                    proof = auth::proof(self, &id.kid(), auth::DOMAIN_TERMINAL, "", |m| Ok(id.sign(m))).await;
+                    if matches!(&proof, Err(e) if e == auth::DENIED) {
+                        return Err(Enrollment::Expired);
+                    }
+                }
+                other => return Err(other),
+            }
+        }
+        let proof = proof.map_err(Enrollment::Failed)?;
         let body = json!({"proof": proof, "profileExpires": profile_expires()});
         let reply = auth::call(self, "POST", "/v1/terminal-token", None, Some(&body))
             .await
