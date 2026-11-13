@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	// Devices (admin, lot 20a, design screen 9 of lot 21): every Thing of the
 	// master's network, read straight from the LAN (mDNS) by the Rust side, and
 	// those added by hand on this computer; hidden ones and capabilities come
@@ -27,6 +28,7 @@
 	let status = $state('');
 	let busy = $state(false);
 	let adding = $state(false);
+	let refreshing = $state(false);
 	let search = $state('');
 	let filter = $state('all');
 	let group = $state('none');
@@ -77,6 +79,14 @@
 		}
 	}
 
+	async function reload() {
+		refreshing = true;
+		status = '';
+		await load();
+		refreshing = false;
+		if (!error) status = m.things_refreshed({ count: things.length, online });
+	}
+
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
 		if (!address.trim()) {
@@ -105,7 +115,7 @@
 		<h1 class="text-2xl font-bold">{m.nav_things()}</h1>
 		<p class="text-muted-foreground">{m.things_intro()}</p>
 	</div>
-	<Button variant="outline" onclick={load}><RefreshCwIcon />{m.refresh()}</Button>
+	<Button variant="outline" busy={refreshing} onclick={reload}><RefreshCwIcon />{refreshing ? m.refreshing() : m.refresh()}</Button>
 	<Button
 		onclick={() => {
 			addError = '';
@@ -113,7 +123,9 @@
 		}}><PlusIcon />{m.thing_add()}</Button
 	>
 </div>
-<p class="sr-only" role="status">{status}</p>
+<p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
+	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
+</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 <ul class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={m.master_summary()}>

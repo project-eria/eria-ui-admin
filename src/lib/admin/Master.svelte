@@ -83,12 +83,20 @@
 		if (master.typed) addressInput = master.url;
 	});
 
+	// The running action, to show its button busy (one at a time is enough:
+	// each waits for the master, then for a YubiKey when it is an order).
+	let pending = $state('');
+	const busyOn = (name: string, value: Record<string, unknown>) => pending === name + JSON.stringify(value);
+
 	async function act(name: string, value: Record<string, unknown>, done: string) {
+		pending = name + JSON.stringify(value);
 		try {
 			await masterAct(name, value);
 			status = done;
 		} catch (e) {
 			error = m.command_failed({ label: name, detail: detail(e) });
+		} finally {
+			pending = '';
 		}
 	}
 
@@ -105,7 +113,10 @@
 		void act('setTags', { id, tags }, m.master_tags_saved({ node: id }));
 	}
 
+	let logLoading = $state(false);
+
 	async function openLog(node: string, app: string) {
+		logLoading = true;
 		try {
 			const text = (await masterAct('readAppLog', { node, app, lines: 200 })) as string;
 			const lines = text ? text.split('\n') : [];
@@ -113,6 +124,8 @@
 			status = m.master_log_loaded({ app, count: lines.length });
 		} catch (e) {
 			error = m.command_failed({ label: 'readAppLog', detail: detail(e) });
+		} finally {
+			logLoading = false;
 		}
 	}
 </script>
@@ -231,11 +244,11 @@
 					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.master_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</Card.Description>
 					<Card.Action>
 						{#if info.status === 'setup'}
-							<Button onclick={() => ask(m.master_accept(), m.master_confirm_accept({ node }), () => act('acceptNode', { node }, m.master_done({ action: 'acceptNode', subject: node })))}
+							<Button busy={busyOn('acceptNode', { node })} onclick={() => ask(m.master_accept(), m.master_confirm_accept({ node }), () => act('acceptNode', { node }, m.master_done({ action: 'acceptNode', subject: node })))}
 								>{m.master_accept()}<span class="sr-only"> {node}</span></Button
 							>
 						{:else}
-							<Button
+							<Button busy={busyOn('revokeNode', { node })}
 								variant="outline"
 								class="border-destructive text-destructive"
 								onclick={() => ask(m.master_revoke(), m.master_confirm_revoke({ node }), () => act('revokeNode', { node }, m.master_done({ action: 'revokeNode', subject: node })), true)}
@@ -268,12 +281,12 @@
 										<Table.Cell class="tabular-nums">{a.restarts ?? 0}</Table.Cell>
 										<Table.Cell class="text-right whitespace-nowrap">
 											{#if a.state === 'stopped' || a.state === 'failed'}
-												<Button size="sm" variant="outline" onclick={() => act('startApp', { node, app }, m.master_done({ action: 'startApp', subject: app }))}
-													>{m.master_start()}<span class="sr-only"> {app}</span></Button
+												<Button size="sm" variant="outline" busy={busyOn('startApp', { node, app })} onclick={() => act('startApp', { node, app }, m.master_done({ action: 'startApp', subject: app }))}
+													>{busyOn('startApp', { node, app }) ? m.master_starting() : m.master_start()}<span class="sr-only"> {app}</span></Button
 												>
 											{:else}
-												<Button size="sm" variant="outline" onclick={() => act('stopApp', { node, app }, m.master_done({ action: 'stopApp', subject: app }))}
-													>{m.master_stop()}<span class="sr-only"> {app}</span></Button
+												<Button size="sm" variant="outline" busy={busyOn('stopApp', { node, app })} onclick={() => act('stopApp', { node, app }, m.master_done({ action: 'stopApp', subject: app }))}
+													>{busyOn('stopApp', { node, app }) ? m.master_stopping() : m.master_stop()}<span class="sr-only"> {app}</span></Button
 												>
 											{/if}
 											<Button size="sm" variant="ghost" onclick={() => openLog(node, app)}>{m.master_log()}<span class="sr-only"> {app}</span></Button>
@@ -320,7 +333,7 @@
 				<Card.Content class="grid gap-4">
 					<div class="flex flex-wrap gap-2">
 						{#if d.status === 'configured'}
-							<Button
+							<Button busy={busyOn('acceptDevice', { id })}
 								onclick={() => {
 									ask(m.master_accept(), m.master_confirm_accept_device({ id }), () => act('acceptDevice', { id }, m.master_done({ action: 'acceptDevice', subject: id })));
 									asking!.key = d.key ?? '';
@@ -329,12 +342,12 @@
 							>
 						{/if}
 						{#if d.status === 'failed'}
-							<Button variant="outline" onclick={() => ask(m.master_ack(), m.master_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, m.master_done({ action: 'acknowledgeFailure', subject: id })))}
+							<Button busy={busyOn('acknowledgeFailure', { id })} variant="outline" onclick={() => ask(m.master_ack(), m.master_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, m.master_done({ action: 'acknowledgeFailure', subject: id })))}
 								>{m.master_ack()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
 						{#if d.deployedVersion}
-							<Button
+							<Button busy={busyOn('undeployDevice', { id })}
 								variant="outline"
 								class="border-destructive text-destructive"
 								onclick={() => ask(m.master_undeploy(), m.master_confirm_undeploy({ id }), () => act('undeployDevice', { id }, m.master_done({ action: 'undeployDevice', subject: id })), true)}
@@ -354,6 +367,7 @@
 							<Button
 								variant="outline"
 								disabled={!firmware[id]}
+								busy={busyOn('deployDevice', { id, app: firmware[id] })}
 								onclick={() => {
 									const app = firmware[id];
 									ask(m.master_deploy_firmware(), m.master_confirm_deploy_device({ id, app }), () => act('deployDevice', { id, app }, m.master_done({ action: 'deployDevice', subject: id })));
@@ -444,7 +458,7 @@
 					<Field.Label for="log-filter">{m.master_filter()}</Field.Label>
 					<Input id="log-filter" bind:value={log.filter} autocomplete="off" />
 				</Field.Field>
-				<Button variant="outline" onclick={() => openLog(log!.node, log!.app)}>{m.refresh()}</Button>
+				<Button variant="outline" busy={logLoading} onclick={() => openLog(log!.node, log!.app)}>{logLoading ? m.refreshing() : m.refresh()}</Button>
 			</div>
 			<!-- The Sheet itself scrolls: no inner scroll box to reach by keyboard. -->
 			<pre class="mx-4 mb-4 rounded-md border bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">{shown.join('\n')}</pre>

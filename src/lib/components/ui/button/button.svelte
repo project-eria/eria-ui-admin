@@ -38,10 +38,16 @@
 		WithElementRef<HTMLAnchorAttributes> & {
 			variant?: ButtonVariant;
 			size?: ButtonSize;
+			/** ERIA: a slow action runs. The button stays focusable and readable
+			 * (aria-disabled, not disabled, so focus is not lost), ignores
+			 * clicks, and its icons give way to the spinner. */
+			busy?: boolean;
 		};
 </script>
 
 <script lang="ts">
+	import { Spinner } from "#lib/components/ui/spinner/index.js";
+
 	let {
 		class: className,
 		variant = "default",
@@ -50,9 +56,16 @@
 		href = undefined,
 		type = "button",
 		disabled,
+		busy = false,
+		onclick,
 		children,
 		...restProps
 	}: ButtonProps = $props();
+
+	function click(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
+		if (busy) return e.preventDefault(); // also blocks a submit
+		(onclick as ((e: MouseEvent) => void) | undefined)?.(e);
+	}
 </script>
 
 {#if href}
@@ -64,6 +77,7 @@
 		aria-disabled={disabled}
 		role={disabled ? "link" : undefined}
 		tabindex={disabled ? -1 : undefined}
+		{onclick}
 		{...restProps}
 	>
 		{@render children?.()}
@@ -72,11 +86,15 @@
 	<button
 		bind:this={ref}
 		data-slot="button"
-		class={cn(buttonVariants({ variant, size }), className)}
+		class={cn(buttonVariants({ variant, size }), busy && "cursor-progress [&>svg:not([data-busy])]:hidden", className)}
 		{type}
 		{disabled}
+		aria-disabled={busy || undefined}
+		aria-busy={busy || undefined}
 		{...restProps}
+		onclick={click}
 	>
+		{#if busy}<Spinner data-busy="" />{/if}
 		{@render children?.()}
 	</button>
 {/if}

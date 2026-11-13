@@ -24,6 +24,7 @@
 	let search = $state('');
 	let filter = $state('all');
 	let kind = $state('');
+	let refreshing = $state(false);
 
 	const apps = $derived(
 		Object.entries(master.catalog.apps)
@@ -48,12 +49,21 @@
 
 	onMount(follow);
 
+	/** A refresh error in plain words: GitHub's unauthenticated limit says what to do. */
+	const rateLimited = (detail: string) => /rate limit/i.test(detail);
+	const refreshError = (detail: string) => (rateLimited(detail) ? m.catalog_rate_limit() : m.catalog_refresh_failed({ detail }));
+
 	async function refreshCatalog() {
+		refreshing = true;
+		status = error = '';
 		try {
 			await act('refreshCatalog');
-			status = m.catalog_refreshed();
+			const all = Object.values(master.catalog.apps);
+			status = m.catalog_refreshed({ versions: all.reduce((n, a) => n + a.versions.length, 0), apps: all.length });
 		} catch (e) {
-			error = m.command_failed({ label: 'refreshCatalog', detail: e instanceof Error ? e.message : String(e) });
+			error = refreshError(e instanceof Error ? e.message : String(e));
+		} finally {
+			refreshing = false;
 		}
 	}
 </script>
@@ -65,14 +75,15 @@
 			{master.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(master.catalog.refreshedAt).toLocaleString() }) : ''}
 		</p>
 	</div>
-	<Button variant="outline" onclick={refreshCatalog}><RefreshCwIcon />{m.catalog_refresh()}</Button>
+	<Button variant="outline" busy={refreshing} onclick={refreshCatalog}><RefreshCwIcon />{refreshing ? m.refreshing() : m.catalog_refresh()}</Button>
 </div>
+<p role="status" class="sr-only">{refreshing ? m.catalog_refreshing() : ''}</p>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
 <div role="alert" class="grid gap-2">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
-	{#if master.catalog.error}<p class="font-semibold text-destructive">{m.catalog_error({ detail: master.catalog.error })}</p>{/if}
+	{#if master.catalog.error && !error}<p class="font-semibold text-destructive">{rateLimited(master.catalog.error) ? m.catalog_rate_limit() : m.catalog_error({ detail: master.catalog.error })}</p>{/if}
 	{#if master.error}<p class="font-semibold text-destructive">{m.master_unreachable({ detail: master.error })}</p>{/if}
 </div>
 

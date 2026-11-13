@@ -333,7 +333,7 @@
 	"master_confirm_deploy_device": "Déployer « {app} » sur « {id} » ?",
 	"nav_catalog": "Catalogue",
 	"catalog_refresh": "Actualiser le catalogue",
-	"catalog_refreshed": "Catalogue actualisé.",
+	"catalog_refreshed": "Catalogue à jour : {versions} versions de {apps} applications.",
 	"catalog_refreshed_at": "Catalogue du {date}",
 	"catalog_error": "Dernière actualisation en échec ({detail}) : catalogue précédent.",
 	"catalog_not_deployed": "Non déployée",
@@ -1419,5 +1419,12 @@
 	"rights_sim_step5": "Le niveau suffit.",
 	"rights_sim_step5_text": "Celui du profil, ou 1 avec un droit en plus sur cet appareil. Une fonction sans règle est fermée.",
 	"rights_sim_step6": "La confirmation est faite.",
-	"rights_sim_step6_text": "Si la commande l'exige, Face ID sur le téléphone de la personne."
+	"rights_sim_step6_text": "Si la commande l'exige, Face ID sur le téléphone de la personne.",
+	"refreshing": "Actualisation…",
+	"catalog_refreshing": "Actualisation du catalogue…",
+	"catalog_refresh_failed": "Impossible d'actualiser le catalogue : {detail}.",
+	"catalog_rate_limit": "GitHub limite les requêtes anonymes à 60 par heure, et cette limite est atteinte. Réessayez dans une heure, ou ajoutez un jeton GitHub en lecture seule dans « catalog.token », dans la configuration du master : la limite passe alors à 5 000 requêtes par heure.",
+	"things_refreshed": "Liste à jour : {count} appareils, dont {online} en ligne.",
+	"master_starting": "Démarrage…",
+	"master_stopping": "Arrêt…"
 }

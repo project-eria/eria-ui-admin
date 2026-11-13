@@ -333,7 +333,7 @@
 	"master_confirm_deploy_device": "Deploy “{app}” on “{id}”?",
 	"nav_catalog": "Catalog",
 	"catalog_refresh": "Refresh the catalog",
-	"catalog_refreshed": "Catalog refreshed.",
+	"catalog_refreshed": "Catalog up to date: {versions} versions of {apps} apps.",
 	"catalog_refreshed_at": "Catalog of {date}",
 	"catalog_error": "Last refresh failed ({detail}): previous catalog.",
 	"catalog_not_deployed": "Not deployed",
@@ -1419,5 +1419,12 @@
 	"rights_sim_step5": "The level is enough.",
 	"rights_sim_step5_text": "The profile's, or 1 with an extra right on this device. A function without a rule is closed.",
 	"rights_sim_step6": "The confirmation is made.",
-	"rights_sim_step6_text": "When the command asks for it, Face ID on the person's phone."
+	"rights_sim_step6_text": "When the command asks for it, Face ID on the person's phone.",
+	"refreshing": "Refreshing…",
+	"catalog_refreshing": "Refreshing the catalog…",
+	"catalog_refresh_failed": "Could not refresh the catalog: {detail}.",
+	"catalog_rate_limit": "GitHub limits anonymous requests to 60 per hour, and that limit is reached. Try again in an hour, or add a read-only GitHub token in “catalog.token”, in the master's configuration: the limit then becomes 5,000 requests per hour.",
+	"things_refreshed": "List up to date: {count} devices, {online} online.",
+	"master_starting": "Starting…",
+	"master_stopping": "Stopping…"
 }
