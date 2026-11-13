@@ -1016,7 +1016,7 @@
 			}
 		}
 	],
-	"rights_unsigned_text": "Aucune app ne garantit leur description : ils seront refusés à l'activation de la maison.",
+	"rights_unsigned_text": "Aucune app ne garantit leur description. Quand la maison sera activée (onglet Activation de l'Orchestrateur), auth les refusera : installez-les par un agent pour qu'ils soient signés.",
 	"master_confirm_accept_device": "Accepter l'appareil « {id} » ? Le maître pourra y installer un firmware. Faites-le seulement si cet appareil est bien le vôtre.",
 	"device_key": "Clé de l'appareil",
 	"order_grants_added": "Droits demandés en plus",

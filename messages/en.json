@@ -1016,7 +1016,7 @@
 			}
 		}
 	],
-	"rights_unsigned_text": "No app vouches for their description: they will be refused when the house is activated.",
+	"rights_unsigned_text": "No app vouches for their description. Once the house is activated (Activation tab of the Orchestrator), auth will refuse them: install them through an agent so they are signed.",
 	"master_confirm_accept_device": "Accept the device “{id}”? The master will be able to install a firmware on it. Only do it if this device really is yours.",
 	"device_key": "Device key",
 	"order_grants_added": "Extra rights asked",
