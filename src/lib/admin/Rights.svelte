@@ -8,20 +8,18 @@
 	// this terminal be allowed? », or this app, with the decision of the
 	// Things, and names the grant that allowed it.
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { client, type AppRecord, type Profile, type Rule, type Simulation, type TerminalRecord, type ThingRights } from '#lib/client/eria.ts';
-	import { levelLabel } from '#lib/time.ts';
-	import { functionLabel, grantLabel } from '#lib/grants.ts';
+	import { client, type AppRecord, type Rule, type ThingRights } from '#lib/client/eria.ts';
+	import { functionLabel } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let things = $state<ThingRights[]>([]);
@@ -115,7 +113,13 @@
 			error = m.load_error({ detail: detail(e) });
 		}
 	}
-	onMount(load);
+	// The simulator's link « set this function » opens the device here.
+	onMount(async () => {
+		await load();
+		const id = page.url.searchParams.get('thing');
+		const t = id ? things.find((x) => x.id === id && x.adopted) : undefined;
+		if (t) show(t);
+	});
 
 	async function act(run: () => Promise<void>, done: string) {
 		try {
@@ -146,40 +150,14 @@
 		void act(() => client.setRule(t.id, key, rule), m.rights_saved({ name: functionLabel(key) }));
 	}
 
-	// --- Simulator ---
-	let terminals = $state<TerminalRecord[]>([]);
-	let profiles = $state<Profile[]>([]);
-	let sim = $state({ app: '', terminal: '', profile: 0, out: false, thing: '', key: '' });
-	// « Who »: signed out, a profile, or an app (its service token, no terminal).
-	const who = $derived(sim.app ? `app:${sim.app}` : String(sim.profile));
-	function setWho(v: string) {
-		sim.app = v.startsWith('app:') ? v.slice(4) : '';
-		sim.profile = sim.app ? 0 : Number(v);
-	}
-	let result = $state<Simulation | null>(null);
-	let simError = $state('');
-	onMount(async () => {
-		[terminals, profiles] = await Promise.all([client.terminalRecords().catch(() => []), client.profiles().catch(() => [])]);
-	});
-	/** Why a step refuses, in words; the technical reason otherwise. */
-	const stepText = (r: Simulation) =>
-		(<Record<number, () => string>>{ 3: m.rights_step_3, 4: m.rights_step_4, 5: m.rights_step_5, 7: m.rights_step_7, 8: m.rights_step_8 })[r.step]?.() ?? r.reason;
-	const simThing = $derived(adopted.find((t) => t.id === sim.thing));
-	async function simulate(e: SubmitEvent) {
-		e.preventDefault();
-		simError = '';
-		result = null;
-		try {
-			result = await client.simulate($state.snapshot(sim));
-		} catch (err) {
-			simError = m.rights_failed({ detail: detail(err) });
-		}
-	}
 </script>
 
-<div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.nav_rights()}</h1>
-	<p class="text-muted-foreground">{m.rights_intro()}</p>
+<div class="flex flex-wrap items-start gap-4">
+	<div class="mr-auto grid min-w-0 flex-[1_1_26rem] gap-1">
+		<h1 class="text-2xl font-bold">{m.nav_rights()}</h1>
+		<p class="text-muted-foreground">{m.rights_intro()}</p>
+	</div>
+	<Button variant="outline" href="/rights/simulator"><ShieldCheckIcon />{m.rights_sim_open()}</Button>
 </div>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
@@ -254,62 +232,6 @@
 	</div>
 </section>
 
-<Card.Root>
-	<form onsubmit={simulate}>
-		<Card.Header>
-			<Card.Title><h2 class="text-xl font-bold">{m.rights_sim()}</h2></Card.Title>
-			<Card.Description>{m.rights_sim_text()}</Card.Description>
-		</Card.Header>
-		<Card.Content class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.Label for="sim-term">{m.rights_sim_terminal()}</Field.Label>
-				<NativeSelect.Root id="sim-term" class="w-full" bind:value={sim.terminal} required={!sim.app} disabled={!!sim.app}>
-					<NativeSelect.Option value="">—</NativeSelect.Option>
-					{#each terminals.filter((x) => x.status === 'active') as x (x.id)}<NativeSelect.Option value={x.id}>{x.name}{x.zone ? ` (${x.zone})` : ''}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
-			</Field.Field>
-			<Field.Field>
-				<Field.Label for="sim-profile">{m.rights_sim_profile()}</Field.Label>
-				<NativeSelect.Root id="sim-profile" class="w-full" value={who} onchange={(e) => setWho(e.currentTarget.value)}>
-					<NativeSelect.Option value="0">{m.rights_sim_signed_out()}</NativeSelect.Option>
-					{#each profiles.filter((p) => (p.level ?? 9) > 0) as p (p.id)}<NativeSelect.Option value={String(p.id)}>{p.name} ({levelLabel(p.level ?? 9)})</NativeSelect.Option>{/each}
-					{#each apps.filter((a) => a.kid && a.node !== a.app) as a (a.id)}<NativeSelect.Option value="app:{a.id}">{m.rights_sim_app({ name: a.app })}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
-			</Field.Field>
-			<Field.Field>
-				<Field.Label for="sim-thing">{m.rights_thing()}</Field.Label>
-				<NativeSelect.Root id="sim-thing" class="w-full" bind:value={sim.thing} onchange={() => (sim.key = '')} required>
-					<NativeSelect.Option value="">—</NativeSelect.Option>
-					{#each adopted as t (t.id)}<NativeSelect.Option value={t.id}>{t.title || t.id}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
-			</Field.Field>
-			<Field.Field>
-				<Field.Label for="sim-key">{m.rights_function()}</Field.Label>
-				<NativeSelect.Root id="sim-key" class="w-full" bind:value={sim.key} required>
-					<NativeSelect.Option value="">—</NativeSelect.Option>
-					{#each simThing?.functions ?? [] as k (k)}<NativeSelect.Option value={k}>{functionLabel(k)}</NativeSelect.Option>{/each}
-				</NativeSelect.Root>
-			</Field.Field>
-			<Field.Field orientation="horizontal">
-				<Checkbox id="sim-out" bind:checked={sim.out} />
-				<Field.Label for="sim-out">{m.rights_sim_out()}</Field.Label>
-			</Field.Field>
-		</Card.Content>
-		<Card.Footer class="flex-wrap gap-3">
-			<Button type="submit"><ShieldCheckIcon />{m.rights_sim_run()}</Button>
-			<div role="status" class="font-semibold">
-				{#if result}
-					<span class={result.allow ? 'text-success' : 'text-destructive'}>
-						{result.allow ? m.rights_sim_allow({ level: result.level }) : m.rights_sim_deny({ step: result.step, reason: stepText(result), level: result.level })}
-					</span>
-					{#if result.grant}<span class="block font-normal text-foreground">{m.rights_sim_grant({ grant: grantLabel(result.grant, things), step: result.withoutStep ?? 7 })}</span>{/if}
-				{/if}
-			</div>
-			<p role="alert" class="font-semibold text-destructive empty:hidden">{simError}</p>
-		</Card.Footer>
-	</form>
-</Card.Root>
-
 <Dialog.Root open={open !== null} onOpenChange={(o) => !o && (open = null)}>
 	<Dialog.Content class="sm:max-w-4xl">
 		{#if open}
@@ -318,6 +240,7 @@
 				<Dialog.Title>{m.rights_of({ name: t.title || t.id })}</Dialog.Title>
 				<Dialog.Description>{m.rights_of_text()}</Dialog.Description>
 			</Dialog.Header>
+			<div><Button variant="outline" href="/rights/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>
 			<div class="grid gap-4">
 				<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setZones(t.id, zones.split(',').map((z) => z.trim()).filter(Boolean)), m.rights_zones_saved()); }}>
 					<Field.Field class="min-w-60 flex-1">

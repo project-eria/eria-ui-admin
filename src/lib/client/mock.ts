@@ -253,9 +253,9 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	if (method === 'GET') return rightsThings;
 	if (path === '/v1/simulate') {
 		// Anne's room grant opens the garage's state; an app reads with its grant.
-		if (v.profile === 3 && v.thing === 'urn:eria:dummy:rdc:garage' && v.key === 'property/open/read') return { allow: true, step: 0, reason: '', level: 2, grant: 'room:garage:*', withoutStep: 7 };
-		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'room:garage:read', withoutStep: 7 };
-		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9 };
+		if (v.profile === 3 && v.thing === 'urn:eria:dummy:rdc:garage' && v.key === 'property/open/read') return { allow: true, step: 0, reason: '', level: 2, grant: 'room:garage:*', withoutStep: 7, place: 'remote', need: 1 };
+		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'room:garage:read', withoutStep: 7, place: 'remote', need: 1 };
+		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9, place: 'remote', need: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9, place: 'remote', need: 1 };
 	}
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
 	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes }));

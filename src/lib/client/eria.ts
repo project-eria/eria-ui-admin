@@ -180,6 +180,10 @@ export interface Simulation {
 	/** The grant that allowed it, and the step it ends at without it. */
 	grant?: string;
 	withoutStep?: number;
+	/** Past the place step: where from (local, remote, outside), and the
+	 * level the function asks there (0: nobody). */
+	place?: 'local' | 'remote' | 'outside';
+	need: number;
 }
 
 export interface TerminalRecord {

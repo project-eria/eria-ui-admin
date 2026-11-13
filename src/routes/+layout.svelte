@@ -106,6 +106,9 @@
 	const current = $derived(
 		[...pages, ...admin, { href: '/login', label: m.sign_in }].find((l) => path === l.href || path.startsWith(`${l.href}/`))
 	);
+	// A screen under another one: a third crumb, its parent a link.
+	const subpages = [{ href: '/rights/simulator', label: m.rights_sim }];
+	const sub = $derived(subpages.find((l) => path === l.href || path.startsWith(`${l.href}/`)));
 
 	// The look follows the page shown; the rest of the app is Ardoise, automatic.
 	$effect(() => {
@@ -165,7 +168,7 @@
 
 <svelte:head>
 	<title>
-		{choosing ? `${ADMIN ? m.master_heading() : m.server_heading()} – ${title()}` : current ? `${current.label()} – ${title()}` : title()}
+		{choosing ? `${ADMIN ? m.master_heading() : m.server_heading()} – ${title()}` : current ? `${sub ? `${sub.label()} – ` : ''}${current.label()} – ${title()}` : title()}
 	</title>
 </svelte:head>
 
@@ -447,7 +450,13 @@
 						<Breadcrumb.Item class="hidden md:block">{ADMIN ? m.nav_admin() : inAdmin ? m.nav_manage() : m.nav_house()}</Breadcrumb.Item>
 						{#if current}
 							<Breadcrumb.Separator class="hidden md:block" />
-							<Breadcrumb.Item><Breadcrumb.Page>{current.label()}</Breadcrumb.Page></Breadcrumb.Item>
+							{#if sub}
+								<Breadcrumb.Item><Breadcrumb.Link href={current.href}>{current.label()}</Breadcrumb.Link></Breadcrumb.Item>
+								<Breadcrumb.Separator />
+								<Breadcrumb.Item><Breadcrumb.Page>{sub.label()}</Breadcrumb.Page></Breadcrumb.Item>
+							{:else}
+								<Breadcrumb.Item><Breadcrumb.Page>{current.label()}</Breadcrumb.Page></Breadcrumb.Item>
+							{/if}
 						{/if}
 					</Breadcrumb.List>
 				</Breadcrumb.Root>
