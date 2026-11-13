@@ -53,6 +53,9 @@ impl Master {
     /// The master's base URL (ends with `/`): the typed one, else mDNS.
     pub async fn base(&self, store: &Store, discovery: &Discovery) -> Option<String> {
         if let Some(url) = store.master_url() {
+            // The master answers TLS only (role maitre): an address saved
+            // before that never reaches it.
+            let url = url.strip_prefix("http://").map_or(url.clone(), |rest| format!("https://{rest}"));
             return Some(format!("{}/", url.trim_end_matches('/')));
         }
         let ty = service_type(network_of(store, discovery).as_deref());
@@ -169,14 +172,14 @@ impl Master {
     }
 
     /// The mDNS service type of the master's network (its `network`
-    /// property), else of the server in use's.
-    pub async fn service_type(&self, store: &Store, discovery: &Discovery) -> String {
-        if let Some(base) = self.base(store, discovery).await
-            && let Ok(network) = self.read(&base, "network", None).await
-        {
-            return service_type(network.as_str());
+    /// property), else of the server in use's. A master that does not tell
+    /// its network is an error: the default network may be another house's.
+    pub async fn service_type(&self, store: &Store, discovery: &Discovery) -> Result<String, String> {
+        if let Some(base) = self.base(store, discovery).await {
+            let network = self.read(&base, "network", None).await.map_err(|e| format!("the master's network is unknown: {e}"))?;
+            return Ok(service_type(network.as_str()));
         }
-        service_type(network_of(store, discovery).as_deref())
+        Ok(service_type(network_of(store, discovery).as_deref()))
     }
 
     /// The eria-ui-server of the master at `base`: announced on the master's

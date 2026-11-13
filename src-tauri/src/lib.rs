@@ -193,8 +193,8 @@ async fn admin_things(
     master: State<'_, Arc<Master>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
-) -> Result<Vec<things::ThingInfo>, ()> {
-    let ty = master.service_type(&store, &discovery).await;
+) -> Result<Vec<things::ThingInfo>, String> {
+    let ty = master.service_type(&store, &discovery).await?;
     Ok(things::list(master.http(), ty, store.things()).await)
 }
 
