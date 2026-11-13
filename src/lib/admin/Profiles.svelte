@@ -116,7 +116,7 @@
 				<Table.Head>{m.profile_col()}</Table.Head>
 				<Table.Head>{m.profile_level()}</Table.Head>
 				<Table.Head>{m.grants_col()}</Table.Head>
-				<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+				<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>

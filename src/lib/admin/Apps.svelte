@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Apps (admin session, design « Écrans apps »): the app keys the master
+	// Apps (admin session, design « Écrans apps »): the app keys the coordinator
 	// registered with auth (AUTH-DESIGN §1.3, step 3) — the apps an agent
 	// installed and the ESP32 accepted by the admin (registered under their own
 	// name). Cutting an app retires its key and its tokens; the Things of a cut
@@ -99,7 +99,7 @@
 					<Table.Head>{m.app_activity()}</Table.Head>
 					<Table.Head>{m.app_grants()}</Table.Head>
 					<Table.Head class="text-right">{m.app_things()}</Table.Head>
-					<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>

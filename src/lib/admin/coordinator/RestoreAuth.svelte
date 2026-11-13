@@ -3,7 +3,7 @@
 	// §4.2): shown when auth no longer answers. Two orders validated on the
 	// admin's phone: the backup to eria-auth on a node (the old one known
 	// stopped), then the fingerprint the admin read on that node itself.
-	// The master's copy of the new key is never shown before it is typed.
+	// The coordinator's copy of the new key is never shown before it is typed.
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import CircleIcon from '@lucide/svelte/icons/circle';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -11,11 +11,11 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { act, master } from './master.svelte.ts';
+	import { act, coordinator } from './coordinator.svelte.ts';
 	import { ago, dateTime } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { lastBackup, masterNode, onerror }: { lastBackup?: number; masterNode?: string; onerror: (text: string) => void } = $props();
+	let { lastBackup, coordinatorNode, onerror }: { lastBackup?: number; coordinatorNode?: string; onerror: (text: string) => void } = $props();
 
 	interface Report {
 		node: string;
@@ -35,12 +35,12 @@
 
 	// The node where auth ran: one with eria-auth that is down.
 	const old = $derived(
-		Object.entries(master.nodes).find(([, n]) => n.apps?.[AUTH] && n.status === 'down')?.[0] ?? ''
+		Object.entries(coordinator.nodes).find(([, n]) => n.apps?.[AUTH] && n.status === 'down')?.[0] ?? ''
 	);
-	// Candidates: reachable, eria-auth deployed there, never the master's node.
+	// Candidates: reachable, eria-auth deployed there, never the coordinator's node.
 	const candidates = $derived(
-		Object.entries(master.nodes)
-			.filter(([name, n]) => n.status !== 'down' && n.apps?.[AUTH] && name !== masterNode)
+		Object.entries(coordinator.nodes)
+			.filter(([name, n]) => n.status !== 'down' && n.apps?.[AUTH] && name !== coordinatorNode)
 			.map(([name]) => name)
 			.sort()
 	);
@@ -72,7 +72,7 @@
 			const report = (await act('authKeyset', { node, fingerprint: typed })) as Report;
 			step = { at: 'done', report };
 		} catch (err) {
-			// The master names the key it received once they differ, never before.
+			// The coordinator names the key it received once they differ, never before.
 			const received = /answered (\S+),/.exec(detail(err))?.[1];
 			if (received) step = { at: 'differs', node, typed, received };
 			else onerror(m.command_failed({ label: m.restore_title(), detail: detail(err) }));

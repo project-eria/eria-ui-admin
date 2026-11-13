@@ -1,14 +1,14 @@
 //! eria-ui-app, Rust side: the channel to the relay (eria-ui-server) and,
 //! through it, to auth; the servers added on this terminal (each with its
-//! identity key and local copy), the server discovery, and the eria-manager
-//! master (reached directly, eria-ui-admin). The interface only reaches the
+//! identity key and local copy), the server discovery, and the eria-coordinator
+//! coordinator (reached directly, eria-ui-admin). The interface only reaches the
 //! network through the commands below; keys and tokens never reach it.
 
 mod auth;
 mod channel;
 mod discovery;
 mod identity;
-mod master;
+mod coordinator;
 mod things;
 mod store;
 mod pki;
@@ -21,7 +21,7 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use channel::Channel;
 use discovery::{Discovery, Found};
-use master::{FoundMaster, Master};
+use coordinator::{FoundCoordinator, Coordinator};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use store::{ServerView, Store};
@@ -134,37 +134,37 @@ fn use_server(
     Ok(())
 }
 
-/// eria-ui-admin: the masters on the LAN, on every ERIA network (a few seconds).
+/// eria-ui-admin: the coordinators on the LAN, on every ERIA network (a few seconds).
 #[tauri::command]
-async fn find_masters() -> Result<Vec<FoundMaster>, ()> {
-    Ok(tokio::task::spawn_blocking(master::find_masters)
+async fn find_coordinators() -> Result<Vec<FoundCoordinator>, ()> {
+    Ok(tokio::task::spawn_blocking(coordinator::find_coordinators)
         .await
         .unwrap_or_default())
 }
 
-/// eria-ui-admin: adds a master (its server is found afterwards).
+/// eria-ui-admin: adds a coordinator (its server is found afterwards).
 #[tauri::command]
-fn add_master(
+fn add_coordinator(
     url: String,
     name: String,
     color: String,
     store: State<'_, Arc<Store>>,
 ) -> Result<ServerView, String> {
     check_http(&url)?;
-    store.add_master(&url, &name, &color)
+    store.add_coordinator(&url, &name, &color)
 }
 
-/// eria-ui-admin: looks for the eria-ui-server of the master in use and
+/// eria-ui-admin: looks for the eria-ui-server of the coordinator in use and
 /// connects to it when found; answers its address (null: not found).
 #[tauri::command]
 async fn locate_server(
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Option<String>, ()> {
-    if let Some(base) = master.base(&store, &discovery).await
-        && let Some(url) = master.server_of(&base, &discovery).await
+    if let Some(base) = coordinator.base(&store, &discovery).await
+        && let Some(url) = coordinator.server_of(&base, &discovery).await
         && store.set_server_url(&url)
     {
         channel.restart();
@@ -172,7 +172,7 @@ async fn locate_server(
     Ok(store.server())
 }
 
-/// eria-ui-admin: the master's eria-ui-server, typed when it can't be found.
+/// eria-ui-admin: the coordinator's eria-ui-server, typed when it can't be found.
 #[tauri::command]
 fn set_server_url(
     url: String,
@@ -186,31 +186,31 @@ fn set_server_url(
     Ok(())
 }
 
-/// eria-ui-admin's Devices: the Things of the master's network, from mDNS and
+/// eria-ui-admin's Devices: the Things of the coordinator's network, from mDNS and
 /// added by hand, each read from its TD (a few seconds).
 #[tauri::command]
 async fn admin_things(
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
 ) -> Result<Vec<things::ThingInfo>, String> {
-    let ty = master.service_type(&store, &discovery).await?;
-    Ok(things::list(master.http(), ty, store.things()).await)
+    let ty = coordinator.service_type(&store, &discovery).await?;
+    Ok(things::list(coordinator.http(), ty, store.things()).await)
 }
 
 #[tauri::command]
-async fn admin_td(url: String, master: State<'_, Arc<Master>>) -> Result<Value, String> {
-    things::fetch_td(master.http(), &url).await
+async fn admin_td(url: String, coordinator: State<'_, Arc<Coordinator>>) -> Result<Value, String> {
+    things::fetch_td(coordinator.http(), &url).await
 }
 
 /// Adds a Thing by its TD's address or its host; answers the TD's address.
 #[tauri::command]
 async fn admin_add_thing(
     address: String,
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
 ) -> Result<String, String> {
-    let url = things::find_td(master.http(), &address).await?;
+    let url = things::find_td(coordinator.http(), &address).await?;
     store.keep_thing(&url, true);
     Ok(url)
 }
@@ -226,9 +226,9 @@ async fn thing_call(
     method: String,
     url: String,
     body: Option<Value>,
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
 ) -> Result<Value, String> {
-    things::call(master.http(), &method, &url, body).await
+    things::call(coordinator.http(), &method, &url, body).await
 }
 
 fn check_http(url: &str) -> Result<(), String> {
@@ -257,59 +257,59 @@ fn cached(store: State<'_, Arc<Store>>) -> Value {
 }
 
 
-/// Stores the master's address, when mDNS can't find it (empty = search).
+/// Stores the coordinator's address, when mDNS can't find it (empty = search).
 #[tauri::command]
-fn set_master_url(url: String, store: State<'_, Arc<Store>>) -> Result<(), String> {
+fn set_coordinator_url(url: String, store: State<'_, Arc<Store>>) -> Result<(), String> {
     let url = url.trim();
     if !url.is_empty() {
         check_http(url)?;
     }
-    store.set_master_url((!url.is_empty()).then(|| url.to_string()));
+    store.set_coordinator_url((!url.is_empty()).then(|| url.to_string()));
     Ok(())
 }
 
-/// Where the master is: {url} (null: not found), {typed} when given by hand.
+/// Where the coordinator is: {url} (null: not found), {typed} when given by hand.
 #[tauri::command]
-async fn master_info(
-    master: State<'_, Arc<Master>>,
+async fn coordinator_info(
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
 ) -> Result<Value, ()> {
-    let url = master.base(&store, &discovery).await;
-    Ok(json!({ "url": url, "typed": store.master_url().is_some() }))
+    let url = coordinator.base(&store, &discovery).await;
+    Ok(json!({ "url": url, "typed": store.coordinator_url().is_some() }))
 }
 
-/// Reads a property of the master, with the admin token.
+/// Reads a property of the coordinator, with the admin token.
 #[tauri::command]
-async fn master_read(
+async fn coordinator_read(
     name: String,
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Value, String> {
     let token = channel.inner().clone().admin_token().await?;
-    let base = master.base(&store, &discovery).await.ok_or("master not found")?;
-    master.read(&base, &name, Some(&token)).await
+    let base = coordinator.base(&store, &discovery).await.ok_or("coordinator not found")?;
+    coordinator.read(&base, &name, Some(&token)).await
 }
 
-/// Invokes an action of the master with the admin token, never shown. An
+/// Invokes an action of the coordinator with the admin token, never shown. An
 /// order answers {order: {id, verb, facts, phone}}: it runs once the YubiKey
-/// signs it (`master_validate`), or the admin's phone (`master_phone`), to
+/// signs it (`coordinator_validate`), or the admin's phone (`coordinator_phone`), to
 /// which auth carries it (`phone`: its request there, null when auth
 /// refused).
 #[tauri::command]
-async fn master_action(
+async fn coordinator_action(
     name: String,
     value: Value,
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
     discovery: State<'_, Arc<Discovery>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Value, String> {
     let token = channel.inner().clone().admin_token().await?;
-    let base = master.base(&store, &discovery).await.ok_or("master not found")?;
-    let o = match master.act(&base, &name, value, &token).await? {
+    let base = coordinator.base(&store, &discovery).await.ok_or("coordinator not found")?;
+    let o = match coordinator.act(&base, &name, value, &token).await? {
         Ok(out) => return Ok(out),
         Err(o) => o,
     };
@@ -325,12 +325,12 @@ async fn master_action(
 }
 
 /// Whether the admin's phone signed the order (its request at auth): the
-/// master then runs it and this answers its result; null while it waits.
+/// coordinator then runs it and this answers its result; null while it waits.
 #[tauri::command]
-async fn master_phone(
+async fn coordinator_phone(
     id: String,
     phone: String,
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Value, String> {
     let signed = channel.inner().clone().admin_call("GET", &format!("/v1/orders/{phone}"), None).await?;
@@ -339,21 +339,21 @@ async fn master_phone(
     };
     let sig = STANDARD.decode(sig).map_err(|e| e.to_string())?;
     let token = channel.inner().clone().admin_token().await?;
-    master.validate(&id, kid, &URL_SAFE_NO_PAD.encode(sig), &token).await
+    coordinator.validate(&id, kid, &URL_SAFE_NO_PAD.encode(sig), &token).await
 }
 
 /// Signs an order with the YubiKey (its PIV PIN, then a touch) and sends it:
-/// the master runs it. A wrong PIN keeps the order for another try.
+/// the coordinator runs it. A wrong PIN keeps the order for another try.
 #[tauri::command]
-async fn master_validate(
+async fn coordinator_validate(
     id: String,
     pin: String,
-    master: State<'_, Arc<Master>>,
+    coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
     channel: State<'_, Arc<Channel>>,
     app: tauri::AppHandle,
 ) -> Result<Value, String> {
-    let (_, msg) = master.order(&id).ok_or("no such order")?;
+    let (_, msg) = coordinator.order(&id).ok_or("no such order")?;
     let pem = store.validator().ok_or("no YubiKey registered on this computer")?;
     let kid = auth::kid("p256", &auth::validator_key(&pem)?);
     let app = app.clone();
@@ -365,13 +365,13 @@ async fn master_validate(
         .await
         .map_err(|e| e.to_string())??;
     let token = channel.inner().clone().admin_token().await?;
-    master.validate(&id, &kid, &URL_SAFE_NO_PAD.encode(sig), &token).await
+    coordinator.validate(&id, &kid, &URL_SAFE_NO_PAD.encode(sig), &token).await
 }
 
-/// The admin gave up an order: forgotten here, it expires at the master.
+/// The admin gave up an order: forgotten here, it expires at the coordinator.
 #[tauri::command]
-fn master_forget(id: String, master: State<'_, Arc<Master>>) {
-    master.forget_order(&id);
+fn coordinator_forget(id: String, coordinator: State<'_, Arc<Coordinator>>) {
+    coordinator.forget_order(&id);
 }
 
 #[tauri::command]
@@ -577,7 +577,7 @@ pub fn run() {
             app.manage(channel.clone());
             app.manage(discovery.clone());
             app.manage(themes);
-            app.manage(Arc::new(Master::new()));
+            app.manage(Arc::new(Coordinator::new()));
             channel.start();
             discovery.start(app.handle().clone());
             Ok(())
@@ -611,12 +611,12 @@ pub fn run() {
             cached,
             connected,
             enrollment,
-            set_master_url,
-            master_info,
-            master_read,
-            master_action,
-            master_validate,
-            master_phone,
+            set_coordinator_url,
+            coordinator_info,
+            coordinator_read,
+            coordinator_action,
+            coordinator_validate,
+            coordinator_phone,
             admin_revoke_all,
             validations,
             validate_admin,
@@ -624,9 +624,9 @@ pub fn run() {
             admin_session_ready,
             admin_set_validator,
             admin_confirm_bio,
-            master_forget,
-            find_masters,
-            add_master,
+            coordinator_forget,
+            find_coordinators,
+            add_coordinator,
             locate_server,
             set_server_url,
             admin_things,

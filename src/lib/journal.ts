@@ -46,7 +46,7 @@ export function nameOf(id: string | undefined, n: Names): string {
 	if (id.startsWith('profil:')) return n.people[id] ?? m.journal_unknown();
 	if (id.startsWith('term:')) return n.terminals[id.slice(5)] ?? m.journal_unknown();
 	if (id.startsWith('app:')) return n.apps[id.slice(4)] ?? id.slice(4);
-	if (id === 'maitre') return m.journal_master();
+	if (id === 'coordinateur') return m.journal_coordinator();
 	if (id === 'auth') return m.journal_house();
 	if (id.startsWith('eria-ui-server-')) return id.endsWith('exterieur') ? m.journal_server_out() : m.journal_server_in();
 	return n.things[id] ?? id;

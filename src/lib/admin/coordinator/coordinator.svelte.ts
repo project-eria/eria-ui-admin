@@ -1,15 +1,15 @@
-// The eria-manager master as the admin screens see it (lot 20): its
+// The eria-coordinator coordinator as the admin screens see it (lot 20): its
 // properties, re-read every 5 s while a screen needs them, and its actions
-// (the admin token is added on the Rust side, which reaches the master
+// (the admin token is added on the Rust side, which reaches the coordinator
 // directly on the LAN, found over mDNS or at a typed address). An order
-// (deploy, accept, write a config) waits in `master.order` until the admin
+// (deploy, accept, write a config) waits in `coordinator.order` until the admin
 // validates it in OrderDialog, on their phone or with the YubiKey
 // (AUTH-DESIGN §3.5).
 import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
 
-export const master = $state({
-	id: 'urn:eria:manager:1',
+export const coordinator = $state({
+	id: 'urn:eria:coordinator:1',
 	found: false,
 	/** Where it was found, or typed. */
 	url: '',
@@ -34,7 +34,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Starts following the master; returns the stop. Shared by the screens. */
+/** Starts following the coordinator; returns the stop. Shared by the screens. */
 export function follow(): () => void {
 	if (users++ === 0) {
 		void (async () => {
@@ -42,7 +42,7 @@ export function follow(): () => void {
 				await locate();
 				await refresh();
 			} catch (e) {
-				master.error = detail(e);
+				coordinator.error = detail(e);
 			}
 		})();
 		timer = setInterval(refresh, POLL_MS);
@@ -52,22 +52,22 @@ export function follow(): () => void {
 	};
 }
 
-/** Looks for the master again (after its address changed). */
+/** Looks for the coordinator again (after its address changed). */
 async function locate() {
-	const info = await client.masterInfo();
-	master.found = info.url !== null;
-	master.url = info.url ?? '';
-	master.typed = info.typed;
+	const info = await client.coordinatorInfo();
+	coordinator.found = info.url !== null;
+	coordinator.url = info.url ?? '';
+	coordinator.typed = info.typed;
 }
 
-// ponytail: polled like ui-admin; observe the properties once the master
+// ponytail: polled like ui-admin; observe the properties once the coordinator
 // makes them observable.
 export async function refresh() {
-	if (!master.found) return;
+	if (!coordinator.found) return;
 	// Each property is independent: one failing read must not blank the rest.
-	const read = (name: string, fallback: unknown) => client.masterRead(name).catch(() => fallback);
+	const read = (name: string, fallback: unknown) => client.coordinatorRead(name).catch(() => fallback);
 	try {
-		const nodes = await client.masterRead('nodes');
+		const nodes = await client.coordinatorRead('nodes');
 		const [devices, firmwares, catalog, deployments, events] = await Promise.all([
 			read('devices', {}),
 			read('firmwares', {}),
@@ -75,22 +75,22 @@ export async function refresh() {
 			read('deployments', {}),
 			read('events', [])
 		]);
-		master.nodes = (nodes ?? {}) as Record<string, NodeInfo>;
-		master.devices = (devices ?? {}) as Record<string, DeviceInfo>;
-		master.firmwares = (firmwares ?? {}) as Record<string, CatalogInfo>;
-		master.catalog = { apps: {}, ...(catalog as Partial<AppCatalog>) };
-		master.deployments = (deployments ?? {}) as Record<string, DeploymentInfo>;
-		master.events = ((events ?? []) as JournalEvent[]).slice().reverse().slice(0, 50);
-		master.error = '';
+		coordinator.nodes = (nodes ?? {}) as Record<string, NodeInfo>;
+		coordinator.devices = (devices ?? {}) as Record<string, DeviceInfo>;
+		coordinator.firmwares = (firmwares ?? {}) as Record<string, CatalogInfo>;
+		coordinator.catalog = { apps: {}, ...(catalog as Partial<AppCatalog>) };
+		coordinator.deployments = (deployments ?? {}) as Record<string, DeploymentInfo>;
+		coordinator.events = ((events ?? []) as JournalEvent[]).slice().reverse().slice(0, 50);
+		coordinator.error = '';
 	} catch (e) {
-		master.error = detail(e);
+		coordinator.error = detail(e);
 	}
 }
 
 export interface Order {
 	id: string;
 	verb: string;
-	/** What the signature covers, as the master computed it. */
+	/** What the signature covers, as the coordinator computed it. */
 	facts: Record<string, unknown>;
 	/** Its request at auth, for the admin's phone (null: YubiKey only). */
 	phone: string | null;
@@ -98,21 +98,21 @@ export interface Order {
 	failed: (e: Error) => void;
 }
 
-/** Invokes a master action, then re-reads the master. An order resolves
+/** Invokes a coordinator action, then re-reads the coordinator. An order resolves
  * once validated, and fails when given up. */
 export async function act(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
-	let out = await client.masterAction(name, value);
+	let out = await client.coordinatorAction(name, value);
 	const order = (out as { order?: Omit<Order, 'done' | 'failed'> } | null)?.order;
 	if (order) {
-		out = await new Promise((done, failed) => (master.order = { ...order, done, failed }));
+		out = await new Promise((done, failed) => (coordinator.order = { ...order, done, failed }));
 	}
 	await refresh();
 	return out;
 }
 
-/** Stores the master's address (empty: find it over mDNS), then looks again. */
+/** Stores the coordinator's address (empty: find it over mDNS), then looks again. */
 export async function saveAddress(url: string) {
-	await client.setMasterUrl(url);
+	await client.setCoordinatorUrl(url);
 	await locate();
 	await refresh();
 }

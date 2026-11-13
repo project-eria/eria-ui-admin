@@ -1,6 +1,6 @@
 /**
- * Typings of the eria-manager master Thing properties
- * (see eria-manager DESIGN.md §7 and SPEC-UI.md §3).
+ * Typings of the eria-coordinator coordinator Thing properties
+ * (see eria-coordinator DESIGN.md §7 and SPEC-UI.md §3).
  */
 
 export interface OrchestratorConfig {

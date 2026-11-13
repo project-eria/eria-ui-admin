@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Masters (eria-ui-admin, after the « Serveurs » mockup of NETWORK-PLAN
-	// §3.6): the eria-manager masters added on this terminal, one per ERIA
+	// Coordinators (eria-ui-admin, after the « Serveurs » mockup of NETWORK-PLAN
+	// §3.6): the eria-coordinator coordinators added on this terminal, one per ERIA
 	// network, each with a name and a color, and the eria-ui-server found from
 	// it. One is used at a time. Kept on this terminal: no sign-in needed.
 	import { onMount, tick } from 'svelte';
@@ -16,7 +16,7 @@
 	import ServerPicker from '#lib/ServerPicker.svelte';
 	import ServerIdentity from '#lib/ServerIdentity.svelte';
 	import { client, type SavedServer } from '#lib/client/eria.ts';
-	import { app, findMasters, loadSaved, switchServer } from '#lib/state.svelte.ts';
+	import { app, findCoordinators, loadSaved, switchServer } from '#lib/state.svelte.ts';
 	import { colorVar, freeColor, proposedName } from '#lib/servers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -39,8 +39,8 @@
 	let nameError = $state('');
 	let removing = $state<SavedServer | null>(null);
 
-	/** Masters found on the LAN and not added yet. */
-	const newOnes = $derived(app.masters.filter((f) => !app.saved.some((s) => s.masterUrl === f.url.replace(/\/+$/, ''))));
+	/** Coordinators found on the LAN and not added yet. */
+	const newOnes = $derived(app.coordinators.filter((f) => !app.saved.some((s) => s.coordinatorUrl === f.url.replace(/\/+$/, ''))));
 
 	onMount(() => {
 		void loadSaved().catch((e) => (error = m.load_error({ detail: String(e) })));
@@ -52,7 +52,7 @@
 	});
 
 	function openAdd() {
-		void findMasters();
+		void findCoordinators();
 		step = 1;
 		selected = typed = addError = nameError = '';
 		manual = false;
@@ -70,7 +70,7 @@
 		e.preventDefault();
 		const url = picker!.url();
 		if (!url) {
-			addError = m.master_choose();
+			addError = m.coordinator_choose();
 			picker!.focusAddress();
 			return;
 		}
@@ -86,7 +86,7 @@
 		if (!name.trim()) return void (nameError = m.server_name_required());
 		nameError = '';
 		try {
-			const saved = await client.addMaster(picker!.url(), name.trim(), color);
+			const saved = await client.addCoordinator(picker!.url(), name.trim(), color);
 			await loadSaved();
 			adding = false;
 			status = m.server_added({ name: saved.name });
@@ -159,10 +159,10 @@
 
 <div class="flex flex-wrap items-end gap-2">
 	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_masters()}</h1>
-		<p class="text-muted-foreground">{m.masters_intro()}</p>
+		<h1 class="text-2xl font-bold">{m.nav_coordinators()}</h1>
+		<p class="text-muted-foreground">{m.coordinators_intro()}</p>
 	</div>
-	<Button onclick={openAdd}><PlusIcon />{m.master_add()}</Button>
+	<Button onclick={openAdd}><PlusIcon />{m.coordinator_add()}</Button>
 </div>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
@@ -173,13 +173,13 @@
 			<span class="size-3.5 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
 			<span class="grid min-w-0 flex-1">
 				<span class="font-semibold break-words">{s.name}</span>
-				<!-- Entries from before the masters: their master is found from their server. -->
+				<!-- Entries from before the coordinators: their coordinator is found from their server. -->
 				<span class="text-sm break-all text-muted-foreground">
-					{#if s.masterUrl}{m.master_label()} <span class="font-mono">{addressOf(s.masterUrl)}</span>{:else}{m.master_by_server()}{/if}
+					{#if s.coordinatorUrl}{m.coordinator_label()} <span class="font-mono">{addressOf(s.coordinatorUrl)}</span>{:else}{m.coordinator_by_server()}{/if}
 				</span>
 				<!-- No scheme: the app always reaches its server over wss, whatever discovery says. -->
 				<span class="text-sm break-all text-muted-foreground">
-					{#if s.url}{m.master_server()} <span class="font-mono">{addressOf(s.url)}</span>{:else}{m.master_server_none()}{/if}
+					{#if s.url}{m.coordinator_server()} <span class="font-mono">{addressOf(s.url)}</span>{:else}{m.coordinator_server_none()}{/if}
 				</span>
 			</span>
 			{#if s.current}
@@ -214,9 +214,9 @@
 	<Dialog.Content class="sm:max-w-md">
 		<form onsubmit={step === 1 ? next : add} novalidate class="grid gap-4">
 			<Dialog.Header>
-				<Dialog.Title>{m.master_add()}</Dialog.Title>
+				<Dialog.Title>{m.coordinator_add()}</Dialog.Title>
 				<p class="text-sm text-muted-foreground" aria-current="step">
-					<span tabindex="-1" bind:this={stepHeading}>{m.server_step({ step })} · {step === 1 ? m.master_heading() : m.server_step_name()}</span>
+					<span tabindex="-1" bind:this={stepHeading}>{m.server_step({ step })} · {step === 1 ? m.coordinator_heading() : m.server_step_name()}</span>
 				</p>
 			</Dialog.Header>
 			<div class={['grid gap-4', step === 2 && 'hidden']}>
@@ -227,9 +227,9 @@
 					bind:typed
 					bind:manual
 					error={addError}
-					note={app.saved.length ? m.master_already() : ''}
+					note={app.saved.length ? m.coordinator_already() : ''}
 					id="add"
-					kind="master"
+					kind="coordinator"
 				/>
 			</div>
 			{#if step === 2}
@@ -241,7 +241,7 @@
 					<Button type="submit">{m.wizard_next()}</Button>
 				{:else}
 					<Button type="button" variant="outline" onclick={() => show(1)}>{m.wizard_back()}</Button>
-					<Button type="submit">{m.master_add()}</Button>
+					<Button type="submit">{m.coordinator_add()}</Button>
 				{/if}
 			</Dialog.Footer>
 		</form>
@@ -254,7 +254,7 @@
 			<form onsubmit={save} novalidate class="grid gap-4">
 				<Dialog.Header>
 					<Dialog.Title>{m.server_edit_title({ name: editing.name })}</Dialog.Title>
-					<Dialog.Description class="font-mono break-all">{editing.masterUrl}</Dialog.Description>
+					<Dialog.Description class="font-mono break-all">{editing.coordinatorUrl}</Dialog.Description>
 				</Dialog.Header>
 				<ServerIdentity bind:name bind:color error={nameError} id="edit" />
 				<Dialog.Footer>
@@ -270,7 +270,7 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{m.server_remove_title({ name: removing?.name ?? '' })}</AlertDialog.Title>
-			<AlertDialog.Description>{m.master_remove_body()}</AlertDialog.Description>
+			<AlertDialog.Description>{m.coordinator_remove_body()}</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>

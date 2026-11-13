@@ -1,9 +1,9 @@
-//! The eria-manager master, reached directly on the LAN, never through
+//! The eria-coordinator coordinator, reached directly on the LAN, never through
 //! eria-ui-server (which only serves the interfaces): over HTTPS, only with
-//! a certificate of the house for the role `maitre` (AUTH-DESIGN §4.7 step
-//! 5d); plain HTTP while the master has none. eria-ui-admin
-//! connects to masters: found over mDNS on every ERIA network, or typed; the
-//! eria-ui-server of a master is then found from its deployments over mDNS.
+//! a certificate of the house for the role `coordinateur` (AUTH-DESIGN §4.7 step
+//! 5d); plain HTTP while the coordinator has none. eria-ui-admin
+//! connects to coordinators: found over mDNS on every ERIA network, or typed; the
+//! eria-ui-server of a coordinator is then found from its deployments over mDNS.
 
 use crate::discovery::{Discovery, Found};
 use crate::store::Store;
@@ -13,23 +13,23 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// mDNS instance of `urn:eria:manager:1` (go-wot drops the `urn:`).
-const INSTANCE: &str = "eria:manager:1";
+/// mDNS instance of `urn:eria:coordinator:1` (go-wot drops the `urn:`).
+const INSTANCE: &str = "eria:coordinator:1";
 const SEARCH: Duration = Duration::from_secs(3);
 /// Long enough for `refreshCatalog`, which asks GitHub for every app.
 const TIMEOUT: Duration = Duration::from_secs(90);
 
-pub struct Master {
+pub struct Coordinator {
     http: reqwest::Client,
     /// Base URL found per mDNS service type, forgotten when it stops answering.
     found: Mutex<HashMap<String, String>>,
     /// Orders waiting for a validator (the admin's phone or the YubiKey), by
-    /// challenge: the master's base and the message to sign, challenge ‖
+    /// challenge: the coordinator's base and the message to sign, challenge ‖
     /// verb ‖ facts (AUTH-DESIGN §3.5).
     orders: Mutex<HashMap<String, (String, String)>>,
 }
 
-/// An order the master asks to validate, as the interface shows it.
+/// An order the coordinator asks to validate, as the interface shows it.
 pub struct Order {
     pub challenge: String,
     pub verb: String,
@@ -37,12 +37,12 @@ pub struct Order {
     pub facts: String,
 }
 
-impl Master {
+impl Coordinator {
     pub fn new() -> Self {
         Self {
             http: reqwest::Client::builder()
                 .timeout(TIMEOUT)
-                .use_preconfigured_tls((*crate::pki::client_config(crate::pki::ROLE_MASTER).expect("deployment roots")).clone())
+                .use_preconfigured_tls((*crate::pki::client_config(crate::pki::ROLE_COORDINATOR).expect("deployment roots")).clone())
                 .build()
                 .expect("HTTP client"),
             found: Mutex::default(),
@@ -50,10 +50,10 @@ impl Master {
         }
     }
 
-    /// The master's base URL (ends with `/`): the typed one, else mDNS.
+    /// The coordinator's base URL (ends with `/`): the typed one, else mDNS.
     pub async fn base(&self, store: &Store, discovery: &Discovery) -> Option<String> {
-        if let Some(url) = store.master_url() {
-            // The master answers TLS only (role maitre): an address saved
+        if let Some(url) = store.coordinator_url() {
+            // The coordinator answers TLS only (role coordinateur): an address saved
             // before that never reaches it.
             let url = url.strip_prefix("http://").map_or(url.clone(), |rest| format!("https://{rest}"));
             return Some(format!("{}/", url.trim_end_matches('/')));
@@ -72,7 +72,7 @@ impl Master {
         Some(url)
     }
 
-    /// Reads a property of the master; without a token, only its network.
+    /// Reads a property of the coordinator; without a token, only its network.
     pub async fn read(&self, base: &str, name: &str, token: Option<&str>) -> Result<Value, String> {
         let mut req = self.http.get(format!("{base}{name}"));
         if let Some(token) = token {
@@ -81,8 +81,8 @@ impl Master {
         self.answer(req.send().await).await
     }
 
-    /// Invokes an action of the master with the admin token. An order is not
-    /// run yet: the master answers what an admin key must sign, kept here
+    /// Invokes an action of the coordinator with the admin token. An order is not
+    /// run yet: the coordinator answers what an admin key must sign, kept here
     /// for `validate`.
     pub async fn act(
         &self,
@@ -117,12 +117,12 @@ impl Master {
         }))
     }
 
-    /// The message an order's validator signs, and the master it goes to.
+    /// The message an order's validator signs, and the coordinator it goes to.
     pub fn order(&self, challenge: &str) -> Option<(String, String)> {
         self.orders.lock().unwrap().get(challenge).cloned()
     }
 
-    /// Sends the signature of an order by the admin key `kid`: the master runs it.
+    /// Sends the signature of an order by the admin key `kid`: the coordinator runs it.
     pub async fn validate(&self, challenge: &str, kid: &str, sig: &str, token: &str) -> Result<Value, String> {
         let (base, _) = self.order(challenge).ok_or("no such order")?;
         let reply = self
@@ -146,9 +146,9 @@ impl Master {
             Err(e) => {
                 self.found.lock().unwrap().clear(); // it may have moved: search again
                 return Err(if e.is_timeout() {
-                    "the master did not answer in time".into()
+                    "the coordinator did not answer in time".into()
                 } else {
-                    format!("master unreachable: {e}")
+                    format!("coordinator unreachable: {e}")
                 });
             }
         };
@@ -166,24 +166,24 @@ impl Master {
     }
 }
 
-impl Master {
+impl Coordinator {
     pub fn http(&self) -> &reqwest::Client {
         &self.http
     }
 
-    /// The mDNS service type of the master's network (its `network`
-    /// property), else of the server in use's. A master that does not tell
+    /// The mDNS service type of the coordinator's network (its `network`
+    /// property), else of the server in use's. A coordinator that does not tell
     /// its network is an error: the default network may be another house's.
     pub async fn service_type(&self, store: &Store, discovery: &Discovery) -> Result<String, String> {
         if let Some(base) = self.base(store, discovery).await {
-            let network = self.read(&base, "network", None).await.map_err(|e| format!("the master's network is unknown: {e}"))?;
+            let network = self.read(&base, "network", None).await.map_err(|e| format!("the coordinator's network is unknown: {e}"))?;
             return Ok(service_type(network.as_str()));
         }
         Ok(service_type(network_of(store, discovery).as_deref()))
     }
 
-    /// The eria-ui-server of the master at `base`: announced on the master's
-    /// network, by the node the master deployed it on when there are several.
+    /// The eria-ui-server of the coordinator at `base`: announced on the coordinator's
+    /// network, by the node the coordinator deployed it on when there are several.
     pub async fn server_of(&self, base: &str, discovery: &Discovery) -> Option<String> {
         let network = self.read(base, "network", None).await.ok()?;
         // ponytail: deployments need the admin token, before any session the
@@ -206,18 +206,18 @@ fn pick_server(found: &[Found], network: &str, node: Option<&str>) -> Option<Str
     (same.len() == 1).then(|| same[0].url.clone())
 }
 
-/// A master found on the LAN, whatever its ERIA network.
+/// A coordinator found on the LAN, whatever its ERIA network.
 #[derive(Clone, Serialize)]
-pub struct FoundMaster {
+pub struct FoundCoordinator {
     pub url: String,
     /// Its machine (TXT `node`), to name it.
     pub node: Option<String>,
     pub network: Option<String>,
 }
 
-/// Every master on the LAN: the WoT service types seen (`_wot._tcp`,
-/// `_wot-<network>._tcp`), each browsed for the master's announce.
-pub fn find_masters() -> Vec<FoundMaster> {
+/// Every coordinator on the LAN: the WoT service types seen (`_wot._tcp`,
+/// `_wot-<network>._tcp`), each browsed for the coordinator's announce.
+pub fn find_coordinators() -> Vec<FoundCoordinator> {
     let mut types = vec!["_wot._tcp.local.".to_string()];
     if let Ok(daemon) = mdns_sd::ServiceDaemon::new()
         && let Ok(events) = daemon.browse("_services._dns-sd._udp.local.")
@@ -241,7 +241,7 @@ pub fn find_masters() -> Vec<FoundMaster> {
     searches
         .into_iter()
         .filter_map(|s| s.join().ok().flatten())
-        .map(|(url, node, ty)| FoundMaster {
+        .map(|(url, node, ty)| FoundCoordinator {
             url,
             node,
             network: network_of_type(&ty).flatten(),
@@ -262,7 +262,7 @@ fn network_of_type(ty: &str) -> Option<Option<String>> {
 
 /// The ERIA network of the server in use, as it announces it.
 // ponytail: matched on the discovered URL; a server typed by host name falls
-// back to the default network (type the master's address then).
+// back to the default network (type the coordinator's address then).
 fn network_of(store: &Store, discovery: &Discovery) -> Option<String> {
     let url = store.server()?;
     discovery
@@ -281,12 +281,12 @@ fn service_type(network: Option<&str>) -> String {
     }
 }
 
-/// Browses `ty` for a few seconds for the master's announce.
+/// Browses `ty` for a few seconds for the coordinator's announce.
 fn browse(ty: &str) -> Option<String> {
     resolve(ty).map(|(url, _)| url)
 }
 
-/// The master's base URL on `ty`, and its node (TXT `node`).
+/// The coordinator's base URL on `ty`, and its node (TXT `node`).
 fn resolve(ty: &str) -> Option<(String, Option<String>)> {
     let daemon = mdns_sd::ServiceDaemon::new().ok()?;
     let events = daemon.browse(ty).ok()?;
@@ -323,7 +323,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn master_address() {
+    fn coordinator_address() {
         assert_eq!(service_type(None), "_wot._tcp.local.");
         assert_eq!(service_type(Some("")), "_wot._tcp.local.");
         assert_eq!(service_type(Some("banc")), "_wot-banc._tcp.local.");
@@ -337,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn server_of_a_master() {
+    fn server_of_a_coordinator() {
         let f = |name: &str, url: &str, net: Option<&str>| Found {
             name: name.into(),
             url: url.into(),
@@ -348,7 +348,7 @@ mod tests {
             f("ERIA testbench-a7e2", "http://192.168.1.215:8090", Some("banc")),
             f("ERIA MacBook", "http://192.168.1.201:8090", None),
         ];
-        // Two on the default network: the master's node decides.
+        // Two on the default network: the coordinator's node decides.
         assert_eq!(pick_server(&found, "", Some("Core1")).as_deref(), Some("http://192.168.1.11:8090"));
         assert_eq!(pick_server(&found, "", None), None);
         // Alone on its network: no need of the node.

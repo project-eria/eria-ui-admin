@@ -1,5 +1,5 @@
 //! eria-ui-admin's Devices, straight from the LAN: the Things announced over
-//! mDNS on the network of the master in use, plus those added by hand on this
+//! mDNS on the network of the coordinator in use, plus those added by hand on this
 //! computer, each read from its own Thing Description. Reads, writes and
 //! actions then go to the Thing directly, at the addresses of its TD forms.
 
@@ -31,7 +31,7 @@ struct Seen {
     node: Option<String>,
 }
 
-/// Every Thing of the network (the master's), announced or added by hand.
+/// Every Thing of the network (the coordinator's), announced or added by hand.
 pub async fn list(http: &reqwest::Client, ty: String, manual: Vec<String>) -> Vec<ThingInfo> {
     let seen = tokio::task::spawn_blocking(move || scan(&ty))
         .await

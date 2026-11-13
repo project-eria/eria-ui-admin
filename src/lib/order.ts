@@ -1,4 +1,4 @@
-// An order to the master as the admin reads it (AUTH-DESIGN §3.5), on the
+// An order to the coordinator as the admin reads it (AUTH-DESIGN §3.5), on the
 // computer and on the admin's phone alike: what it does, and its
 // fingerprints shortened to 8 hex characters in two groups, to recognise
 // them (the full sha256 is signed).

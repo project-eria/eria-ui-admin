@@ -3,7 +3,7 @@
 	// terminaux », l'admin confirme): the admin compares the print with the
 	// phone's and checks with its owner, since a thief who knows the passcode
 	// would do the same. The admin's own phone takes the YubiKey, then its key
-	// is registered with the master by a local command, never through auth.
+	// is registered with the coordinator by a local command, never through auth.
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -26,7 +26,7 @@
 
 	let busy = $state(false);
 	let error = $state('');
-	// The admin's phone, once the YubiKey confirmed: the master's command.
+	// The admin's phone, once the YubiKey confirmed: the coordinator's command.
 	let registering = $state(false);
 	let copied = $state('');
 
@@ -34,7 +34,7 @@
 	const print = $derived((pending?.print ?? '').replace(/(.{4})(?=.)/, '$1 '));
 	const at = $derived(pending ? new Date(pending.since * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
 	const command = $derived(
-		pending && terminal ? `eria-manager admin-key add --name "${terminal.name} (Face ID)" --alg p256 --key ${pending.key} --expect ${pending.kid}` : ''
+		pending && terminal ? `eria-coordinator admin-key add --name "${terminal.name} (Face ID)" --alg p256 --key ${pending.key} --expect ${pending.kid}` : ''
 	);
 
 	$effect(() => {
@@ -103,8 +103,8 @@
 			{#if terminal.validator}
 				{#if registering}
 					<div class="grid gap-2 rounded-lg border border-dashed border-input px-4 py-3">
-						<p class="font-semibold">{m.bio_master_heading()}</p>
-						<p class="text-sm text-muted-foreground">{m.bio_master_text()}</p>
+						<p class="font-semibold">{m.bio_coordinator_heading()}</p>
+						<p class="text-sm text-muted-foreground">{m.bio_coordinator_text()}</p>
 						<pre class="rounded-md bg-foreground p-3 font-mono text-xs break-all whitespace-pre-wrap text-background">{command}</pre>
 						<div class="flex flex-wrap items-center gap-3">
 							<Button variant="outline" onclick={copy}>{m.bio_copy()}</Button>

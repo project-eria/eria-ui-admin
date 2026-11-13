@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the app for this computer, signed with the update key, and deposits
-# it in the master's appReleasesDir (AUTH-DESIGN §3.4, step 5h):
+# it in the coordinator's appReleasesDir (AUTH-DESIGN §3.4, step 5h):
 #   <dest>/<version>/<target>/<package> and <package>.sig
-# Then publish it from the admin screen (Orchestrateur, Application tab),
+# Then publish it from the admin screen (Orchestration, Application tab),
 # after comparing the fingerprint printed here with the one shown there.
 #
 #   scripts/release.sh <host:appReleasesDir | folder> [--debug]
@@ -62,7 +62,7 @@ pnpm tauri build ${debug:+--debug} --bundles "$bundle" \
 package=$(ls -t src-tauri/target/$profile/bundle/$pattern | head -1)
 [ -f "$package.sig" ] || { echo "no signature next to $package" >&2; exit 1; }
 
-# The folder as the master reads it, then copied as a whole.
+# The folder as the coordinator reads it, then copied as a whole.
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$version/$target"

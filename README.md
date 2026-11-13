@@ -9,7 +9,7 @@ The same source builds two apps: **eria-ui-app** (`com.eria.app`: the house's pa
 their management by level 0) and **eria-ui-admin** (`com.eria.admin`, `--mode admin`:
 terminals, profiles, devices, orchestrator, catalog, servers; level 0 only, anyone else
 only sees the sign-in). Each has its own data folder, so its own terminal secret and servers.
-eria-ui-admin reaches the eria-manager master directly on the LAN (`src-tauri/src/master.rs`),
+eria-ui-admin reaches the eria-coordinator coordinator directly on the LAN (`src-tauri/src/coordinator.rs`),
 never through eria-ui-server.
 
 ## Develop
@@ -39,18 +39,18 @@ pnpm admin:build                   # eria-ui-admin bundle
 ## Distribute (AUTH-DESIGN §1.2, §3.4)
 
 Release builds need the update key's public half in `src-tauri/keys/themes.key.pub` and the
-house's roots in `src-tauri/keys/roots.pem` (`eria-manager tls-root` on the master); build.rs
+house's roots in `src-tauri/keys/roots.pem` (`eria-coordinator tls-root` on the coordinator); build.rs
 refuses them otherwise.
 
-**Computers**: on each computer kind (Mac, Windows, Linux), build and deposit on the master:
+**Computers**: on each computer kind (Mac, Windows, Linux), build and deposit on the coordinator:
 
 ```sh
-scripts/release.sh <master-host>:<appReleasesDir>
+scripts/release.sh <coordinator-host>:<appReleasesDir>
 ```
 
 It builds the package signed with the update key (`~/.tauri/eria.key`, password asked),
 copies it to `<appReleasesDir>/<version>/<target>/` with its `.sig`, and prints its
-fingerprint. Publish it from eria-ui-admin (Orchestrateur, Application tab) after comparing
+fingerprint. Publish it from eria-ui-admin (Orchestration, Application tab) after comparing
 the fingerprint; the inner eria-ui-server then offers it to every computer. Bump `version` in
 `tauri.conf.json` first: a computer never installs a version that isn't higher. `--debug`
 builds a development package, to try the path on eria-dummy with `keys/test.key`.

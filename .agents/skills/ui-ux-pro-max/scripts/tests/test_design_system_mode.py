@@ -38,7 +38,7 @@ from design_system import (  # noqa: E402
     DesignSystemGenerator,
     format_ascii_box,
     format_markdown,
-    format_master_md,
+    format_coordinator_md,
 )  # noqa: I001 - private helpers first, public class last
 
 LIGHT_PALETTE = {"Product Type": "SaaS", "Background": "#F8FAFC", "Foreground": "#020617"}
@@ -220,11 +220,11 @@ class TestLightResultOutputCoherence(unittest.TestCase):
                           for line in format_ascii_box(ds).splitlines()}
                 self.assertEqual(widths, {BOX_WIDTH + 1})
 
-    def test_master_button_text_meets_contrast_on_its_background(self):
+    def test_coordinator_button_text_meets_contrast_on_its_background(self):
         colors = self.ds["colors"]
-        master = format_master_md(self.ds)
-        primary = re.search(r"\.btn-primary \{\n  background: (#\w+);\n  color: (#\w+);", master)
-        secondary = re.search(r"\.btn-secondary \{\n  background: transparent;\n  color: (#\w+);", master)
+        coordinator = format_coordinator_md(self.ds)
+        primary = re.search(r"\.btn-primary \{\n  background: (#\w+);\n  color: (#\w+);", coordinator)
+        secondary = re.search(r"\.btn-secondary \{\n  background: transparent;\n  color: (#\w+);", coordinator)
         self.assertGreaterEqual(_contrast_ratio(primary.group(2), primary.group(1)), 4.5)
         self.assertGreaterEqual(_contrast_ratio(secondary.group(1), colors["background"]), 4.5)
 

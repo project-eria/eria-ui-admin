@@ -845,7 +845,7 @@ impl Channel {
 
     /// The admin token, renewed when old. A gesture of the person keeps the
     /// session open, a request never does: screens poll (§3.2). It goes to
-    /// auth and to the master (§3.5), never to the relay.
+    /// auth and to the coordinator (§3.5), never to the relay.
     pub async fn admin_token(self: &Arc<Self>) -> Result<String, String> {
         let (session, token, old) = {
             let guard = self.admin.lock().unwrap();
@@ -895,7 +895,7 @@ impl Channel {
 
     /// The admin's phone validates a request with Face ID: the prompt says
     /// what, from auth's own list (never from the interface). An order to the
-    /// master is signed as the master checks it, challenge ‖ verb ‖ facts.
+    /// coordinator is signed as the coordinator checks it, challenge ‖ verb ‖ facts.
     pub async fn validate_admin(self: &Arc<Self>, request: &str) -> Result<(), String> {
         let list = self.validations().await?;
         let v = list
@@ -1068,7 +1068,7 @@ pub fn ws_url(server: &str) -> Result<url::Url, String> {
 }
 
 
-/// What Face ID shows for an order to the master: what it does, and the
+/// What Face ID shows for an order to the coordinator: what it does, and the
 /// first fingerprint shortened (to recognise it; the full one is signed).
 fn order_reason(verb: &str, facts: &Value) -> String {
     let f = |k: &str| facts[k].as_str().unwrap_or("?");

@@ -34,7 +34,7 @@
 	let zones = $state('');
 
 	// Adoption (piste 8): the rooms a device says it is installed in, read
-	// on the master (its devices' room: tags, through the inventory),
+	// on the coordinator (its devices' room: tags, through the inventory),
 	// proposed in the field; only what the admin leaves there is saved. A
 	// Go app gets no proposal: its node holds apps of several rooms.
 	const ZONE = /^[a-z0-9-]{1,32}$/; // auth's grammar (SetZones), 8 at most
@@ -99,10 +99,10 @@
 			]);
 			things = list;
 			apps = owners;
-			// The master's view of the devices, for the rooms proposed at adoption.
+			// The coordinator's view of the devices, for the rooms proposed at adoption.
 			const [inv, devices] = await Promise.all([
-				client.masterRead('inventory').catch(() => []),
-				client.masterRead('devices').catch(() => ({}))
+				client.coordinatorRead('inventory').catch(() => []),
+				client.coordinatorRead('devices').catch(() => ({}))
 			]);
 			inventory = (inv ?? []) as { id: string; host: string }[];
 			deviceTags = Object.fromEntries(Object.entries((devices ?? {}) as Record<string, { tags?: string[] }>).map(([id, d]) => [id, d.tags ?? []]));
@@ -265,7 +265,7 @@
 								<Table.Head>{m.rights_function()}</Table.Head>
 								{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
 								{#if !shownState}<Table.Head>{m.rights_confirm()}</Table.Head>{/if}
-								<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+								<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>

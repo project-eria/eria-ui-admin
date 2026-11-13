@@ -9,7 +9,7 @@ Usage:
     result = generate_design_system("SaaS dashboard", "My Project")
     print(result["text"])
 
-    # With persistence (Master + Overrides pattern)
+    # With persistence (Coordinator + Overrides pattern)
     result = generate_design_system("SaaS dashboard", "My Project", persist=True, output_dir="/path/to/project")
     result["persistence"]  # {"status": "success"|"skipped_exists", "created_files": [...], ...}
     result = generate_design_system("SaaS dashboard", "My Project", persist=True, page="dashboard", output_dir="/path/to/project")
@@ -583,7 +583,7 @@ class DesignSystemGenerator:
                 "on_destructive": best_color.get("On Destructive", ""),
                 "ring": best_color.get("Ring", ""),
                 "notes": best_color.get("Notes", ""),
-                # Keep legacy keys for backward compat in MASTER.md
+                # Keep legacy keys for backward compat in COORDINATOR.md
                 "cta": best_color.get("Accent", "#F97316"),
                 "text": best_color.get("Foreground", "#1E293B"),
                 "on_cta": best_color.get("On Accent", ""),
@@ -958,7 +958,7 @@ def generate_design_system(query: str, project_name: str = None, output_format: 
         variance: Optional 1-10 DESIGN_VARIANCE dial (1=centered/minimal, 10=bold/asymmetric)
         motion: Optional 1-10 MOTION_INTENSITY dial, pulls a matching GSAP snippet from motion.csv
         density: Optional 1-10 VISUAL_DENSITY dial, overrides the spacing scale (1=spacious, 10=dense)
-        force: If True, overwrite an existing MASTER.md; otherwise persistence
+        force: If True, overwrite an existing COORDINATOR.md; otherwise persistence
                is skipped (with a status message) when one already exists
 
     Returns:
@@ -1020,20 +1020,20 @@ def _write_persisted_file(path: Path, content: str, force: bool) -> None:
 def persist_design_system(design_system: dict, page: str = None, output_dir: str = None,
                            page_query: str = None, force: bool = False) -> dict:
     """
-    Persist design system to design-system/<project>/ folder using Master + Overrides pattern.
+    Persist design system to design-system/<project>/ folder using Coordinator + Overrides pattern.
 
     Args:
         design_system: The generated design system dictionary
         page: Optional page name for page-specific override file
         output_dir: Optional output directory (defaults to current working directory)
         page_query: Optional query string for intelligent page override generation
-        force: If True, overwrite an existing MASTER.md. If False (default) and
-               MASTER.md already exists, persistence is skipped so prior design
+        force: If True, overwrite an existing COORDINATOR.md. If False (default) and
+               COORDINATOR.md already exists, persistence is skipped so prior design
                decisions aren't silently discarded.
 
     Returns:
         dict with created file paths and status. status is "skipped_exists" if
-        MASTER.md already existed and force was not set.
+        COORDINATOR.md already existed and force was not set.
     """
     base_dir = Path(output_dir) if output_dir else Path.cwd()
 
@@ -1045,7 +1045,7 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
     design_system_dir = base_dir / "design-system" / project_slug
     pages_dir = design_system_dir / "pages"
 
-    master_file = design_system_dir / "MASTER.md"
+    coordinator_file = design_system_dir / "COORDINATOR.md"
 
     created_files = []
 
@@ -1055,19 +1055,19 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
 
     # Exclusive creation makes the default no-overwrite contract safe when
     # multiple agents persist the same project concurrently.
-    master_content = format_master_md(design_system)
+    coordinator_content = format_coordinator_md(design_system)
     try:
-        _write_persisted_file(master_file, master_content, force)
-        created_files.append(str(master_file))
+        _write_persisted_file(coordinator_file, coordinator_content, force)
+        created_files.append(str(coordinator_file))
     except FileExistsError:
         if not page:
             return {
                 "status": "skipped_exists",
                 "design_system_dir": str(design_system_dir),
-                "master_file": str(master_file),
+                "coordinator_file": str(coordinator_file),
                 "created_files": [],
                 "message": (
-                    f"{master_file} already exists and was not modified. "
+                    f"{coordinator_file} already exists and was not modified. "
                     "Read it first to check for prior design decisions, then "
                     "re-run with force=True / --force to overwrite."
                 ),
@@ -1085,7 +1085,7 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
                 return {
                     "status": "skipped_exists",
                     "design_system_dir": str(design_system_dir),
-                    "master_file": str(master_file),
+                    "coordinator_file": str(coordinator_file),
                     "created_files": [],
                     "message": f"{page_file} already exists and was not modified.",
                 }
@@ -1093,13 +1093,13 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
     return {
         "status": "success",
         "design_system_dir": str(design_system_dir),
-        "master_file": str(master_file),
+        "coordinator_file": str(coordinator_file),
         "created_files": created_files
     }
 
 
-def format_master_md(design_system: dict) -> str:
-    """Format design system as MASTER.md with hierarchical override logic."""
+def format_coordinator_md(design_system: dict) -> str:
+    """Format design system as COORDINATOR.md with hierarchical override logic."""
     project = design_system.get("project_name", "PROJECT")
     pattern = design_system.get("pattern", {})
     style = design_system.get("style", {})
@@ -1116,10 +1116,10 @@ def format_master_md(design_system: dict) -> str:
     lines = []
 
     # Logic header
-    lines.append("# Design System Master File")
+    lines.append("# Design System Coordinator File")
     lines.append("")
     lines.append("> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.")
-    lines.append("> If that file exists, its rules **override** this Master file.")
+    lines.append("> If that file exists, its rules **override** this Coordinator file.")
     lines.append("> If not, strictly follow the rules below.")
     lines.append("")
     lines.append("---")
@@ -1420,8 +1420,8 @@ def format_page_override_md(design_system: dict, page_name: str, page_query: str
     lines.append(f"> **Generated:** {timestamp}")
     lines.append(f"> **Page Type:** {page_overrides.get('page_type', 'General')}")
     lines.append("")
-    lines.append("> ⚠️ **IMPORTANT:** Rules in this file **override** the Master file (`design-system/MASTER.md`).")
-    lines.append("> Only deviations from the Master are documented here. For all other rules, refer to the Master.")
+    lines.append("> ⚠️ **IMPORTANT:** Rules in this file **override** the Coordinator file (`design-system/COORDINATOR.md`).")
+    lines.append("> Only deviations from the Coordinator are documented here. For all other rules, refer to the Coordinator.")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -1438,7 +1438,7 @@ def format_page_override_md(design_system: dict, page_name: str, page_query: str
         for key, value in layout.items():
             lines.append(f"- **{key}:** {value}")
     else:
-        lines.append("- No overrides — use Master layout")
+        lines.append("- No overrides — use Coordinator layout")
     lines.append("")
     
     # Spacing Overrides
@@ -1449,7 +1449,7 @@ def format_page_override_md(design_system: dict, page_name: str, page_query: str
         for key, value in spacing.items():
             lines.append(f"- **{key}:** {value}")
     else:
-        lines.append("- No overrides — use Master spacing")
+        lines.append("- No overrides — use Coordinator spacing")
     lines.append("")
     
     # Typography Overrides
@@ -1460,7 +1460,7 @@ def format_page_override_md(design_system: dict, page_name: str, page_query: str
         for key, value in typography.items():
             lines.append(f"- **{key}:** {value}")
     else:
-        lines.append("- No overrides — use Master typography")
+        lines.append("- No overrides — use Coordinator typography")
     lines.append("")
     
     # Color Overrides
@@ -1471,7 +1471,7 @@ def format_page_override_md(design_system: dict, page_name: str, page_query: str
         for key, value in colors.items():
             lines.append(f"- **{key}:** {value}")
     else:
-        lines.append("- No overrides — use Master colors")
+        lines.append("- No overrides — use Coordinator colors")
     lines.append("")
     
     # Component Overrides
@@ -1482,7 +1482,7 @@ def format_page_override_md(design_system: dict, page_name: str, page_query: str
         for comp in components:
             lines.append(f"- {comp}")
     else:
-        lines.append("- No overrides — use Master component specs")
+        lines.append("- No overrides — use Coordinator component specs")
     lines.append("")
     
     # Page-Specific Components
@@ -1602,7 +1602,7 @@ def _generate_intelligent_overrides(page_name: str, page_query: str, design_syst
     
     if not recommendations:
         recommendations = [
-            "Refer to MASTER.md for all design rules",
+            "Refer to COORDINATOR.md for all design rules",
             "Add specific overrides as needed for this page"
         ]
     

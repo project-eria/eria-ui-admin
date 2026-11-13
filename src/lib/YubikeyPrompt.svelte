@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The YubiKey moment (design « Moment YubiKey », AUTH-DESIGN §3.5): its PIV
 	// PIN, then a touch while it blinks; shared by the opening of the
-	// administration and the orders to the master. `before` are the steps
+	// administration and the orders to the coordinator. `before` are the steps
 	// already done (the passphrase). The key has no screen: it signs what this
 	// computer shows, which the caller displays above.
 	import { tick } from 'svelte';

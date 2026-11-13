@@ -54,7 +54,7 @@ eria-ui-app (Tauri 2 : macOS, Windows, Linux, iOS, Android)
  │         identité du terminal, vérification de signature des packs
  └─ client TS ── HTTPS + 1 WebSocket ──┐
                                        ▼
-eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le maître)
+eria-ui-server (Go, l'actuel backend ; app eria-core déployée par le coordinateur)
  ├─ relais : actions, lectures, données et événements (proxy + multiplexeur WS existants)
  ├─ ressources : packs signés, pages et leurs attributions…
  ├─ configuration des terminaux (§5.5 : type, pages, responsable, sons)
@@ -127,7 +127,7 @@ eria-ui-server, à la place de `viewonly`. Tout cela change le contrat des packs
 
 | Constat | Conséquence pour ui-user |
 |---|---|
-| Pas de Thing Directory ; le maître ne donne pas les URLs des TD | Le backend parcourt le mDNS lui-même |
+| Pas de Thing Directory ; le coordinateur ne donne pas les URLs des TD | Le backend parcourt le mDNS lui-même |
 | `@type` absent des TD Go (**vérifié** sur les TD réels le 2026-10-05) | Capacités détectées **par signature** (propriétés présentes), `@type` utilisé s'il existe. À corriger dans eria-core (hors session) |
 | Aucune propriété marquée `readOnly` ; or dans gateway-knx, écrire `on`/`brightness`/`position` change seulement la valeur en cache, **sans piloter l'équipement** (gestionnaires par défaut) | Toutes les propriétés de capacité sont en lecture seule côté ui-user ; **les commandes passent par les actions** (`toggle`, `fade`, `open`/`close`/`stop`, `setPosition`) |
 | WS maison : 1 socket par propriété, valeur JSON brute | Le backend mutualise ; 1 seule observation amont par propriété quel que soit le nombre de clients |
@@ -136,7 +136,7 @@ eria-ui-server, à la place de `viewonly`. Tout cela change le contrat des packs
 | `title` pas toujours lisible (KNX : id en title, nom en description) | Libellé = `description` si `title` ressemble à un id ; renommage local plus tard |
 | `nosec` partout, CORS `*` | Voir §7 : la sécurité réelle est hors de l'UI |
 | Unités hétérogènes (`°C` en Go, `celsius` sur ESP32) | Table de normalisation des unités côté backend |
-| Chaque app expose aussi un App Controller (ref `eria`, id `eria:app:controler:*`) ; le maître et les agents sont des Things | Filtrés par le backend : jamais exposés à l'UI |
+| Chaque app expose aussi un App Controller (ref `eria`, id `eria:app:controler:*`) ; le coordinateur et les agents sont des Things | Filtrés par le backend : jamais exposés à l'UI |
 | Un Thing peut porter plusieurs capacités (ex. piscine : pH, ORP, température) | L'unité affichée est le **service** = (Thing, capacité), pas le Thing |
 
 ## 4. Technique
@@ -163,7 +163,7 @@ REST (cookie de session HttpOnly, SameSite=Strict) :
 - `GET  /api/auth/profiles` — liste des profils (nom, avatar), sans secret
 - `POST /api/auth/login` `{profile, pin}` · `POST /api/auth/logout` · `GET /api/me`
 - `GET  /api/services` — services : `{id: "<thingId>#<capacité>", thing, capability, label, online, properties{}, actions{}}`
-  (App Controllers, maître et agents exclus ; propriétés hors capacité → service `generic`)
+  (App Controllers, coordinateur et agents exclus ; propriétés hors capacité → service `generic`)
 - `GET|PUT /api/things/{id}/properties/{name}` · `POST /api/things/{id}/actions/{name}`
 - `GET /api/screens` · `PUT /api/screens/{id}` (avec `version`, 409 si conflit) — écriture : `editRole` pour les partagés, propriétaire pour les personnels
 
@@ -576,7 +576,7 @@ sont configurés dans l'administration ; eria-ui-app les applique. *(Sets suppri
   `/api/services` comme les App Controllers (pas l'EriaAppController, commun à eria-core) :
   - propriétés (lecture, sans jeton) : `terminals` = [{id public, code, name, type,
     detectedType, set, lastSeen}], `sets` = [{id, title}] ;
-  - actions (avec `token` dans l'entrée, comme les actions du maître) :
+  - actions (avec `token` dans l'entrée, comme les actions du coordinateur) :
     `configureTerminal {id, name?, type|null, set|null, sound?}`, `forgetTerminal {id}`
     (`sound` : bips des pages autonomes, faux par défaut, §5.4).
   - Jeton statique : secret de la config de l'app ui-user, saisi une fois dans les réglages
@@ -735,7 +735,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 | 18 | **Thèmes signés** — archive signée (clé de mise à jour), vérifiée en Rust, repli sur Base ; manifeste et options ; Hex premier thème servi ; Contour et Pastille retirés | Hex signé se charge sur un terminal ; archive modifiée refusée avec repli sur Base |
 | 19 | **Intégration `auth`** (quand `auth` existe) — vrais jetons, `can` par `authz`, confirmation biométrique native, enrôlement des terminaux, propriétaire | Une action à confirmation demande la biométrie ; un refus d'`auth` grise le contrôle |
 | 20a | **Explorateur de Things** (repris d'ui-admin, style Base, niveau 0) : tous les Things découverts, **masqués compris** (le masquage ne vaut que pour les services montrés aux personnes) ; ajout par adresse ; propriétés (lire, écrire), actions (formulaire tiré du schéma), événements, TD brute — le tout par le canal | L'admin invoque une action et suit un événement d'un Thing masqué depuis l'app |
-| 20b | **Console du maître** : nœuds (accepter, révoquer, étiquettes), apps par nœud (démarrer, arrêter, journaux), événements du maître ; le jeton du maître reste côté Rust, eria-ui-server le relaie sans le garder | L'admin lit le journal d'une app du banc depuis l'app |
+| 20b | **Console du coordinateur** : nœuds (accepter, révoquer, étiquettes), apps par nœud (démarrer, arrêter, journaux), événements du coordinateur ; le jeton du coordinateur reste côté Rust, eria-ui-server le relaie sans le garder | L'admin lit le journal d'une app du banc depuis l'app |
 | 20c | **Catalogue et déploiement** : catalogue, déployer / version / placement / configuration / retirer une app, appareils gérés et firmware ; puis **retrait d'ui-admin** | Une app du catalogue se déploie depuis eria-ui-app ; ui-admin supprimé |
 | 21 | **Base avec shadcn-svelte** (décidé le 2026-10-16, après validation du design) : Tailwind + shadcn-svelte pour le cadre, la navigation, les formulaires, l'éditeur, les dialogues et l'administration ; widgets Lit gardés, habillés par les variables de shadcn ; aspects Ardoise / Contraste en thèmes de couleurs shadcn (clair, sombre, auto) | Écrans migrés selon le design validé ; widgets inchangés pour le SDK ; gate a11y PASS, axe 0 violation |
 | 22 | **Raccordement de Hex** (décidé le 2026-10-18, §5.6) : contrat SDK 2, page type `hex-nest` (case par élément, placement dans le nid en mode édition), centre connexion / déconnexion, aspect Nuit, réglages d'élément du thème dans l'éditeur, liens vers les pages, archive signée | Une page Hex créée par l'assistant s'affiche sur un terminal, ses éléments se placent dans le nid ; axe 0 violation |
@@ -889,9 +889,9 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
 
 ### Lot 8 — prêt (2026-10-06), déploiement à faire par Cédric
 
-- Décision : déployer par le maître (catalogue, DESIGN §12) plutôt qu'un service systemd à
+- Décision : déployer par le coordinateur (catalogue, DESIGN §12) plutôt qu'un service systemd à
   la main ; publication par **dépôt GitHub + CI** ; nœud choisi au déploiement. Constat : le
-  maître de production gère Core1, Core3 et garage — pas le Pi du banc (agent non rattaché).
+  coordinateur de production gère Core1, Core3 et garage — pas le Pi du banc (agent non rattaché).
 - `eria-app.yml` (kind `service`, base dans `{data}/ui-user.db` via `UI_USER_DATABASE`, santé
   `GET /api/health` publique, modèle de config sans secret avec `adminPin` à remplir).
 - Backend : `adminPin` dans la config (canal à secrets du déploiement, utilisé seulement sans
@@ -905,7 +905,7 @@ passent par **une seule fonction** du backend, où l'ajout du jeton de l'utilisa
   santé 204, page 200, admin créé, version injectée.
 - À faire (Cédric) : créer `project-eria/ui-user`, y pousser `src/ui-user`, taguer `v0.1.0`,
   « Rafraîchir » le catalogue, déployer en **épinglant un nœud**. Si c'est le Pi : arrêter
-  d'abord l'instance lancée à la main (port 8090) et rattacher son agent au maître.
+  d'abord l'instance lancée à la main (port 8090) et rattacher son agent au coordinateur.
 
 ### Lot 9 — fait (2026-10-06), statut CONDITIONAL
 
@@ -1139,15 +1139,15 @@ Dans eria-ui-server :
 
 ### Lot 20 — planifié (2026-10-16)
 
-Reprise d'ui-admin (explorateur de Things, console du maître, catalogue et déploiement ;
+Reprise d'ui-admin (explorateur de Things, console du coordinateur, catalogue et déploiement ;
 terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH-DESIGN**
-(poste admin enrôlé, biométrie, tunnel vers le maître — lot 19) :
+(poste admin enrôlé, biométrie, tunnel vers le coordinateur — lot 19) :
 - **Tout passe par eria-ui-server** (canal unique), opérations réservées au niveau 0 ; le
-  **jeton du maître reste côté Rust** et le serveur le relaie sans le garder.
+  **jeton du coordinateur reste côté Rust** et le serveur le relaie sans le garder.
 - **Things masqués visibles pour l'admin** dans l'explorateur.
 - **Interface réécrite dans le style de Base** (pas de shadcn-svelte) ; logique reprise
   (catalogue et semver, formulaire tiré d'un schéma).
-- **Sous-lots** 20a (explorateur), 20b (console du maître), 20c (catalogue, déploiement,
+- **Sous-lots** 20a (explorateur), 20b (console du coordinateur), 20c (catalogue, déploiement,
   firmware, retrait d'ui-admin).
 
 ### Lot 20a — fait (2026-10-16)
@@ -1170,30 +1170,30 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
 
 ### Lot 20b — fait (2026-10-16)
 
-- **eria-ui-server** : op `masterAction {name, value, token}` (niveau 0) — action du maître
-  (`master:` dans la config, défaut `urn:eria:manager:1`) avec le jeton **ajouté à l'entrée et
-  jamais gardé** ; op `master` (id, trouvé, en ligne). Les propriétés du maître se lisent par
+- **eria-ui-server** : op `coordinatorAction {name, value, token}` (niveau 0) — action du coordinateur
+  (`coordinator:` dans la config, défaut `urn:eria:coordinator:1`) avec le jeton **ajouté à l'entrée et
+  jamais gardé** ; op `coordinator` (id, trouvé, en ligne). Les propriétés du coordinateur se lisent par
   `read` (Thing masqué, niveau 0).
-- **App (Rust)** : jeton du maître gardé côté Rust (`set_master_token`, `has_master_token`),
-  ajouté aux requêtes `masterAction` ; l'interface ne le voit jamais.
-- **Interface** : *Orchestrateur* (niveau 0) — jeton, nœuds (accepter, révoquer, étiquettes ;
+- **App (Rust)** : jeton du coordinateur gardé côté Rust (`set_coordinator_token`, `has_coordinator_token`),
+  ajouté aux requêtes `coordinatorAction` ; l'interface ne le voit jamais.
+- **Interface** : *Orchestration* (niveau 0) — jeton, nœuds (accepter, révoquer, étiquettes ;
   `os:` / `arch:` en lecture), apps par nœud (démarrer, arrêter, journal filtrable),
-  événements du maître ; relu toutes les 5 s.
+  événements du coordinateur ; relu toutes les 5 s.
 - Vérifié : `go test -race` (relais avec jeton, sans jeton refusé, action inconnue), clippy,
-  `pnpm check`, 13 tests, build. **Essayé par Cédric le 2026-10-16** contre le maître du banc :
+  `pnpm check`, 13 tests, build. **Essayé par Cédric le 2026-10-16** contre le coordinateur du banc :
   ça fonctionne.
 
 ### Lot 20c — fait (2026-10-16)
 
-- Logique du catalogue reprise d'ui-admin (`src/lib/master/catalog.ts` : semver, dernière
+- Logique du catalogue reprise d'ui-admin (`src/lib/coordinator/catalog.ts` : semver, dernière
   stable, placements, statut, compatibilité des nœuds, `<à remplir>`) avec ses tests ;
-  accès au maître factorisé (`master.svelte.ts` : relecture toutes les 5 s, partagée entre les
+  accès au coordinateur factorisé (`coordinator.svelte.ts` : relecture toutes les 5 s, partagée entre les
   écrans, actions).
 - *Catalogue* (niveau 0) : apps publiées, état (non déployée / déployée / mise à jour), nœuds
   qui la font tourner, panneau de déploiement (version, placement : étiquettes du paquet, en
   plus, ou nœud précis ; nœuds possibles et raison ; configuration, avec blocage tant qu'un
   `<à remplir>` reste ; changer version / placement / configuration, retirer).
-- *Orchestrateur* : **appareils gérés** (accepter, déployer un firmware, le retirer, acquitter
+- *Orchestration* : **appareils gérés** (accepter, déployer un firmware, le retirer, acquitter
   un échec, étiquettes).
 - Vérifié : `pnpm check`, 19 tests (dont ceux du catalogue), build. **Essayé par Cédric le
   2026-10-16** : ça fonctionne.
@@ -1229,7 +1229,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
      champ mot de passe) ;
   5. **palette de commandes** dans l'éditeur (ajouter une propriété, une action ou un événement
      seuls) et **widget Lit « Journal »** (événements) dans le lot 21 ;
-  6. ordre : variables des aspects et cadre → Terminaux et Orchestrateur → page et éditeur →
+  6. ordre : variables des aspects et cadre → Terminaux et Orchestration → page et éditeur →
      écrans avant connexion → Appareils, Catalogue, Profils.
 - **Design validé par Cédric le 2026-10-16** : les 13 écrans de l'artefact « Refonte de Base »
   (version 20), tels que dessinés, avec §5.000. Précisions :
@@ -1265,7 +1265,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
   - cadre (Sidebar « Maison » / « Administration », Breadcrumb, pastille de connexion, menu du
     profil, code du terminal en pied, barre du bas sur fenêtre étroite) ; l'aspect suit la
     page affichée ;
-  - écrans réécrits selon l'artefact : Terminaux, Orchestrateur, page (Alert « N éléments ne
+  - écrans réécrits selon l'artefact : Terminaux, Orchestration, page (Alert « N éléments ne
     peuvent pas être affichés », cartes indisponibles en pointillé) et éditeur (barre
     d'outils, badges, Réglages ↑ ↓, palette Command limitée au thème de la page, réglages en
     Sheet appliqués en direct, liste ordonnée + Aperçu pour un autre thème, suppression par
@@ -1393,9 +1393,9 @@ Architecture eria-ui-app / eria-ui-server (§2.1) :
   publique est déjà dans l'app. Conséquence assumée : un vol de cette clé compromet l'app et
   les packs (même remède : nouvelle clé, réinstallation).
 - Amender AUTH-DESIGN §0 (packs signés servis par le serveur).
-- ~~TLS avant l'autorité interne du maître~~ **Tranché le 2026-10-11 : HTTP en développement
+- ~~TLS avant l'autorité interne du coordinateur~~ **Tranché le 2026-10-11 : HTTP en développement
   seulement.** Les builds de développement acceptent HTTP vers une adresse locale ; les builds
-  publiés exigent TLS (certificats de l'autorité interne du maître, relais intérieur /
+  publiés exigent TLS (certificats de l'autorité interne du coordinateur, relais intérieur /
   extérieur, AUTH-DESIGN §3.6) et ne sortent qu'une fois cette autorité en place.
 - ~~Récupération des ressources~~ **Tranché le 2026-10-11 : manifeste versionné + copie
   locale.** À la connexion au relais (WebSocket unique, AUTH-DESIGN §3.6), eria-ui-server

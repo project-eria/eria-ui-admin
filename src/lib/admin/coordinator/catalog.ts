@@ -1,5 +1,5 @@
 /**
- * App catalog helpers (eria-manager DESIGN.md §12.4, SPEC-UI.md §4.5):
+ * App catalog helpers (eria-coordinator DESIGN.md §12.4, SPEC-UI.md §4.5):
  * version ordering and the deployment status of one catalog app.
  */
 import type {
@@ -44,7 +44,7 @@ export interface Validation {
 
 /**
  * Deployed apps running a validation build: a local package of the catalog
- * (eria-manager DESIGN §13.2), or a -dev version the catalog no longer lists.
+ * (eria-coordinator DESIGN §13.2), or a -dev version the catalog no longer lists.
  */
 export function validations(
 	catalog: Record<string, CatalogApp>,
@@ -138,7 +138,7 @@ export interface DeviceCompat {
 }
 
 /**
- * Which known devices this firmware would go to (same rule as the master:
+ * Which known devices this firmware would go to (same rule as the coordinator:
  * every required tag present). A device still has to be accepted.
  */
 export function deviceCompat(
@@ -176,7 +176,7 @@ export interface NodeCompat {
 
 /**
  * Which nodes can run this version with this placement (same rules as the
- * master: ready, all required tags, a binary for the node's architecture).
+ * coordinator: ready, all required tags, a binary for the node's architecture).
  */
 export function nodeCompat(
 	nodes: Record<string, NodeInfo>,

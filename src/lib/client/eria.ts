@@ -120,7 +120,7 @@ export interface Rule {
 
 /** A Thing as auth sees it: its functions, defaults, the admin's rules, the
  * overrides of the states, and the table it gets now. */
-/** An app key registered by the master (auth GET /v1/apps, AUTH-DESIGN §1.3). */
+/** An app key registered by the coordinator (auth GET /v1/apps, AUTH-DESIGN §1.3). */
 export interface AppRecord {
 	id: string;
 	app: string;
@@ -136,7 +136,7 @@ export interface AppRecord {
 export interface JournalLine {
 	id: number;
 	at: number; // unix seconds, auth's clock
-	source: string; // auth, maitre, eria-ui-server-…, app:<id>
+	source: string; // auth, coordinateur, eria-ui-server-…, app:<id>
 	type: string;
 	subject?: string;
 	object?: string;
@@ -235,7 +235,7 @@ export interface Validation {
 	/** The computer that asks. */
 	origin: string;
 	expires: number;
-	/** An order to the master: its verb and canonical facts (JSON). */
+	/** An order to the coordinator: its verb and canonical facts (JSON). */
 	verb?: string;
 	facts?: string;
 }
@@ -314,12 +314,12 @@ export interface SavedServer {
 	color: string;
 	/** The server in use. */
 	current: boolean;
-	/** eria-ui-admin: the master this entry stands for (`url`: its server, "" until found). */
-	masterUrl?: string | null;
+	/** eria-ui-admin: the coordinator this entry stands for (`url`: its server, "" until found). */
+	coordinatorUrl?: string | null;
 }
 
-/** eria-ui-admin: a master found on the LAN, on any ERIA network. */
-export interface FoundMaster {
+/** eria-ui-admin: a coordinator found on the LAN, on any ERIA network. */
+export interface FoundCoordinator {
 	url: string;
 	node: string | null;
 	network: string | null;
@@ -758,39 +758,39 @@ export class EriaClient {
 		await this.#request('forgetThing', { thing });
 	}
 
-	// The eria-manager master, reached directly by the Rust side on the LAN,
+	// The eria-coordinator coordinator, reached directly by the Rust side on the LAN,
 	// never through eria-ui-server (eria-ui-admin).
-	/** Where the master is: found over mDNS, or the address typed (url null: not found). */
-	masterInfo(): Promise<{ url: string | null; typed: boolean }> {
-		return this.transport.call('master_info');
+	/** Where the coordinator is: found over mDNS, or the address typed (url null: not found). */
+	coordinatorInfo(): Promise<{ url: string | null; typed: boolean }> {
+		return this.transport.call('coordinator_info');
 	}
-	masterRead(name: string): Promise<unknown> {
-		return this.transport.call('master_read', { name });
+	coordinatorRead(name: string): Promise<unknown> {
+		return this.transport.call('coordinator_read', { name });
 	}
-	/** Invokes a master action with the admin token (Rust side). An order
-	 * answers {order}: it runs once validated, `masterValidate` or `masterPhone`. */
-	masterAction(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
-		return this.transport.call('master_action', { name, value });
+	/** Invokes a coordinator action with the admin token (Rust side). An order
+	 * answers {order}: it runs once validated, `coordinatorValidate` or `coordinatorPhone`. */
+	coordinatorAction(name: string, value: Record<string, unknown> = {}): Promise<unknown> {
+		return this.transport.call('coordinator_action', { name, value });
 	}
-	/** Signs an order with the YubiKey (PIN, then touch): the master runs it. */
-	masterValidate(id: string, pin: string): Promise<unknown> {
-		return this.transport.call('master_validate', { id, pin });
+	/** Signs an order with the YubiKey (PIN, then touch): the coordinator runs it. */
+	coordinatorValidate(id: string, pin: string): Promise<unknown> {
+		return this.transport.call('coordinator_validate', { id, pin });
 	}
-	/** Whether the admin's phone signed the order: the master's result once
+	/** Whether the admin's phone signed the order: the coordinator's result once
 	 * it ran, null while it waits. */
-	masterPhone(id: string, phone: string): Promise<unknown> {
-		return this.transport.call('master_phone', { id, phone });
+	coordinatorPhone(id: string, phone: string): Promise<unknown> {
+		return this.transport.call('coordinator_phone', { id, phone });
 	}
 	/** Gives up an order. */
-	async masterForget(id: string) {
-		await this.transport.call('master_forget', { id });
+	async coordinatorForget(id: string) {
+		await this.transport.call('coordinator_forget', { id });
 	}
-	/** The master's address when mDNS can't find it (empty = search again). */
-	async setMasterUrl(url: string) {
-		await this.transport.call('set_master_url', { url });
+	/** The coordinator's address when mDNS can't find it (empty = search again). */
+	async setCoordinatorUrl(url: string) {
+		await this.transport.call('set_coordinator_url', { url });
 	}
 	// eria-ui-admin's Devices, straight from the LAN (Rust side), not the server.
-	/** The Things of the master's network, announced or added by hand (a few seconds). */
+	/** The Things of the coordinator's network, announced or added by hand (a few seconds). */
 	async adminThings(): Promise<ThingInfo[]> {
 		const list = await this.transport.call<(Omit<ThingInfo, 'hidden' | 'node'> & { node: string | null })[]>('admin_things');
 		return list.map((t) => ({ ...t, node: t.node ?? undefined, hidden: false }));
@@ -809,19 +809,19 @@ export class EriaClient {
 	thingCall(method: 'GET' | 'PUT' | 'POST', url: string, body?: unknown): Promise<unknown> {
 		return this.transport.call('thing_call', { method, url, body: body ?? null });
 	}
-	/** The masters on the LAN, on every ERIA network (takes a few seconds). */
-	findMasters(): Promise<FoundMaster[]> {
-		return this.transport.call('find_masters');
+	/** The coordinators on the LAN, on every ERIA network (takes a few seconds). */
+	findCoordinators(): Promise<FoundCoordinator[]> {
+		return this.transport.call('find_coordinators');
 	}
-	/** Adds a master without using it; its server is found afterwards. */
-	addMaster(url: string, name: string, color: string): Promise<SavedServer> {
-		return this.transport.call('add_master', { url, name, color });
+	/** Adds a coordinator without using it; its server is found afterwards. */
+	addCoordinator(url: string, name: string, color: string): Promise<SavedServer> {
+		return this.transport.call('add_coordinator', { url, name, color });
 	}
-	/** Finds the eria-ui-server of the master in use and connects to it (null: not found). */
+	/** Finds the eria-ui-server of the coordinator in use and connects to it (null: not found). */
 	locateServer(): Promise<string | null> {
 		return this.transport.call('locate_server');
 	}
-	/** The eria-ui-server of the master in use, typed when it can't be found. */
+	/** The eria-ui-server of the coordinator in use, typed when it can't be found. */
 	async setServerUrl(url: string) {
 		await this.transport.call('set_server_url', { url });
 	}

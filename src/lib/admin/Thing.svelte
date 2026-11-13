@@ -178,7 +178,7 @@
 						<Table.Row>
 							<Table.Head>{m.thing_property()}</Table.Head>
 							<Table.Head>{m.thing_value_col()}</Table.Head>
-							<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+							<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>

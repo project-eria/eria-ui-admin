@@ -4,7 +4,7 @@
 	// app: change version or placement, edit the config, remove it. Shown in
 	// the Catalogue's Dialog; every change asks in an AlertDialog (lot 21).
 	// An ESP32 firmware goes to devices by their tags (DESIGN §12.5): no node.
-	import { act, master } from './master.svelte.ts';
+	import { act, coordinator } from './coordinator.svelte.ts';
 	import { deployableVersions, deviceCompat, isFirmware, latestStable, nodeCompat, placeholders, versionLess, type DeviceCompat, type NodeCompat } from './catalog';
 	import type { CatalogApp, DeploymentInfo, DeviceInfo, NodeInfo, PlacementInfo } from './types';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -115,8 +115,8 @@
 		busy = true;
 		try {
 			await act(action, value);
-			const done = master.done || m.master_done({ action, subject: name });
-			master.done = '';
+			const done = coordinator.done || m.coordinator_done({ action, subject: name });
+			coordinator.done = '';
 			if (ondone) ondone(done);
 			else message = done;
 		} catch (e) {
@@ -146,7 +146,7 @@
 		{/if}
 
 		<Field.Field>
-			<Field.Label for={id('version')}>{m.master_version()}</Field.Label>
+			<Field.Label for={id('version')}>{m.coordinator_version()}</Field.Label>
 			<NativeSelect.Root id={id('version')} class="w-full" bind:value={version}>
 				{#each versions as v (v.version + v.source)}
 					<NativeSelect.Option value={v.version}
@@ -185,7 +185,7 @@
 			</RadioGroup.Root>
 			{#if mode === 'tags'}
 				<Field.Field>
-					<Field.Label for={id('tags')}>{m.master_tags()}</Field.Label>
+					<Field.Label for={id('tags')}>{m.coordinator_tags()}</Field.Label>
 					<Input id={id('tags')} bind:value={extraTags} autocomplete="off" aria-describedby={id('tags-help')} />
 					<Field.Description id={id('tags-help')}>{m.deploy_tags_help()}</Field.Description>
 				</Field.Field>

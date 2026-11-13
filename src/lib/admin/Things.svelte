@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	// Devices (admin, lot 20a, design screen 9 of lot 21): every Thing of the
-	// master's network, read straight from the LAN (mDNS) by the Rust side, and
+	// coordinator's network, read straight from the LAN (mDNS) by the Rust side, and
 	// those added by hand on this computer; hidden ones and capabilities come
 	// from the server when it is reached. A summary, search and filters.
 	import { onMount, tick } from 'svelte';
@@ -128,7 +128,7 @@
 </p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-<ul class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={m.master_summary()}>
+<ul class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={m.coordinator_summary()}>
 	<li>
 		<Card.Root class="h-full py-4"><Card.Content class="grid gap-0.5 px-4"><span class="text-muted-foreground">{m.things_online()}</span><b class="text-2xl tabular-nums">{online}</b></Card.Content></Card.Root>
 	</li>

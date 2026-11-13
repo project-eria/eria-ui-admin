@@ -1,16 +1,16 @@
 <script lang="ts">
 	// The app's versions (design « Écrans versions de l'app », AUTH-DESIGN
-	// §3.4, step 5g-3): those the build put on the master, from the one
+	// §3.4, step 5g-3): those the build put on the coordinator, from the one
 	// offered to the computers up; publishing one is an order the admin
 	// validates on the phone or with the YubiKey, its packages' fingerprints
-	// in the facts. The folders the master left out are shown with why.
+	// in the facts. The folders the coordinator left out are shown with why.
 	import { onMount } from 'svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { client } from '#lib/client/eria.ts';
 	import { platformLabel } from '#lib/order.ts';
-	import { act } from './master.svelte.ts';
+	import { act } from './coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Version {
@@ -35,7 +35,7 @@
 
 	async function load() {
 		try {
-			const out = (await client.masterAction('readAppReleases')) as { versions: Version[] | null; rejected: typeof rejected | null };
+			const out = (await client.coordinatorAction('readAppReleases')) as { versions: Version[] | null; rejected: typeof rejected | null };
 			versions = out.versions ?? [];
 			rejected = out.rejected ?? [];
 			error = '';
@@ -82,7 +82,7 @@
 						<Table.Head>{m.release_version()}</Table.Head>
 						<Table.Head>{m.release_computers()}</Table.Head>
 						<Table.Head>{m.release_state()}</Table.Head>
-						<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+						<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>

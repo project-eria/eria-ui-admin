@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The admin's phone (AUTH-DESIGN §3.5): the admin requests waiting for its
-	// validation (an admin session, an order to the master), polled while the
+	// validation (an admin session, an order to the coordinator), polled while the
 	// app is open. Face ID signs one; iOS shows
 	// what it validates, written by the Rust side from auth's own list. A
 	// phone that is no validator gets a refusal: polled slowly, nothing shown.

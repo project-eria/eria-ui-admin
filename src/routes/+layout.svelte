@@ -69,7 +69,7 @@
 	// This terminal is not enrolled with auth yet, or waits for the admin.
 	const enrolling = $derived(!!app.server && (app.enrollment === 'none' || app.enrollment === 'pending' || app.enrollment === 'expired'));
 	const server = $derived(currentServer());
-	// The choice screen: no server chosen; eria-ui-admin: no master, or another one asked.
+	// The choice screen: no server chosen; eria-ui-admin: no coordinator, or another one asked.
 	const choosing = $derived(ADMIN ? app.choosing || (app.server !== undefined && !server) : app.server === null);
 	const title = ADMIN ? m.admin_title : m.app_title;
 	// Level 0 screens: the pages' management here, the rest in eria-ui-admin.
@@ -80,13 +80,13 @@
 		{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
 		{ href: '/things', label: m.nav_things, icon: CpuIcon },
 		{ href: '/journal', label: m.nav_journal, icon: ScrollTextIcon },
-		{ href: '/master', label: m.nav_master, icon: NetworkIcon },
+		{ href: '/coordinator', label: m.nav_coordinator, icon: NetworkIcon },
 		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
-		{ href: '/servers', label: m.nav_masters, icon: ServerIcon }
+		{ href: '/servers', label: m.nav_coordinators, icon: ServerIcon }
 	];
 	const manageLinks = [{ href: '/pages', label: m.nav_screens, icon: FilesIcon }];
 	const admin = $derived(
-		ADMIN ? (isAdmin ? adminLinks : adminLinks.filter((l) => masterLinks.includes(l.href))) : isAdmin ? manageLinks : []
+		ADMIN ? (isAdmin ? adminLinks : adminLinks.filter((l) => coordinatorLinks.includes(l.href))) : isAdmin ? manageLinks : []
 	);
 	const pages = $derived(
 		ADMIN ? [] : app.pages.map((p, i) => ({ href: `/page/${p.id}`, label: () => p.title, icon: i === 0 ? HouseIcon : LayoutGridIcon }))
@@ -94,11 +94,11 @@
 	/** The other app's screens, not reachable from this one. */
 	const elsewhere = ADMIN ? [...manageLinks, { href: '/page' }] : adminLinks;
 	// eria-ui-admin shows nothing but the sign-in without the admin session,
-	// except the list of masters, to choose one: the master's own screens ask
+	// except the list of coordinators, to choose one: the coordinator's own screens ask
 	// it with the admin token (§3.5).
-	const masterLinks = ['/servers'];
-	const onMaster = $derived(masterLinks.some((h) => path === h || path.startsWith(`${h}/`)));
-	const gated = $derived(ADMIN && !isAdmin && !onMaster);
+	const coordinatorLinks = ['/servers'];
+	const onCoordinator = $derived(coordinatorLinks.some((h) => path === h || path.startsWith(`${h}/`)));
+	const gated = $derived(ADMIN && !isAdmin && !onCoordinator);
 
 	// The breadcrumb, and a unique window title per screen (WCAG 2.4.2).
 	const path = $derived(page.url.pathname);
@@ -145,7 +145,7 @@
 	let displayOpen = $state(false);
 	onMount(() => applyDisplay());
 
-	// eria-ui-admin: the server of the master in use, typed when not found.
+	// eria-ui-admin: the server of the coordinator in use, typed when not found.
 	let typedServer = $state('');
 	let typedError = $state('');
 	async function useTypedServer(e: SubmitEvent) {
@@ -168,7 +168,7 @@
 
 <svelte:head>
 	<title>
-		{choosing ? `${ADMIN ? m.master_heading() : m.server_heading()} – ${title()}` : current ? `${sub ? `${sub.label()} – ` : ''}${current.label()} – ${title()}` : title()}
+		{choosing ? `${ADMIN ? m.coordinator_heading() : m.server_heading()} – ${title()}` : current ? `${sub ? `${sub.label()} – ` : ''}${current.label()} – ${title()}` : title()}
 	</title>
 </svelte:head>
 
@@ -255,11 +255,11 @@
 	<Card.Root class="w-full max-w-md">
 		<Card.Header>
 			<Card.Title>{ADMIN ? (server?.name ?? m.connecting()) : m.connecting()}</Card.Title>
-			<Card.Description class="font-mono break-all">{ADMIN ? server?.masterUrl : app.server}</Card.Description>
+			<Card.Description class="font-mono break-all">{ADMIN ? server?.coordinatorUrl : app.server}</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-3">
 			{#if ADMIN && !app.server}
-				<!-- eria-ui-admin: the master in use has no server found yet. -->
+				<!-- eria-ui-admin: the coordinator in use has no server found yet. -->
 				<p role="status" class="flex items-center gap-2"><Spinner />{m.admin_server_searching()}</p>
 				<p>{m.admin_server_none()}</p>
 				<form onsubmit={useTypedServer} class="grid gap-2" novalidate>
@@ -293,14 +293,14 @@
 		     saved ones stay one click away. -->
 		{#if app.saved.length > 1}
 			<Card.Content>
-				<h2 class="mb-2 text-sm font-semibold">{ADMIN ? m.nav_masters() : m.nav_servers()}</h2>
+				<h2 class="mb-2 text-sm font-semibold">{ADMIN ? m.nav_coordinators() : m.nav_servers()}</h2>
 				<ul class="grid gap-2">
 					{#each app.saved.filter((s) => !s.current) as s (s.id)}
 						<li class="flex items-center gap-2">
 							<span class="size-3 shrink-0 rounded-full" style="background: {colorVar(s.color)}" aria-hidden="true"></span>
 							<span class="grid min-w-0 flex-1">
 								<span class="font-semibold break-words">{s.name}</span>
-								<span class="font-mono text-xs break-all text-muted-foreground">{ADMIN ? s.masterUrl : s.url}</span>
+								<span class="font-mono text-xs break-all text-muted-foreground">{ADMIN ? s.coordinatorUrl : s.url}</span>
 							</span>
 							<Button size="sm" variant="outline" onclick={() => switchServer(s.id)} aria-label="{m.server_use()} {s.name}">{m.server_use()}</Button>
 						</li>
@@ -309,7 +309,7 @@
 			</Card.Content>
 		{/if}
 		<Card.Footer>
-			<Button variant="outline" onclick={changeServer}>{ADMIN ? m.master_heading() : m.server_change()}</Button>
+			<Button variant="outline" onclick={changeServer}>{ADMIN ? m.coordinator_heading() : m.server_change()}</Button>
 		</Card.Footer>
 	</Card.Root>
 {/snippet}
@@ -381,7 +381,7 @@
 									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="start" class="min-w-64">
-									<DropdownMenu.Label>{m.nav_masters()}</DropdownMenu.Label>
+									<DropdownMenu.Label>{m.nav_coordinators()}</DropdownMenu.Label>
 									<DropdownMenu.RadioGroup value={server?.id} onValueChange={(id) => id && id !== server?.id && void switchServer(id)}>
 										{#each app.saved as s (s.id)}
 											<DropdownMenu.RadioItem value={s.id} class="gap-2">

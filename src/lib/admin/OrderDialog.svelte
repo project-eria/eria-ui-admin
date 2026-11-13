@@ -1,5 +1,5 @@
 <script lang="ts">
-	// An order to the master (deploy, accept, write a config) waits for a
+	// An order to the coordinator (deploy, accept, write a config) waits for a
 	// validation (AUTH-DESIGN §3.5, design « Moment YubiKey »): what it does
 	// and its fingerprints, then Face ID on the admin's phone, which shows
 	// the order itself, or the YubiKey's PIN and a touch. The key has no
@@ -11,12 +11,12 @@
 	import { orderDetails, orderGrants, orderSummary } from '#lib/order.ts';
 	import { covered, functionLabel, grantLabel } from '#lib/grants.ts';
 	import type { ThingRights } from '#lib/client/eria.ts';
-	import { master } from './master/master.svelte.ts';
+	import { coordinator } from './coordinator/coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let busy = $state(false);
 
-	const order = $derived(master.order);
+	const order = $derived(coordinator.order);
 	const summary = $derived(order ? orderSummary(order.verb, order.facts) : '');
 	const details = $derived(order ? orderDetails(order.facts) : []);
 	// A version asking more grants: what they cover today (step 4d).
@@ -28,28 +28,28 @@
 
 	function finish(out: unknown) {
 		const o = order!;
-		master.done = m.order_done({ summary });
-		master.order = null;
+		coordinator.done = m.order_done({ summary });
+		coordinator.order = null;
 		o.done(out);
 	}
 
-	// Meanwhile the admin's phone may sign it: the master runs it at once.
+	// Meanwhile the admin's phone may sign it: the coordinator runs it at once.
 	$effect(() => {
 		const o = order;
 		if (!o?.phone) return;
 		const timer = setInterval(async () => {
 			if (busy) return; // the YubiKey is signing
 			try {
-				const out = await client.masterPhone(o.id, o.phone!);
-				if (out !== null && master.order === o) {
+				const out = await client.coordinatorPhone(o.id, o.phone!);
+				if (out !== null && coordinator.order === o) {
 					clearInterval(timer);
 					finish(out);
 				}
 			} catch (err) {
-				// Gone at auth (expired), or refused by the master.
+				// Gone at auth (expired), or refused by the coordinator.
 				clearInterval(timer);
-				if (master.order === o) {
-					master.order = null;
+				if (coordinator.order === o) {
+					coordinator.order = null;
 					o.failed(err instanceof Error ? err : new Error(String(err)));
 				}
 			}
@@ -59,8 +59,8 @@
 
 	async function cancel() {
 		const o = order!;
-		master.order = null;
-		await client.masterForget(o.id);
+		coordinator.order = null;
+		await client.coordinatorForget(o.id);
 		o.failed(new Error(m.order_cancelled()));
 	}
 
@@ -68,15 +68,15 @@
 		const o = order!;
 		let out: unknown;
 		try {
-			out = await client.masterValidate(o.id, pin);
+			out = await client.coordinatorValidate(o.id, pin);
 		} catch (err) {
 			// The YubiKey's own errors stay in its prompt (PIN, touch, none on
 			// this computer: the phone may still sign). Any other comes from
-			// the master once the signature is checked: the order is spent,
+			// the coordinator once the signature is checked: the order is spent,
 			// it goes back to the screen that asked for it.
 			const text = String(err);
-			if (text.startsWith('yubikey:') || text.startsWith('no YubiKey') || master.order !== o) throw err;
-			master.order = null;
+			if (text.startsWith('yubikey:') || text.startsWith('no YubiKey') || coordinator.order !== o) throw err;
+			coordinator.order = null;
 			o.failed(err instanceof Error ? err : new Error(String(err)));
 			return;
 		}

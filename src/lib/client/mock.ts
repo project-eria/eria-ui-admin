@@ -60,7 +60,7 @@ let records: TerminalRecord[] = [
 		bioPending: { since: Date.now() / 1000 - 120, print: '3F9A21C4', kid: 'k6', key: 'x' } }
 ];
 
-// App keys registered by the master (AUTH-DESIGN §1.3): one stale, one cut, one ESP32.
+// App keys registered by the coordinator (AUTH-DESIGN §1.3): one stale, one cut, one ESP32.
 const nowS = Date.now() / 1000;
 let apps: AppRecord[] = [
 	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1, grants: ['room:garage:read', 'thing:urn:eria:dummy:technique:piscine:read'] },
@@ -172,14 +172,14 @@ async function yubikey(pin: string): Promise<string> {
 	return 'ok';
 }
 
-// The master: two nodes, one app failed, one device waiting.
+// The coordinator: two nodes, one app failed, one device waiting.
 // The pretend house with auth down: ?authdown in the address.
 const mockAuthDown = typeof location !== 'undefined' && location.search.includes('authdown');
 // The restore's new key, as the target node answered it.
 const RESTORED_KID = 'mli3MQ0eqLeaIwmhD4moUfDEI6IgtmocVZEHMUmwrYw';
 let lastOrder: { verb: string; facts: Record<string, unknown> } | null = null;
 
-function masterAction(name: string): unknown {
+function coordinatorAction(name: string): unknown {
 	const now = new Date().toISOString();
 	switch (name) {
 		case 'readAppReleases': {
@@ -196,7 +196,7 @@ function masterAction(name: string): unknown {
 		case 'nodes':
 			if (mockAuthDown)
 				return {
-					core1: { url: 'http://192.168.1.11:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-manager': { state: 'running', version: '1.4.0' } } },
+					core1: { url: 'http://192.168.1.11:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-coordinator': { state: 'running', version: '1.4.0' } } },
 					core2: { url: 'http://192.168.1.12:8100', status: 'down', activation: Date.UTC(2026, 10, 3), apps: { 'eria-auth': { state: 'healthy', version: '0.9.0' } } },
 					core3: { url: 'http://192.168.1.13:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-auth': { state: 'failed', version: '0.9.0' } } }
 				};
@@ -218,7 +218,7 @@ function masterAction(name: string): unknown {
 			// auth unreachable: the screen offers the guided restore (§4.2).
 			if (mockAuthDown)
 				return { keyset: { generation: Date.UTC(2026, 10, 3), issued: Date.UTC(2026, 10, 3) / 1000 }, certExpires: Date.UTC(2027, 10, 4) / 1000,
-					authError: 'auth unreachable: dial tcp: i/o timeout', authDown: true, lastBackup: Date.now() - 2 * 3600e3, masterNode: 'core1' };
+					authError: 'auth unreachable: dial tcp: i/o timeout', authDown: true, lastBackup: Date.now() - 2 * 3600e3, coordinatorNode: 'core1' };
 			return { keyset: { generation: Date.UTC(2026, 10, 3), issued: Date.UTC(2026, 10, 3) / 1000 }, certExpires: Date.UTC(2027, 10, 4) / 1000, authTime: Math.floor(Date.now() / 1000) };
 		case 'inventory':
 			return [
@@ -285,7 +285,7 @@ function journalLines(): JournalLine[] {
 		{ id: 6, at: at(10, 6), source: 'auth', type: 'session.close', subject: 'profil:3', object: 'term:t3', reason: 'idle', detail: 'session s7', result: 'ok', keep: 30 },
 		{ id: 7, at: at(12, 15), source: 'app:a4', type: 'guard.mode', object: 'minimal', detail: 'isolated 0s', result: 'ok', keep: 365 },
 		{ id: 8, at: at(12, 19), source: 'app:a4', type: 'guard.mode', object: 'normal', detail: 'isolated 240s', result: 'ok', keep: 365 },
-		{ id: 9, at: at(18, 7), source: 'maitre', type: 'order.validated', subject: 'profil:1', object: 'deployApp', result: 'ok', keep: 365 },
+		{ id: 9, at: at(18, 7), source: 'coordinateur', type: 'order.validated', subject: 'profil:1', object: 'deployApp', result: 'ok', keep: 365 },
 		{ id: 10, at: at(19, 32), source: 'app:a4', type: 'guard.confirmable', subject: 'profil:2', object: g, jti: 's9.1', detail: 'action open outside', result: 'ok', keep: 365 },
 		{ id: 11, at: at(21, 10), source: 'eria-ui-server-exterieur', type: 'relay.refused', result: 'denied', reason: 'token', keep: 30 }
 	];
@@ -384,11 +384,11 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 }
 
 // Servers added on this pretend terminal (the Rust store)
-// In eria-ui-admin, each entry stands for a master (masterUrl), url being its server.
-let saved: { id: string; url: string; name: string; color: string; current: boolean; masterUrl?: string | null }[] = [
-	{ id: 's1', url: 'http://localhost:8090', name: 'Maison', color: 'blue', current: true, masterUrl: 'http://192.168.1.11:2021' },
-	{ id: 's2', url: 'http://localhost:8091', name: 'Dummy', color: 'orange', current: false, masterUrl: 'http://localhost:8121' },
-	{ id: 's3', url: '', name: 'Banc', color: 'green', current: false, masterUrl: 'http://192.168.1.215:2021' }
+// In eria-ui-admin, each entry stands for a coordinator (coordinatorUrl), url being its server.
+let saved: { id: string; url: string; name: string; color: string; current: boolean; coordinatorUrl?: string | null }[] = [
+	{ id: 's1', url: 'http://localhost:8090', name: 'Maison', color: 'blue', current: true, coordinatorUrl: 'http://192.168.1.11:2021' },
+	{ id: 's2', url: 'http://localhost:8091', name: 'Dummy', color: 'orange', current: false, coordinatorUrl: 'http://localhost:8121' },
+	{ id: 's3', url: '', name: 'Banc', color: 'green', current: false, coordinatorUrl: 'http://192.168.1.215:2021' }
 ];
 let savedId = 4;
 
@@ -406,16 +406,16 @@ export function mockRust() {
 					return true;
 				case 'server':
 					return saved.find((s) => s.current)?.url || null;
-				case 'find_masters':
+				case 'find_coordinators':
 					return [
 						{ url: 'http://192.168.1.11:2021/', node: 'Core1', network: null },
 						{ url: 'http://192.168.1.215:2021/', node: 'testbench-a7e2', network: 'banc' },
 						{ url: 'http://192.168.1.60:2021/', node: 'chalet', network: 'chalet' }
 					];
-				case 'add_master': {
-					const masterUrl = String(a.url).replace(/\/+$/, '');
-					if (saved.some((s) => s.masterUrl === masterUrl)) throw `${masterUrl} is already added`;
-					const s = { id: `s${savedId++}`, url: '', masterUrl, name: String(a.name).trim(), color: String(a.color), current: false };
+				case 'add_coordinator': {
+					const coordinatorUrl = String(a.url).replace(/\/+$/, '');
+					if (saved.some((s) => s.coordinatorUrl === coordinatorUrl)) throw `${coordinatorUrl} is already added`;
+					const s = { id: `s${savedId++}`, url: '', coordinatorUrl, name: String(a.name).trim(), color: String(a.color), current: false };
 					saved.push(s);
 					return { ...s };
 				}
@@ -478,11 +478,11 @@ export function mockRust() {
 					return '0.6.0'; // a checked version waits
 				case 'install_update':
 					return null;
-				case 'master_info':
+				case 'coordinator_info':
 					return { url: 'http://192.168.1.11:2021/', typed: false };
-				case 'master_read':
-					return masterAction(String(a.name));
-				case 'master_action':
+				case 'coordinator_read':
+					return coordinatorAction(String(a.name));
+				case 'coordinator_action':
 					// Orders wait for the YubiKey (AUTH-DESIGN §3.5).
 					if (a.name === 'eraseAuthJournal') return { order: { id: 'ch2', phone: 'o2', verb: a.name, facts: a.value } };
 					if (a.name === 'restoreAuth' || a.name === 'authKeyset') {
@@ -502,8 +502,8 @@ export function mockRust() {
 						return { order: { id: 'ch3', phone: 'o3', verb: a.name, facts: { version: (a.value as Record<string, unknown>).version, targets: { 'darwin-aarch64': '5e1a90c4aa', 'windows-x86_64': 'b27f3d08bb', 'linux-x86_64': '0c9ea611cc' } } } };
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
 						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } }, ...versionGrants(String(a.name)) } } };
-					return masterAction(String(a.name));
-				case 'master_validate':
+					return coordinatorAction(String(a.name));
+				case 'coordinator_validate':
 					return yubikey(String(a.pin)).then(() => {
 						const o = lastOrder;
 						lastOrder = null;
@@ -518,11 +518,11 @@ export function mockRust() {
 					return yubikey(String(a.pin));
 				case 'admin_revoke_all':
 					return yubikey(String(a.pin)).then(() => adminCall('POST', '/v1/terminals/revoke-all', null));
-				case 'master_phone':
+				case 'coordinator_phone':
 					return null;
-				case 'master_forget':
+				case 'coordinator_forget':
 					return null;
-				case 'set_master_url':
+				case 'set_coordinator_url':
 					return null;
 				// auth, through the relay's tunnel (Rust side)
 				case 'sign_in_names':

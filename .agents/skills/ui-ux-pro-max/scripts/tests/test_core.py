@@ -272,21 +272,21 @@ class TestPersistence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = generate_design_system("saas dashboard", "Test Project", persist=True, output_dir=tmp)
             self.assertEqual(result["persistence"]["status"], "success")
-            master = Path(result["persistence"]["master_file"])
-            self.assertTrue(master.exists())
-            original_content = master.read_text(encoding="utf-8")
+            coordinator = Path(result["persistence"]["coordinator_file"])
+            self.assertTrue(coordinator.exists())
+            original_content = coordinator.read_text(encoding="utf-8")
 
             # Second persist without force must not overwrite.
             result2 = generate_design_system("saas dashboard", "Test Project", persist=True, output_dir=tmp)
             self.assertEqual(result2["persistence"]["status"], "skipped_exists")
-            self.assertEqual(master.read_text(encoding="utf-8"), original_content)
+            self.assertEqual(coordinator.read_text(encoding="utf-8"), original_content)
 
-            # A new page override may be added without rewriting the existing Master.
+            # A new page override may be added without rewriting the existing Coordinator.
             page_result = generate_design_system(
                 "checkout form", "Test Project", persist=True, page="Checkout", output_dir=tmp
             )
             self.assertEqual(page_result["persistence"]["status"], "success")
-            self.assertEqual(master.read_text(encoding="utf-8"), original_content)
+            self.assertEqual(coordinator.read_text(encoding="utf-8"), original_content)
             page_file = Path(tmp) / "design-system" / "test-project" / "pages" / "checkout.md"
             self.assertEqual(page_result["persistence"]["created_files"], [str(page_file)])
             self.assertTrue(page_file.exists())
@@ -306,7 +306,7 @@ class TestPersistence(unittest.TestCase):
     def test_persist_writes_only_under_output_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
             generate_design_system("saas dashboard", "Scoped Project", persist=True, output_dir=tmp)
-            expected = Path(tmp) / "design-system" / "scoped-project" / "MASTER.md"
+            expected = Path(tmp) / "design-system" / "scoped-project" / "COORDINATOR.md"
             self.assertTrue(expected.exists())
 
 

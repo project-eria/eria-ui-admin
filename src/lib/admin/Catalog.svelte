@@ -13,9 +13,9 @@
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { act, follow, master } from '#lib/admin/master/master.svelte.ts';
-	import { catalogStatus, placements, validations } from '#lib/admin/master/catalog.ts';
-	import DeployPanel from '#lib/admin/master/DeployPanel.svelte';
+	import { act, follow, coordinator } from '#lib/admin/coordinator/coordinator.svelte.ts';
+	import { catalogStatus, placements, validations } from '#lib/admin/coordinator/catalog.ts';
+	import DeployPanel from '#lib/admin/coordinator/DeployPanel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let managing = $state<string | null>(null);
@@ -27,11 +27,11 @@
 	let refreshing = $state(false);
 
 	const apps = $derived(
-		Object.entries(master.catalog.apps)
+		Object.entries(coordinator.catalog.apps)
 			.sort(([a], [b]) => a.localeCompare(b))
 			.map(([name, app]) => {
-				const running = placements(name, master.nodes);
-				return { name, app, running, state: catalogStatus(app, running, master.deployments[name]) };
+				const running = placements(name, coordinator.nodes);
+				return { name, app, running, state: catalogStatus(app, running, coordinator.deployments[name]) };
 			})
 	);
 	const kinds = $derived([...new Set(apps.map((a) => a.app.kind).filter((k): k is string => !!k))].sort());
@@ -45,7 +45,7 @@
 		)
 	);
 	const current = $derived(apps.find((a) => a.name === managing));
-	const validating = $derived(new Set(validations(master.catalog.apps, master.deployments).map((v) => v.app)));
+	const validating = $derived(new Set(validations(coordinator.catalog.apps, coordinator.deployments).map((v) => v.app)));
 
 	onMount(follow);
 
@@ -58,7 +58,7 @@
 		status = error = '';
 		try {
 			await act('refreshCatalog');
-			const all = Object.values(master.catalog.apps);
+			const all = Object.values(coordinator.catalog.apps);
 			status = m.catalog_refreshed({ versions: all.reduce((n, a) => n + a.versions.length, 0), apps: all.length });
 		} catch (e) {
 			error = refreshError(e instanceof Error ? e.message : String(e));
@@ -72,7 +72,7 @@
 	<div class="mr-auto grid gap-1">
 		<h1 class="text-2xl font-bold">{m.nav_catalog()}</h1>
 		<p class="text-muted-foreground">
-			{master.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(master.catalog.refreshedAt).toLocaleString() }) : ''}
+			{coordinator.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(coordinator.catalog.refreshedAt).toLocaleString() }) : ''}
 		</p>
 	</div>
 	<Button variant="outline" busy={refreshing} onclick={refreshCatalog}><RefreshCwIcon />{refreshing ? m.refreshing() : m.catalog_refresh()}</Button>
@@ -83,8 +83,8 @@
 </p>
 <div role="alert" class="grid gap-2">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
-	{#if master.catalog.error && !error}<p class="font-semibold text-destructive">{rateLimited(master.catalog.error) ? m.catalog_rate_limit() : m.catalog_error({ detail: master.catalog.error })}</p>{/if}
-	{#if master.error}<p class="font-semibold text-destructive">{m.master_unreachable({ detail: master.error })}</p>{/if}
+	{#if coordinator.catalog.error && !error}<p class="font-semibold text-destructive">{rateLimited(coordinator.catalog.error) ? m.catalog_rate_limit() : m.catalog_error({ detail: coordinator.catalog.error })}</p>{/if}
+	{#if coordinator.error}<p class="font-semibold text-destructive">{m.coordinator_unreachable({ detail: coordinator.error })}</p>{/if}
 </div>
 
 <div class="flex flex-wrap items-center gap-2">
@@ -151,7 +151,7 @@
 					</Dialog.Description>
 				{/if}
 			</Dialog.Header>
-			<DeployPanel name={current.name} app={current.app} deployment={master.deployments[current.name]} nodes={master.nodes} devices={master.devices} ondone={(done) => ((managing = null), (status = done))} />
+			<DeployPanel name={current.name} app={current.app} deployment={coordinator.deployments[current.name]} nodes={coordinator.nodes} devices={coordinator.devices} ondone={(done) => ((managing = null), (status = done))} />
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>

@@ -1,6 +1,6 @@
 //! What the app keeps between launches, in its data folder: the servers
 //! added on this terminal (one per ERIA network, NETWORK-PLAN §3.6), each
-//! with its master token and local copy of the resources shown at start
+//! with its coordinator token and local copy of the resources shown at start
 //! before the server answers (PLAN §10). One server is used at a time. The
 //! identity key of the terminal is in the system keychain (auth.rs).
 
@@ -18,7 +18,7 @@ pub const PALETTE: [&str; 8] = [
 
 const NAME_MAX: usize = 40;
 
-/// A server added on this terminal; in eria-ui-admin, a master, with the
+/// A server added on this terminal; in eria-ui-admin, a coordinator, with the
 /// eria-ui-server found from it (`url`, empty until found).
 #[derive(Clone, Serialize, Deserialize)]
 struct Saved {
@@ -26,9 +26,9 @@ struct Saved {
     url: String,
     name: String,
     color: String,
-    /// The master's address when mDNS can't find it (none: found on the LAN).
+    /// The coordinator's address when mDNS can't find it (none: found on the LAN).
     #[serde(default)]
-    master_url: Option<String>,
+    coordinator_url: Option<String>,
     /// The outer eria-ui-server's address, told by the inner one: used when
     /// the inner one can't be reached (from the VPN, AUTH-DESIGN §2.3).
     #[serde(default)]
@@ -47,9 +47,9 @@ struct Saved {
 pub struct ServerView {
     pub id: String,
     pub url: String,
-    /// eria-ui-admin: the master this entry stands for.
-    #[serde(rename = "masterUrl")]
-    pub master_url: Option<String>,
+    /// eria-ui-admin: the coordinator this entry stands for.
+    #[serde(rename = "coordinatorUrl")]
+    pub coordinator_url: Option<String>,
     pub name: String,
     pub color: String,
     pub current: bool,
@@ -79,8 +79,8 @@ impl Settings {
     }
 }
 
-// ponytail: the master token lives in a file only the user can read; it goes
-// with the admin session to the master (§4.7 lot 1f).
+// ponytail: the coordinator token lives in a file only the user can read; it goes
+// with the admin session to the coordinator (§4.7 lot 1f).
 pub struct Store {
     dir: PathBuf,
     settings: Mutex<Settings>,
@@ -116,7 +116,7 @@ impl Store {
             name: default_name(&url),
             url,
             color: PALETTE[0].to_string(),
-            master_url: None,
+            coordinator_url: None,
             outer: None,
             things: vec![],
             validator: None,
@@ -131,7 +131,7 @@ impl Store {
     }
 
     /// Address of the server in use; None until one is added (or, for a
-    /// master, until its server is found).
+    /// coordinator, until its server is found).
     pub fn server(&self) -> Option<String> {
         self.settings
             .lock()
@@ -169,7 +169,7 @@ impl Store {
             .map(|x| ServerView {
                 id: x.id.clone(),
                 url: x.url.clone(),
-                master_url: x.master_url.clone(),
+                coordinator_url: x.coordinator_url.clone(),
                 name: x.name.clone(),
                 color: x.color.clone(),
                 current: s.current.as_deref() == Some(x.id.as_str()),
@@ -192,7 +192,7 @@ impl Store {
                 url,
                 name,
                 color,
-                master_url: None,
+                coordinator_url: None,
                 outer: None,
                 things: vec![],
                 validator: None,
@@ -202,23 +202,23 @@ impl Store {
         Ok(self.list().into_iter().find(|x| x.id == id).unwrap())
     }
 
-    /// Adds a master without using it (eria-ui-admin); its server is found
-    /// later (`set_server_url`). `master_url` must already be checked.
-    pub fn add_master(&self, master_url: &str, name: &str, color: &str) -> Result<ServerView, String> {
-        let master_url = master_url.trim().trim_end_matches('/').to_string();
+    /// Adds a coordinator without using it (eria-ui-admin); its server is found
+    /// later (`set_server_url`). `coordinator_url` must already be checked.
+    pub fn add_coordinator(&self, coordinator_url: &str, name: &str, color: &str) -> Result<ServerView, String> {
+        let coordinator_url = coordinator_url.trim().trim_end_matches('/').to_string();
         let (name, color) = check(name, color)?;
         let id = new_id();
         {
             let mut s = self.settings.lock().unwrap();
-            if s.servers.iter().any(|x| x.master_url.as_deref() == Some(&master_url)) {
-                return Err(format!("{master_url} is already added"));
+            if s.servers.iter().any(|x| x.coordinator_url.as_deref() == Some(&coordinator_url)) {
+                return Err(format!("{coordinator_url} is already added"));
             }
             s.servers.push(Saved {
                 id: id.clone(),
                 url: String::new(),
                 name,
                 color,
-                master_url: Some(master_url),
+                coordinator_url: Some(coordinator_url),
                 outer: None,
                 things: vec![],
                 validator: None,
@@ -335,13 +335,13 @@ impl Store {
         self.save();
     }
 
-    pub fn master_url(&self) -> Option<String> {
-        self.settings.lock().unwrap().current()?.master_url.clone()
+    pub fn coordinator_url(&self) -> Option<String> {
+        self.settings.lock().unwrap().current()?.coordinator_url.clone()
     }
 
-    pub fn set_master_url(&self, url: Option<String>) {
+    pub fn set_coordinator_url(&self, url: Option<String>) {
         if let Some(saved) = self.settings.lock().unwrap().current_mut() {
-            saved.master_url = url;
+            saved.coordinator_url = url;
         }
         self.save();
     }
@@ -483,7 +483,7 @@ mod tests {
         fs::create_dir_all(dir.join("cache")).unwrap();
         fs::write(
             dir.join("settings.json"),
-            r#"{"server":"http://192.168.1.5:8090","secret":"old-secret","token":"t","master_token":"m"}"#,
+            r#"{"server":"http://192.168.1.5:8090","secret":"old-secret","token":"t","coordinator_token":"m"}"#,
         )
         .unwrap();
         fs::write(dir.join("cache/services.json"), "[1]").unwrap();

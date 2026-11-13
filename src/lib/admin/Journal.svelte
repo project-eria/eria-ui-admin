@@ -2,7 +2,7 @@
 	// Journal (admin session, design « Écrans journal », AUTH-DESIGN §4.5,
 	// step 5e-6): one day of auth's journal, said in plain words; a line's
 	// detail with what its session got or tried; whole days erased by an
-	// order the admin validates on the phone, here and in the master's copy.
+	// order the admin validates on the phone, here and in the coordinator's copy.
 	// Each reading is journaled by auth.
 	import { onMount } from 'svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
@@ -16,7 +16,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type JournalLine } from '#lib/client/eria.ts';
 	import { describe, sessionOf, sortOf, type Names, type Sort } from '#lib/journal.ts';
-	import { act } from './master/master.svelte.ts';
+	import { act } from './coordinator/coordinator.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -95,7 +95,7 @@
 		if (session) same = await client.journalSession(session).catch(() => []);
 	}
 
-	// Erasing whole days: up to yesterday, by the master's validated order.
+	// Erasing whole days: up to yesterday, by the coordinator's validated order.
 	let erasing = $state(false);
 	let until = $state(daysAgo(31));
 	let all = $state('comfort');
@@ -103,7 +103,7 @@
 		e.preventDefault();
 		erasing = false;
 		try {
-			// The order's day is a UTC day: the master and auth keep UTC days.
+			// The order's day is a UTC day: the coordinator and auth keep UTC days.
 			await act('eraseAuthJournal', { until, all: all === 'all' });
 			status = m.journal_erase_done({ until: longDay(until) });
 			reads++;

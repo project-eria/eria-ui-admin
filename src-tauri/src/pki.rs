@@ -1,5 +1,5 @@
 //! The internal TLS authority (AUTH-DESIGN §1.1): the relays and auth show
-//! certificates signed by the master's deployment key, carrying a fixed role
+//! certificates signed by the coordinator's deployment key, carrying a fixed role
 //! name. The app trusts only the deployment roots built into it, and checks
 //! the role name, never the address it connected to.
 
@@ -11,7 +11,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
 use std::sync::Arc;
 
-/// Roots of the house (eria-manager tls-root): the active deployment key and
+/// Roots of the house (eria-coordinator tls-root): the active deployment key and
 /// its cold spare. The test root is accepted by development builds only
 /// (build.rs refuses a release build without the real roots).
 const ROOTS: &str = include_str!("../keys/roots.pem");
@@ -21,7 +21,7 @@ pub const ROLE_RELAY: &str = "relais-interieur";
 /// The outer eria-ui-server, reached from the VPN (AUTH-DESIGN §2.3).
 pub const ROLE_RELAY_OUT: &str = "relais-exterieur";
 pub const ROLE_AUTH: &str = "auth";
-pub const ROLE_MASTER: &str = "maitre";
+pub const ROLE_COORDINATOR: &str = "coordinateur";
 
 /// The house's root certificates (the test one in development builds only).
 fn root_certs() -> Vec<CertificateDer<'static>> {

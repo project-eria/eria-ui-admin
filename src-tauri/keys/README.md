@@ -38,10 +38,10 @@ scripts/pack-theme.sh <theme-folder> <out-folder> ~/.tauri/eria.key
 
 ## Deployment roots (TLS)
 
-The relays and auth show certificates signed by the master's deployment key
+The relays and auth show certificates signed by the coordinator's deployment key
 (AUTH-DESIGN §1.1); the app trusts only these roots and checks the role name.
 
-- [`roots.pem`](roots.pem): the house's roots, from `eria-manager tls-root` on the master
+- [`roots.pem`](roots.pem): the house's roots, from `eria-coordinator tls-root` on the coordinator
   (the active deployment key, then its cold spare). **Empty until set: a release build
   fails without it** (build.rs).
 - [`test-roots.pem`](test-roots.pem): the root of the eria-dummy test house

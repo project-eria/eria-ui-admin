@@ -1,7 +1,7 @@
 <script lang="ts">
-	// Orchestrator (admin, lot 20b-c, design screen 3 of lot 21): a summary
+	// Orchestration (admin, lot 20b-c, design screen 3 of lot 21): a summary
 	// first (failed apps, KPI cards), then tabs for the nodes, the devices the
-	// master manages, its events and its address. Logs open in a Sheet, every
+	// coordinator manages, its events and its address. Logs open in a Sheet, every
 	// irreversible action asks in an AlertDialog. The admin token stays on the
 	// Rust side; orders are signed by the YubiKey (OrderDialog).
 	import { onMount } from 'svelte';
@@ -18,11 +18,11 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { act as masterAct, follow, master, saveAddress as storeAddress } from '#lib/admin/master/master.svelte.ts';
-	import type { NodeInfo } from '#lib/admin/master/types.ts';
-	import { validations } from '#lib/admin/master/catalog.ts';
-	import AppReleases from '#lib/admin/master/AppReleases.svelte';
-	import Activation from '#lib/admin/master/Activation.svelte';
+	import { act as coordinatorAct, follow, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
+	import type { NodeInfo } from '#lib/admin/coordinator/types.ts';
+	import { validations } from '#lib/admin/coordinator/catalog.ts';
+	import AppReleases from '#lib/admin/coordinator/AppReleases.svelte';
+	import Activation from '#lib/admin/coordinator/Activation.svelte';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -46,21 +46,21 @@
 	const isAuto = (tag: string) => tag.startsWith('os:') || tag.startsWith('arch:');
 	const unix = (iso?: string) => (iso ? Date.parse(iso) / 1000 : 0);
 	// Deployable firmwares (the base one can only be undeployed).
-	const firmwareApps = $derived(Object.entries(master.firmwares).filter(([, f]) => !f.base).map(([app]) => app).sort());
+	const firmwareApps = $derived(Object.entries(coordinator.firmwares).filter(([, f]) => !f.base).map(([app]) => app).sort());
 
 	// Summary.
-	const nodes = $derived(Object.entries(master.nodes));
+	const nodes = $derived(Object.entries(coordinator.nodes));
 	const apps = $derived(nodes.flatMap(([node, n]) => Object.entries(n.apps ?? {}).map(([app, a]) => ({ node, app, ...a }))));
 	const failed = $derived(apps.filter((a) => a.state === 'failed'));
 	const online = $derived(nodes.filter(([, n]) => n.status === 'ready').length);
-	const waitingDevices = $derived(Object.values(master.devices).filter((d) => d.status === 'configured' || d.pending).length);
-	const lastEvent = $derived(master.events[0]);
-	const validating = $derived(validations(master.catalog.apps, master.deployments));
+	const waitingDevices = $derived(Object.values(coordinator.devices).filter((d) => d.status === 'configured' || d.pending).length);
+	const lastEvent = $derived(coordinator.events[0]);
+	const validating = $derived(validations(coordinator.catalog.apps, coordinator.deployments));
 
-	const nodeState = (s: string) => (s === 'ready' ? m.thing_online() : s === 'setup' ? m.master_node_setup() : m.master_node_down());
+	const nodeState = (s: string) => (s === 'ready' ? m.thing_online() : s === 'setup' ? m.coordinator_node_setup() : m.coordinator_node_down());
 	const nodeDot = (s: string) => (s === 'ready' ? 'bg-success' : s === 'setup' ? 'bg-warning' : 'bg-destructive');
 	const appState = (s: string) =>
-		(<Record<string, () => string>>{ running: m.master_app_running, healthy: m.master_app_running, unhealthy: m.master_app_unhealthy, stopped: m.master_app_stopped, failed: m.master_app_failed, waiting: m.master_app_waiting })[s]?.() ?? s;
+		(<Record<string, () => string>>{ running: m.coordinator_app_running, healthy: m.coordinator_app_running, unhealthy: m.coordinator_app_unhealthy, stopped: m.coordinator_app_stopped, failed: m.coordinator_app_failed, waiting: m.coordinator_app_waiting })[s]?.() ?? s;
 	const appDot = (s: string) => (s === 'running' || s === 'healthy' ? 'bg-success' : s === 'failed' ? 'bg-destructive' : s === 'unhealthy' ? 'bg-warning' : 'bg-muted-foreground');
 
 	onMount(follow);
@@ -74,24 +74,24 @@
 		try {
 			await storeAddress(addressInput);
 			addressError = '';
-			status = master.typed ? m.master_address_saved() : m.master_address_search();
+			status = coordinator.typed ? m.coordinator_address_saved() : m.coordinator_address_search();
 		} catch (err) {
 			addressError = detail(err);
 		}
 	}
 	$effect(() => {
-		if (master.typed) addressInput = master.url;
+		if (coordinator.typed) addressInput = coordinator.url;
 	});
 
 	// The running action, to show its button busy (one at a time is enough:
-	// each waits for the master, then for a YubiKey when it is an order).
+	// each waits for the coordinator, then for a YubiKey when it is an order).
 	let pending = $state('');
 	const busyOn = (name: string, value: Record<string, unknown>) => pending === name + JSON.stringify(value);
 
 	async function act(name: string, value: Record<string, unknown>, done: string) {
 		pending = name + JSON.stringify(value);
 		try {
-			await masterAct(name, value);
+			await coordinatorAct(name, value);
 			status = done;
 		} catch (e) {
 			error = m.command_failed({ label: name, detail: detail(e) });
@@ -104,13 +104,13 @@
 		e.preventDefault();
 		const own = (tagEdits[node] ?? '').split(',').map((t) => t.trim()).filter((t) => t && !isAuto(t));
 		const tags = [...(info.tags ?? []).filter(isAuto), ...own];
-		void act('setNodeTags', { node, tags }, m.master_tags_saved({ node }));
+		void act('setNodeTags', { node, tags }, m.coordinator_tags_saved({ node }));
 	}
 
 	function saveDeviceTags(e: SubmitEvent, id: string) {
 		e.preventDefault();
 		const tags = (deviceTags[id] ?? '').split(',').map((t) => t.trim()).filter(Boolean);
-		void act('setTags', { id, tags }, m.master_tags_saved({ node: id }));
+		void act('setTags', { id, tags }, m.coordinator_tags_saved({ node: id }));
 	}
 
 	let logLoading = $state(false);
@@ -118,10 +118,10 @@
 	async function openLog(node: string, app: string) {
 		logLoading = true;
 		try {
-			const text = (await masterAct('readAppLog', { node, app, lines: 200 })) as string;
+			const text = (await coordinatorAct('readAppLog', { node, app, lines: 200 })) as string;
 			const lines = text ? text.split('\n') : [];
 			log = { node, app, lines, filter: log?.app === app && log.node === node ? log.filter : '', at: new Date().toLocaleTimeString() };
-			status = m.master_log_loaded({ app, count: lines.length });
+			status = m.coordinator_log_loaded({ app, count: lines.length });
 		} catch (e) {
 			error = m.command_failed({ label: 'readAppLog', detail: detail(e) });
 		} finally {
@@ -131,39 +131,39 @@
 </script>
 
 <div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.nav_master()}</h1>
-	<p class="text-muted-foreground">{m.master_intro()}</p>
+	<h1 class="text-2xl font-bold">{m.nav_coordinator()}</h1>
+	<p class="text-muted-foreground">{m.coordinator_intro()}</p>
 </div>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert" class="grid gap-2">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
-	{#if master.error}<p class="font-semibold text-destructive">{m.master_unreachable({ detail: master.error })}</p>{/if}
+	{#if coordinator.error}<p class="font-semibold text-destructive">{m.coordinator_unreachable({ detail: coordinator.error })}</p>{/if}
 </div>
 
 {#each failed as a (`${a.node}/${a.app}`)}
 	<Alert.Root variant="destructive">
 		<CircleAlertIcon />
-		<Alert.Title>{m.master_app_failed_on({ app: a.app, node: a.node })}</Alert.Title>
-		<Alert.Description>{m.master_restarts_n({ count: a.restarts ?? 0 })}</Alert.Description>
+		<Alert.Title>{m.coordinator_app_failed_on({ app: a.app, node: a.node })}</Alert.Title>
+		<Alert.Description>{m.coordinator_restarts_n({ count: a.restarts ?? 0 })}</Alert.Description>
 		<Alert.Action>
-			<Button size="sm" variant="outline" onclick={() => openLog(a.node, a.app)}>{m.master_see_log()}<span class="sr-only"> {a.app}</span></Button>
+			<Button size="sm" variant="outline" onclick={() => openLog(a.node, a.app)}>{m.coordinator_see_log()}<span class="sr-only"> {a.app}</span></Button>
 		</Alert.Action>
 	</Alert.Root>
 {/each}
 {#each validating as v (v.app)}
 	<Alert.Root>
 		<FlaskConicalIcon />
-		<Alert.Title>{m.master_validation({ app: v.title, version: v.version })}</Alert.Title>
-		<Alert.Description>{v.official ? m.master_validation_back({ official: v.official }) : m.master_validation_new()}</Alert.Description>
+		<Alert.Title>{m.coordinator_validation({ app: v.title, version: v.version })}</Alert.Title>
+		<Alert.Description>{v.official ? m.coordinator_validation_back({ official: v.official }) : m.coordinator_validation_new()}</Alert.Description>
 		<Alert.Action>
 			{#if v.official}
 				<Button
 					size="sm"
 					variant="outline"
 					onclick={() =>
-						ask(m.master_validation_return({ official: v.official! }), m.master_confirm_return({ app: v.title, official: v.official!, version: v.version }), () =>
-							act('setAppVersion', { app: v.app, version: v.official }, m.master_done({ action: 'setAppVersion', subject: v.app }))
-						)}>{m.master_validation_return({ official: v.official })}<span class="sr-only"> {v.title}</span></Button
+						ask(m.coordinator_validation_return({ official: v.official! }), m.coordinator_confirm_return({ app: v.title, official: v.official!, version: v.version }), () =>
+							act('setAppVersion', { app: v.app, version: v.official }, m.coordinator_done({ action: 'setAppVersion', subject: v.app }))
+						)}>{m.coordinator_validation_return({ official: v.official })}<span class="sr-only"> {v.title}</span></Button
 				>
 			{:else}
 				<Button
@@ -171,22 +171,22 @@
 					variant="outline"
 					onclick={() =>
 						ask(
-							m.master_validation_remove(),
-							m.master_confirm_remove_validation({ app: v.title, version: v.version }),
-							() => act('removeApp', { app: v.app }, m.master_done({ action: 'removeApp', subject: v.app })),
+							m.coordinator_validation_remove(),
+							m.coordinator_confirm_remove_validation({ app: v.title, version: v.version }),
+							() => act('removeApp', { app: v.app }, m.coordinator_done({ action: 'removeApp', subject: v.app })),
 							true
-						)}>{m.master_validation_remove()}<span class="sr-only"> {v.title}</span></Button
+						)}>{m.coordinator_validation_remove()}<span class="sr-only"> {v.title}</span></Button
 				>
 			{/if}
 		</Alert.Action>
 	</Alert.Root>
 {/each}
 
-<ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={m.master_summary()}>
+<ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={m.coordinator_summary()}>
 	<li>
 		<Card.Root class="h-full gap-1 py-4">
 			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.master_kpi_nodes()}</span>
+				<span class="text-muted-foreground">{m.coordinator_kpi_nodes()}</span>
 				<b class="text-2xl tabular-nums">{online} / {nodes.length}</b>
 			</Card.Content>
 		</Card.Root>
@@ -194,16 +194,16 @@
 	<li>
 		<Card.Root class={['h-full gap-1 py-4', failed.length && 'border-destructive']}>
 			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.master_kpi_failed()}</span>
+				<span class="text-muted-foreground">{m.coordinator_kpi_failed()}</span>
 				<b class={['text-2xl tabular-nums', failed.length && 'text-destructive']}>{failed.length}</b>
-				<small class="text-muted-foreground">{m.master_kpi_of_apps({ count: apps.length })}</small>
+				<small class="text-muted-foreground">{m.coordinator_kpi_of_apps({ count: apps.length })}</small>
 			</Card.Content>
 		</Card.Root>
 	</li>
 	<li>
 		<Card.Root class="h-full gap-1 py-4">
 			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.master_kpi_waiting()}</span>
+				<span class="text-muted-foreground">{m.coordinator_kpi_waiting()}</span>
 				<b class="text-2xl tabular-nums">{waitingDevices}</b>
 			</Card.Content>
 		</Card.Root>
@@ -211,7 +211,7 @@
 	<li>
 		<Card.Root class="h-full gap-1 py-4">
 			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.master_kpi_last()}</span>
+				<span class="text-muted-foreground">{m.coordinator_kpi_last()}</span>
 				<b class="text-2xl">{lastEvent ? ago(unix(lastEvent.time)) : '—'}</b>
 				{#if lastEvent}<small class="text-muted-foreground">{lastEvent.event}</small>{/if}
 			</Card.Content>
@@ -221,10 +221,10 @@
 
 <Tabs.Root bind:value={tab} class="gap-4">
 	<Tabs.List class="h-auto flex-wrap">
-		<Tabs.Trigger value="nodes">{m.master_nodes()}</Tabs.Trigger>
-		<Tabs.Trigger value="devices">{m.master_devices()}</Tabs.Trigger>
-		<Tabs.Trigger value="events">{m.master_events()}</Tabs.Trigger>
-		<Tabs.Trigger value="access">{m.master_address()}</Tabs.Trigger>
+		<Tabs.Trigger value="nodes">{m.coordinator_nodes()}</Tabs.Trigger>
+		<Tabs.Trigger value="devices">{m.coordinator_devices()}</Tabs.Trigger>
+		<Tabs.Trigger value="events">{m.coordinator_events()}</Tabs.Trigger>
+		<Tabs.Trigger value="access">{m.coordinator_address()}</Tabs.Trigger>
 		<Tabs.Trigger value="app">{m.release_title()}</Tabs.Trigger>
 		<Tabs.Trigger value="activation">{m.activation_title()}</Tabs.Trigger>
 	</Tabs.List>
@@ -241,18 +241,18 @@
 						<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', nodeDot(info.status)]} aria-hidden="true"></span>{nodeState(info.status)}</Badge>
 						{#each info.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
 					</h2></Card.Title>
-					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.master_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</Card.Description>
+					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.coordinator_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</Card.Description>
 					<Card.Action>
 						{#if info.status === 'setup'}
-							<Button busy={busyOn('acceptNode', { node })} onclick={() => ask(m.master_accept(), m.master_confirm_accept({ node }), () => act('acceptNode', { node }, m.master_done({ action: 'acceptNode', subject: node })))}
-								>{m.master_accept()}<span class="sr-only"> {node}</span></Button
+							<Button busy={busyOn('acceptNode', { node })} onclick={() => ask(m.coordinator_accept(), m.coordinator_confirm_accept({ node }), () => act('acceptNode', { node }, m.coordinator_done({ action: 'acceptNode', subject: node })))}
+								>{m.coordinator_accept()}<span class="sr-only"> {node}</span></Button
 							>
 						{:else}
 							<Button busy={busyOn('revokeNode', { node })}
 								variant="outline"
 								class="border-destructive text-destructive"
-								onclick={() => ask(m.master_revoke(), m.master_confirm_revoke({ node }), () => act('revokeNode', { node }, m.master_done({ action: 'revokeNode', subject: node })), true)}
-								>{m.master_revoke()}<span class="sr-only"> {node}</span></Button
+								onclick={() => ask(m.coordinator_revoke(), m.coordinator_confirm_revoke({ node }), () => act('revokeNode', { node }, m.coordinator_done({ action: 'revokeNode', subject: node })), true)}
+								>{m.coordinator_revoke()}<span class="sr-only"> {node}</span></Button
 							>
 						{/if}
 					</Card.Action>
@@ -260,14 +260,14 @@
 				<Card.Content class="grid gap-4">
 					{#if info.apps && Object.keys(info.apps).length > 0}
 						<Table.Root>
-							<Table.Caption class="sr-only">{m.master_apps_of({ node })}</Table.Caption>
+							<Table.Caption class="sr-only">{m.coordinator_apps_of({ node })}</Table.Caption>
 							<Table.Header>
 								<Table.Row>
-									<Table.Head>{m.master_app()}</Table.Head>
-									<Table.Head>{m.master_state()}</Table.Head>
-									<Table.Head>{m.master_version()}</Table.Head>
-									<Table.Head>{m.master_restarts()}</Table.Head>
-									<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+									<Table.Head>{m.coordinator_app()}</Table.Head>
+									<Table.Head>{m.coordinator_state()}</Table.Head>
+									<Table.Head>{m.coordinator_version()}</Table.Head>
+									<Table.Head>{m.coordinator_restarts()}</Table.Head>
+									<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 								</Table.Row>
 							</Table.Header>
 							<Table.Body>
@@ -281,15 +281,15 @@
 										<Table.Cell class="tabular-nums">{a.restarts ?? 0}</Table.Cell>
 										<Table.Cell class="text-right whitespace-nowrap">
 											{#if a.state === 'stopped' || a.state === 'failed'}
-												<Button size="sm" variant="outline" busy={busyOn('startApp', { node, app })} onclick={() => act('startApp', { node, app }, m.master_done({ action: 'startApp', subject: app }))}
-													>{busyOn('startApp', { node, app }) ? m.master_starting() : m.master_start()}<span class="sr-only"> {app}</span></Button
+												<Button size="sm" variant="outline" busy={busyOn('startApp', { node, app })} onclick={() => act('startApp', { node, app }, m.coordinator_done({ action: 'startApp', subject: app }))}
+													>{busyOn('startApp', { node, app }) ? m.coordinator_starting() : m.coordinator_start()}<span class="sr-only"> {app}</span></Button
 												>
 											{:else}
-												<Button size="sm" variant="outline" busy={busyOn('stopApp', { node, app })} onclick={() => act('stopApp', { node, app }, m.master_done({ action: 'stopApp', subject: app }))}
-													>{busyOn('stopApp', { node, app }) ? m.master_stopping() : m.master_stop()}<span class="sr-only"> {app}</span></Button
+												<Button size="sm" variant="outline" busy={busyOn('stopApp', { node, app })} onclick={() => act('stopApp', { node, app }, m.coordinator_done({ action: 'stopApp', subject: app }))}
+													>{busyOn('stopApp', { node, app }) ? m.coordinator_stopping() : m.coordinator_stop()}<span class="sr-only"> {app}</span></Button
 												>
 											{/if}
-											<Button size="sm" variant="ghost" onclick={() => openLog(node, app)}>{m.master_log()}<span class="sr-only"> {app}</span></Button>
+											<Button size="sm" variant="ghost" onclick={() => openLog(node, app)}>{m.coordinator_log()}<span class="sr-only"> {app}</span></Button>
 										</Table.Cell>
 									</Table.Row>
 								{/each}
@@ -298,7 +298,7 @@
 					{/if}
 					<form onsubmit={(e) => saveTags(e, node, info)} class="grid max-w-lg gap-2">
 						<Field.Field>
-							<Field.Label for="tags-{node}">{m.master_tags()}</Field.Label>
+							<Field.Label for="tags-{node}">{m.coordinator_tags()}</Field.Label>
 							<Input
 								id="tags-{node}"
 								value={tagEdits[node] ?? (info.tags ?? []).filter((t) => !isAuto(t)).join(', ')}
@@ -306,9 +306,9 @@
 								autocomplete="off"
 								aria-describedby="tags-help-{node}"
 							/>
-							<Field.Description id="tags-help-{node}">{m.master_tags_help()}</Field.Description>
+							<Field.Description id="tags-help-{node}">{m.coordinator_tags_help()}</Field.Description>
 						</Field.Field>
-						<Button type="submit" variant="outline" class="justify-self-start">{m.master_tags_save()}<span class="sr-only"> {node}</span></Button>
+						<Button type="submit" variant="outline" class="justify-self-start">{m.coordinator_tags_save()}<span class="sr-only"> {node}</span></Button>
 					</form>
 				</Card.Content>
 			</Card.Root>
@@ -318,7 +318,7 @@
 	</Tabs.Content>
 
 	<Tabs.Content value="devices" class="grid gap-4">
-		{#each Object.entries(master.devices) as [id, d] (id)}
+		{#each Object.entries(coordinator.devices) as [id, d] (id)}
 			<Card.Root>
 				<Card.Header>
 					<Card.Title><h2 class="flex flex-wrap items-center gap-2 text-lg">
@@ -327,7 +327,7 @@
 						{#each d.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
 					</h2></Card.Title>
 					<Card.Description class="break-all">
-						{d.address}{d.deployedVersion ? ` · ${m.master_firmware_version({ version: d.deployedVersion })}` : ''}{d.failedVersion ? ` · ${m.master_firmware_failed({ version: d.failedVersion })}` : ''}
+						{d.address}{d.deployedVersion ? ` · ${m.coordinator_firmware_version({ version: d.deployedVersion })}` : ''}{d.failedVersion ? ` · ${m.coordinator_firmware_failed({ version: d.failedVersion })}` : ''}
 					</Card.Description>
 				</Card.Header>
 				<Card.Content class="grid gap-4">
@@ -335,30 +335,30 @@
 						{#if d.status === 'configured'}
 							<Button busy={busyOn('acceptDevice', { id })}
 								onclick={() => {
-									ask(m.master_accept(), m.master_confirm_accept_device({ id }), () => act('acceptDevice', { id }, m.master_done({ action: 'acceptDevice', subject: id })));
+									ask(m.coordinator_accept(), m.coordinator_confirm_accept_device({ id }), () => act('acceptDevice', { id }, m.coordinator_done({ action: 'acceptDevice', subject: id })));
 									asking!.key = d.key ?? '';
 								}}
-								>{m.master_accept()}<span class="sr-only"> {id}</span></Button
+								>{m.coordinator_accept()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
 						{#if d.status === 'failed'}
-							<Button busy={busyOn('acknowledgeFailure', { id })} variant="outline" onclick={() => ask(m.master_ack(), m.master_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, m.master_done({ action: 'acknowledgeFailure', subject: id })))}
-								>{m.master_ack()}<span class="sr-only"> {id}</span></Button
+							<Button busy={busyOn('acknowledgeFailure', { id })} variant="outline" onclick={() => ask(m.coordinator_ack(), m.coordinator_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, m.coordinator_done({ action: 'acknowledgeFailure', subject: id })))}
+								>{m.coordinator_ack()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
 						{#if d.deployedVersion}
 							<Button busy={busyOn('undeployDevice', { id })}
 								variant="outline"
 								class="border-destructive text-destructive"
-								onclick={() => ask(m.master_undeploy(), m.master_confirm_undeploy({ id }), () => act('undeployDevice', { id }, m.master_done({ action: 'undeployDevice', subject: id })), true)}
-								>{m.master_undeploy()}<span class="sr-only"> {id}</span></Button
+								onclick={() => ask(m.coordinator_undeploy(), m.coordinator_confirm_undeploy({ id }), () => act('undeployDevice', { id }, m.coordinator_done({ action: 'undeployDevice', subject: id })), true)}
+								>{m.coordinator_undeploy()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
 					</div>
 					{#if firmwareApps.length > 0}
 						<div class="flex flex-wrap items-end gap-2">
 							<Field.Field class="w-auto">
-								<Field.Label for="fw-{id}">{m.master_firmware()}</Field.Label>
+								<Field.Label for="fw-{id}">{m.coordinator_firmware()}</Field.Label>
 								<NativeSelect.Root id="fw-{id}" bind:value={firmware[id]}>
 									<NativeSelect.Option value="" disabled selected>{m.card_choose()}</NativeSelect.Option>
 									{#each firmwareApps as app (app)}<NativeSelect.Option value={app}>{app}</NativeSelect.Option>{/each}
@@ -370,17 +370,17 @@
 								busy={busyOn('deployDevice', { id, app: firmware[id] })}
 								onclick={() => {
 									const app = firmware[id];
-									ask(m.master_deploy_firmware(), m.master_confirm_deploy_device({ id, app }), () => act('deployDevice', { id, app }, m.master_done({ action: 'deployDevice', subject: id })));
-								}}>{m.master_deploy_firmware()}<span class="sr-only"> {id}</span></Button
+									ask(m.coordinator_deploy_firmware(), m.coordinator_confirm_deploy_device({ id, app }), () => act('deployDevice', { id, app }, m.coordinator_done({ action: 'deployDevice', subject: id })));
+								}}>{m.coordinator_deploy_firmware()}<span class="sr-only"> {id}</span></Button
 							>
 						</div>
 					{/if}
 					<form onsubmit={(e) => saveDeviceTags(e, id)} class="grid max-w-lg gap-2">
 						<Field.Field>
-							<Field.Label for="dtags-{id}">{m.master_tags()}</Field.Label>
+							<Field.Label for="dtags-{id}">{m.coordinator_tags()}</Field.Label>
 							<Input id="dtags-{id}" value={deviceTags[id] ?? (d.tags ?? []).join(', ')} oninput={(e) => (deviceTags[id] = e.currentTarget.value)} autocomplete="off" />
 						</Field.Field>
-						<Button type="submit" variant="outline" class="justify-self-start">{m.master_tags_save()}<span class="sr-only"> {id}</span></Button>
+						<Button type="submit" variant="outline" class="justify-self-start">{m.coordinator_tags_save()}<span class="sr-only"> {id}</span></Button>
 					</form>
 				</Card.Content>
 			</Card.Root>
@@ -392,16 +392,16 @@
 	<Tabs.Content value="events">
 		<Card.Root class="py-0">
 			<Table.Root>
-				<Table.Caption class="sr-only">{m.master_events()}</Table.Caption>
+				<Table.Caption class="sr-only">{m.coordinator_events()}</Table.Caption>
 				<Table.Header>
 					<Table.Row>
-						<Table.Head>{m.master_when()}</Table.Head>
-						<Table.Head>{m.master_event()}</Table.Head>
-						<Table.Head>{m.master_subject()}</Table.Head>
+						<Table.Head>{m.coordinator_when()}</Table.Head>
+						<Table.Head>{m.coordinator_event()}</Table.Head>
+						<Table.Head>{m.coordinator_subject()}</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
-					{#each master.events as ev, i (i)}
+					{#each coordinator.events as ev, i (i)}
 						<Table.Row>
 							<Table.Cell><time datetime={ev.time}>{new Date(ev.time).toLocaleString()}</time></Table.Cell>
 							<Table.Cell class="font-mono">{ev.event}</Table.Cell>
@@ -418,25 +418,25 @@
 	<Tabs.Content value="access">
 		<Card.Root class="max-w-xl">
 			<Card.Header>
-				<Card.Title><h2 class="text-lg">{m.master_address()}</h2></Card.Title>
-				<Card.Description>{master.found ? m.master_found_at({ url: master.url }) : m.master_not_found({ id: master.id })}</Card.Description>
+				<Card.Title><h2 class="text-lg">{m.coordinator_address()}</h2></Card.Title>
+				<Card.Description>{coordinator.found ? m.coordinator_found_at({ url: coordinator.url }) : m.coordinator_not_found({ id: coordinator.id })}</Card.Description>
 			</Card.Header>
 			<Card.Content>
 				<form onsubmit={saveAddress} class="grid gap-3" novalidate>
 					<Field.Field data-invalid={addressError ? true : undefined}>
-						<Field.Label for="master-address">{m.master_address()}</Field.Label>
+						<Field.Label for="coordinator-address">{m.coordinator_address()}</Field.Label>
 						<Input
-							id="master-address"
+							id="coordinator-address"
 							type="url"
 							inputmode="url"
 							spellcheck="false"
 							bind:value={addressInput}
 							autocomplete="off"
-							aria-describedby="master-address-help master-address-error"
+							aria-describedby="coordinator-address-help coordinator-address-error"
 							aria-invalid={addressError ? 'true' : undefined}
 						/>
-						<Field.Description id="master-address-help">{m.master_address_help()}</Field.Description>
-						<p id="master-address-error" class="font-semibold text-destructive empty:hidden" role="alert">{addressError}</p>
+						<Field.Description id="coordinator-address-help">{m.coordinator_address_help()}</Field.Description>
+						<p id="coordinator-address-error" class="font-semibold text-destructive empty:hidden" role="alert">{addressError}</p>
 					</Field.Field>
 					<Button type="submit" class="justify-self-start">{m.edit_save()}</Button>
 				</form>
@@ -450,12 +450,12 @@
 		{#if log}
 			{@const shown = log.lines.filter((l) => !log!.filter || l.toLowerCase().includes(log!.filter.toLowerCase()))}
 			<Sheet.Header>
-				<Sheet.Title>{m.master_log_of({ app: log.app, time: log.at })}</Sheet.Title>
+				<Sheet.Title>{m.coordinator_log_of({ app: log.app, time: log.at })}</Sheet.Title>
 				<Sheet.Description>{log.node}</Sheet.Description>
 			</Sheet.Header>
 			<div class="flex items-end gap-2 px-4">
 				<Field.Field class="flex-1">
-					<Field.Label for="log-filter">{m.master_filter()}</Field.Label>
+					<Field.Label for="log-filter">{m.coordinator_filter()}</Field.Label>
 					<Input id="log-filter" bind:value={log.filter} autocomplete="off" />
 				</Field.Field>
 				<Button variant="outline" busy={logLoading} onclick={() => openLog(log!.node, log!.app)}>{logLoading ? m.refreshing() : m.refresh()}</Button>

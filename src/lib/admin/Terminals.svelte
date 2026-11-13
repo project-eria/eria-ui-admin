@@ -244,7 +244,7 @@
 					<Table.Head>{m.terminal_kind()}</Table.Head>
 					<Table.Head>{m.terminal_zone()}</Table.Head>
 					<Table.Head>{m.terminal_state()}</Table.Head>
-					<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>

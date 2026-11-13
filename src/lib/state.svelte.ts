@@ -15,11 +15,11 @@ export const app = $state({
 	/** Servers found on the LAN. */
 	servers: [] as Found[],
 	/** Servers added on this terminal, one of them in use (NETWORK-PLAN §3.6);
-	 * in eria-ui-admin, masters, with the server found from each. */
+	 * in eria-ui-admin, coordinators, with the server found from each. */
 	saved: [] as SavedServer[],
-	/** eria-ui-admin: masters found on the LAN, on every ERIA network. */
-	masters: [] as Found[],
-	/** eria-ui-admin: choosing another master (the wizard is open). */
+	/** eria-ui-admin: coordinators found on the LAN, on every ERIA network. */
+	coordinators: [] as Found[],
+	/** eria-ui-admin: choosing another coordinator (the wizard is open). */
 	choosing: false,
 	services: [] as Service[],
 	/** Every page (PLAN §5.000: the same on every terminal). */
@@ -119,7 +119,7 @@ client.onServers = (servers) => {
 let autoChoice = true;
 
 async function autoChoose() {
-	if (ADMIN) return; // eria-ui-admin connects to masters, not to the servers found
+	if (ADMIN) return; // eria-ui-admin connects to coordinators, not to the servers found
 	if (!autoChoice || app.server !== null || app.servers.length !== 1) return;
 	autoChoice = false;
 	await chooseServer(app.servers[0].url, proposedName(app.servers[0])).catch(() => {}); // refused: the screen stays
@@ -131,7 +131,7 @@ export const previous = $state({ server: null as string | null });
 /** Back to the choice screen, without choosing for the person anymore. */
 export function changeServer() {
 	autoChoice = false;
-	if (ADMIN) return void (app.choosing = true); // the master in use stays until another is chosen
+	if (ADMIN) return void (app.choosing = true); // the coordinator in use stays until another is chosen
 	previous.server = app.server ?? null;
 	app.server = null;
 	app.refused = null;
@@ -241,22 +241,22 @@ export async function switchServer(id: string) {
 	if (ADMIN) void locate();
 }
 
-// --- eria-ui-admin: masters, and the eria-ui-server found from each ---
+// --- eria-ui-admin: coordinators, and the eria-ui-server found from each ---
 
-/** Looks for the masters on the LAN (a few seconds). */
-export async function findMasters() {
-	const found = await client.findMasters();
-	app.masters = found.map((f) => ({ name: f.node ?? new URL(f.url).hostname, url: f.url, network: f.network }));
+/** Looks for the coordinators on the LAN (a few seconds). */
+export async function findCoordinators() {
+	const found = await client.findCoordinators();
+	app.coordinators = found.map((f) => ({ name: f.node ?? new URL(f.url).hostname, url: f.url, network: f.network }));
 }
 
-/** Uses a master: the saved one with this address, else a new one. */
-export async function chooseMaster(url: string, name: string, color: string) {
-	const known = app.saved.find((s) => s.masterUrl === url.replace(/\/+$/, ''));
-	const id = known?.id ?? (await client.addMaster(url, name, color)).id; // rejects with the reason when unusable
+/** Uses a coordinator: the saved one with this address, else a new one. */
+export async function chooseCoordinator(url: string, name: string, color: string) {
+	const known = app.saved.find((s) => s.coordinatorUrl === url.replace(/\/+$/, ''));
+	const id = known?.id ?? (await client.addCoordinator(url, name, color)).id; // rejects with the reason when unusable
 	await switchServer(id);
 }
 
-/** Finds the server of the master in use and connects to it. */
+/** Finds the server of the coordinator in use and connects to it. */
 export async function locate() {
 	if (!currentServer()) return;
 	const url = await client.locateServer().catch(() => null);

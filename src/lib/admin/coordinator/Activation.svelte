@@ -2,7 +2,7 @@
 	// The activation (design « Écrans activation », AUTH-DESIGN §4.7 step
 	// 5i): what the house needs first, then each node (all its apps at once)
 	// and each device, their state and what will be refused once activated,
-	// read from auth's rights and the master's inventory. Activating and
+	// read from auth's rights and the coordinator's inventory. Activating and
 	// setting the time are orders the admin validates on the phone or with
 	// the YubiKey; there is no way back.
 	import { onMount } from 'svelte';
@@ -16,7 +16,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, type ThingRights } from '#lib/client/eria.ts';
-	import { act, master } from './master.svelte.ts';
+	import { act, coordinator } from './coordinator.svelte.ts';
 	import RestoreAuth from './RestoreAuth.svelte';
 	import type { DeviceGuard } from './types.ts';
 	import { ago, dateTime, day } from '#lib/time.ts';
@@ -29,7 +29,7 @@
 		authError?: string;
 		authDown?: boolean;
 		lastBackup?: number;
-		masterNode?: string;
+		coordinatorNode?: string;
 	}
 	interface InventoryEntry {
 		id: string;
@@ -53,8 +53,8 @@
 	async function load() {
 		try {
 			const [h, inv, list] = await Promise.all([
-				client.masterRead('activation'),
-				client.masterRead('inventory').catch(() => []),
+				client.coordinatorRead('activation'),
+				client.coordinatorRead('inventory').catch(() => []),
 				client.thingRights().catch(() => [])
 			]);
 			house = (h ?? {}) as HouseState;
@@ -82,19 +82,19 @@
 	}
 
 	const nodes = $derived(
-		Object.entries(master.nodes)
+		Object.entries(coordinator.nodes)
 			.sort(([a], [b]) => a.localeCompare(b))
 			.map(([name, n]) => ({ name, down: n.status === 'down', generation: n.activation, apps: Object.keys(n.apps ?? {}).sort(), refused: refusedOn(name) }))
 	);
 	const devices = $derived(
-		Object.entries(master.devices)
+		Object.entries(coordinator.devices)
 			.sort(([a], [b]) => a.localeCompare(b))
 			.map(([name, d]) => ({ name, down: d.status === 'unreachable', guard: d.guard, refused: refusedOn(name) }))
 	);
 
 	// A generation is the keyset's issue time in milliseconds.
 	const keysOf = (generation: number) => day(generation / 1000);
-	// Behind the master's keyset (a restore of auth it missed): refuses the
+	// Behind the coordinator's keyset (a restore of auth it missed): refuses the
 	// new tokens until activated again (§4.2).
 	const stale = (generation: number) => !!house.keyset && generation > 0 && generation < house.keyset.generation;
 
@@ -188,7 +188,7 @@
 	<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 	{#if house.authDown}
-		<RestoreAuth lastBackup={house.lastBackup} masterNode={house.masterNode} onerror={(text) => (error = text)} />
+		<RestoreAuth lastBackup={house.lastBackup} coordinatorNode={house.coordinatorNode} onerror={(text) => (error = text)} />
 	{/if}
 
 	<section aria-labelledby="activation-before" class="grid gap-3 rounded-xl border bg-card px-5 py-4">
@@ -213,7 +213,7 @@
 					<Table.Head>{m.activation_apps()}</Table.Head>
 					<Table.Head>{m.activation_state()}</Table.Head>
 					<Table.Head>{m.activation_refused()}</Table.Head>
-					<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
@@ -258,7 +258,7 @@
 					<Table.Head>{m.activation_device()}</Table.Head>
 					<Table.Head>{m.activation_state()}</Table.Head>
 					<Table.Head>{m.activation_refused()}</Table.Head>
-					<Table.Head><span class="sr-only">{m.master_actions()}</span></Table.Head>
+					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
