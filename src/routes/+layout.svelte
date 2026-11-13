@@ -23,7 +23,6 @@
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import LogInIcon from '@lucide/svelte/icons/log-in';
-	import HexagonIcon from '@lucide/svelte/icons/hexagon';
 	import ServerIcon from '@lucide/svelte/icons/server';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -222,7 +221,7 @@
 {/snippet}
 
 {#snippet brand()}
-	<span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground" aria-hidden="true"><HexagonIcon /></span>
+	<img src="/app-icon.svg" alt="" class="size-8 shrink-0 rounded-lg" />
 	<span class="grid flex-1 text-left leading-tight">
 		<span class="truncate font-semibold">{title()}</span>
 		<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
