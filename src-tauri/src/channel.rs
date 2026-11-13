@@ -835,8 +835,12 @@ impl Channel {
         self.admin.lock().unwrap().is_some()
     }
 
+    /// Ends the admin session here (signed out, or auth ended it: 5 min
+    /// without a gesture); the interface goes back to the sign-in.
     pub fn admin_close(&self) {
-        *self.admin.lock().unwrap() = None;
+        if self.admin.lock().unwrap().take().is_some() {
+            let _ = self.app.emit("eria://admin", false);
+        }
     }
 
     /// The admin token, renewed when old. A gesture of the person keeps the

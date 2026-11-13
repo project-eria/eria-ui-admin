@@ -384,6 +384,8 @@ export class EriaClient {
 	onTerminal: (terminal: Terminal) => void = () => {};
 	/** A version of the app checked and ready to install (AUTH-DESIGN §3.4). */
 	onUpdate: (version: string) => void = () => {};
+	/** eria-ui-admin: the admin session ended (auth closed it, or signed out). */
+	onAdminClosed: () => void = () => {};
 	/** The version ready to install, once checked; none on a phone. */
 	updateReady(): Promise<string | null> {
 		return this.transport.call('update_ready');
@@ -419,6 +421,7 @@ export class EriaClient {
 			on<string>('eria://yubikey', () => this.onYubikeyTouch());
 			on<Profile | null>('eria://profile', (profile) => this.onProfile(profile));
 			on<string>('eria://update', (version) => this.onUpdate(version));
+			on<boolean>('eria://admin', () => this.onAdminClosed());
 		}
 		const [cached, connected, enrollment] = await Promise.all([
 			this.transport.call<Cached>('cached'),

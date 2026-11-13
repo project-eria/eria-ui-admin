@@ -65,6 +65,10 @@ export async function loadServices() {
 	}
 }
 
+// The admin session ended: the screens give way to the sign-in.
+client.onAdminClosed = () => {
+	app.admin = false;
+};
 client.onProfile = (profile) => {
 	const changed = profile?.id !== app.me?.id || profile?.level !== app.me?.level;
 	app.me = profile;
