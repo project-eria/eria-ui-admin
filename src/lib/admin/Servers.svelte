@@ -146,6 +146,15 @@
 			return url;
 		}
 	}
+
+	// host:port, without the scheme: the card names each address by its role instead.
+	function addressOf(url: string) {
+		try {
+			return new URL(url).host;
+		} catch {
+			return url;
+		}
+	}
 </script>
 
 <div class="flex flex-wrap items-end gap-2">
@@ -165,8 +174,13 @@
 			<span class="grid min-w-0 flex-1">
 				<span class="font-semibold break-words">{s.name}</span>
 				<!-- Entries from before the masters: their master is found from their server. -->
-				<span class={['text-sm break-all text-muted-foreground', s.masterUrl && 'font-mono']}>{s.masterUrl ?? m.master_by_server()}</span>
-				<span class="text-sm text-muted-foreground">{s.url ? m.master_server({ url: s.url }) : m.master_server_none()}</span>
+				<span class="text-sm break-all text-muted-foreground">
+					{#if s.masterUrl}{m.master_label()} <span class="font-mono">{addressOf(s.masterUrl)}</span>{:else}{m.master_by_server()}{/if}
+				</span>
+				<!-- No scheme: the app always reaches its server over wss, whatever discovery says. -->
+				<span class="text-sm break-all text-muted-foreground">
+					{#if s.url}{m.master_server()} <span class="font-mono">{addressOf(s.url)}</span>{:else}{m.master_server_none()}{/if}
+				</span>
 			</span>
 			{#if s.current}
 				<Badge variant="secondary">{m.server_current()}</Badge>
