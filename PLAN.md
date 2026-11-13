@@ -1109,7 +1109,7 @@ Dans eria-ui-server :
   (remplace PACKS.md).
 - **Clés** (`src-tauri/keys/`) : **clé de test** sans mot de passe, versionnée, acceptée par
   les builds de développement seulement ; **clé de mise à jour** générée par Cédric le 2026-10-16
-  (`pnpm tauri signer generate -w ~/.tauri/eria.key`, id `1A35D5889AD48DDA`) : privée dans
+  (`pnpm tauri signer generate -w ~/.tauri/eria.key`, id `FFEFB02551C150E5` depuis le 2026-11-13, la clé `1A35D5889AD48DDA` du 2026-10-16 ayant perdu son mot de passe) : privée dans
   `~/.tauri/eria.key` sur son Mac (jamais dans un dépôt, copie au coffre), publique copiée dans
   `src-tauri/keys/themes.key.pub` — les builds publiés n'acceptent qu'elle
   (`src-tauri/keys/README.md`).
