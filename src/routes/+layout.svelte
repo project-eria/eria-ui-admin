@@ -65,6 +65,10 @@
 	const signedIn = $derived(ADMIN ? app.admin : app.me != null && (app.me.level ?? 9) < 9);
 	// eria-ui-admin: the admin session; eria-ui-app: the parents, who manage the pages.
 	const isAdmin = $derived(ADMIN ? app.admin : canManagePages());
+	// Who may change the server: the admin; in eria-ui-app, a terminal not
+	// enrolled yet (it reaches nothing) or a signed-in parent (level 1). A
+	// screen in a hallway, with nobody or a child signed in, keeps its server.
+	const canSwitch = $derived(ADMIN ? isAdmin : ['none', 'pending', 'expired'].includes(app.enrollment ?? '') || canManagePages());
 	// This terminal is not enrolled with auth yet, or waits for the admin.
 	const enrolling = $derived(!!app.server && (app.enrollment === 'none' || app.enrollment === 'pending' || app.enrollment === 'expired'));
 	const server = $derived(currentServer());
@@ -383,8 +387,8 @@
 			<Sidebar.Header>
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
-						<!-- The server in use, for everyone; level 0 switches from here (NETWORK-PLAN §3.6). -->
-						{#if ADMIN && isAdmin && app.saved.length}
+						<!-- The server in use, for everyone; who may switch does it from here (NETWORK-PLAN §3.6). -->
+						{#if canSwitch && app.saved.length}
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
 									{#snippet child({ props })}
@@ -396,7 +400,7 @@
 									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content align="start" class="min-w-64">
-									<DropdownMenu.Label>{m.nav_coordinators()}</DropdownMenu.Label>
+									<DropdownMenu.Label>{ADMIN ? m.nav_coordinators() : m.nav_servers()}</DropdownMenu.Label>
 									<DropdownMenu.RadioGroup value={server?.id} onValueChange={(id) => id && id !== server?.id && void switchServer(id)}>
 										{#each app.saved as s (s.id)}
 											<DropdownMenu.RadioItem value={s.id} class="gap-2">
@@ -407,8 +411,8 @@
 									</DropdownMenu.RadioGroup>
 									<DropdownMenu.Separator />
 									<DropdownMenu.Group>
-										<DropdownMenu.Item onSelect={() => goto('/servers?add')}><PlusIcon />{m.server_add_more()}</DropdownMenu.Item>
-										<DropdownMenu.Item onSelect={() => goto('/servers')}><SettingsIcon />{m.server_manage()}</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={() => (ADMIN ? goto('/servers?add') : changeServer())}><PlusIcon />{m.server_add_more()}</DropdownMenu.Item>
+										{#if ADMIN}<DropdownMenu.Item onSelect={() => goto('/servers')}><SettingsIcon />{m.server_manage()}</DropdownMenu.Item>{/if}
 									</DropdownMenu.Group>
 								</DropdownMenu.Content>
 							</DropdownMenu.Root>
