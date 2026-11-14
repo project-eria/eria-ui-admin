@@ -1445,5 +1445,6 @@
 	"updates_rolled_back": "Revenue à son ancienne version",
 	"updates_skipped": "Sautée",
 	"updates_late": "Pas de réponse à temps",
-	"order_setAppVersions": "Mettre à jour {count} apps"
+	"order_setAppVersions": "Mettre à jour {count} apps",
+	"journal_type_update_app": "Mise à jour : {object}"
 }
