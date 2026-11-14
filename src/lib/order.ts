@@ -56,9 +56,11 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 /** deployApp, setAppVersion: the grants this version adds, accepted with the
  * order (step 4b), and those the deployment held already. */
 export function orderGrants(f: Record<string, unknown>): { added: string[]; kept: string[] } {
-	// setAppVersions: the grants of every app, together.
-	const each = (f.apps ?? [f]) as Record<string, unknown>[];
-	const all = [...new Set(each.flatMap((a) => (a.grants ?? []) as string[]))];
-	const added = [...new Set(each.flatMap((a) => (a.grantsAdded ?? []) as string[]))];
+	// setAppVersions: each app's grants, named after the app that gets them.
+	const list = f.apps as Record<string, unknown>[] | undefined;
+	const each = list ?? [f];
+	const name = (a: Record<string, unknown>, g: string) => (list ? `${text(a.app)} · ${g}` : g);
+	const all = each.flatMap((a) => ((a.grants ?? []) as string[]).map((g) => name(a, g)));
+	const added = each.flatMap((a) => ((a.grantsAdded ?? []) as string[]).map((g) => name(a, g)));
 	return { added, kept: all.filter((g) => !added.includes(g)) };
 }
