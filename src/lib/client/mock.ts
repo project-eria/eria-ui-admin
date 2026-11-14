@@ -110,7 +110,7 @@ const td = (id: string) => {
 	return { id, title: s?.label ?? id, properties: s?.properties ?? {}, actions: s?.actions ?? {}, events: s?.events ?? {} };
 };
 
-// The level names auth keeps (AUTH-DESIGN §2.4's).
+// The level names auth keeps (AUTH-DESIGN §2.1's).
 let levels = [
 	{ level: 1, name: 'Parents' },
 	{ level: 2, name: 'Enfants' },
