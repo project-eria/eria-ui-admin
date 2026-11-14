@@ -110,6 +110,15 @@ const td = (id: string) => {
 	return { id, title: s?.label ?? id, properties: s?.properties ?? {}, actions: s?.actions ?? {}, events: s?.events ?? {} };
 };
 
+// The level names auth keeps (AUTH-DESIGN §2.4's).
+let levels = [
+	{ level: 1, name: 'Parents' },
+	{ level: 2, name: 'Enfants' },
+	{ level: 3, name: 'Amis' },
+	{ level: 4, name: 'Prestataires' },
+	{ level: 9, name: 'Invité' }
+];
+
 function op(req: Record<string, unknown>): unknown {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const v = req.value as any; // loose on purpose: pretend data
@@ -118,6 +127,8 @@ function op(req: Record<string, unknown>): unknown {
 			return services;
 		case 'contexts':
 			return [{ id: 'soir', label: 'Soirée' }];
+		case 'levels':
+			return levels;
 		case 'notices':
 			return notices.filter((n) => n.audience === 'all' || (me?.level ?? 9) < 9);
 		case 'markRead':
@@ -356,6 +367,9 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 			records = [...records, { ...v.terminal, id: `t${records.length + 1}`, status: 'active', enrolled: Date.now() / 1000, device: r.device }];
 			return records.at(-1);
 		}
+		case 'PUT /v1/config/levels':
+			levels = v;
+			return null;
 		case 'GET /v1/config':
 			return { contexts: [{ id: 'away', label: 'Absent' }, { id: 'guests', label: 'Invités' }], terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
 		case 'POST /v1/terminals':

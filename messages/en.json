@@ -378,7 +378,6 @@
 	"deploy_confirm_placement": "Change the app's placement? It may restart elsewhere.",
 	"deploy_confirm_config": "Save the configuration? The app will restart.",
 	"deploy_confirm_remove": "Remove “{app}” from every node?",
-	"level_n": "Level {level}",
 	"nav_house": "House",
 	"nav_admin": "Administration",
 	"nav_more": "More",
@@ -506,8 +505,6 @@
 	"profile_new_pin_short": "New PIN",
 	"profile_pin_keep": "Leave empty to keep the current PIN. Otherwise 4 to 8 digits.",
 	"level_admin": "Administration",
-	"level_member": "Member",
-	"level_readonly": "Read only",
 	"no_page_heading": "No page yet",
 	"no_page_text": "Sign in as an administrator to create the first page of the house. It will be shown on every terminal.",
 	"server_manual": "Type an address",
@@ -1427,5 +1424,14 @@
 	"catalog_rate_limit": "GitHub limits anonymous requests to 60 per hour, and that limit is reached. Try again in an hour, or add a read-only GitHub token in “catalog.token”, in the coordinator's configuration: the limit then becomes 5,000 requests per hour.",
 	"things_refreshed": "List up to date: {count} devices, {online} online.",
 	"coordinator_starting": "Starting…",
-	"coordinator_stopping": "Stopping…"
+	"coordinator_stopping": "Stopping…",
+	"levels_heading": "Levels",
+	"levels_help": "A lower level gives more rights. These names show wherever a level appears; they change no right.",
+	"levels_name": "Name",
+	"levels_fixed": "fixed",
+	"levels_empty": "A level without a name shows as its figure.",
+	"levels_save": "Save the names",
+	"levels_saved": "Level names saved.",
+	"levels_failed": "Names not saved: {detail}",
+	"levels_name_of": "Name of level {level}"
 }

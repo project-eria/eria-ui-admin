@@ -378,7 +378,6 @@
 	"deploy_confirm_placement": "Changer le placement de l'app ? Elle peut redémarrer ailleurs.",
 	"deploy_confirm_config": "Enregistrer la configuration ? L'app redémarrera.",
 	"deploy_confirm_remove": "Retirer « {app} » de tous les nœuds ?",
-	"level_n": "Niveau {level}",
 	"nav_house": "Maison",
 	"nav_admin": "Administration",
 	"nav_more": "Plus",
@@ -506,8 +505,6 @@
 	"profile_new_pin_short": "Nouveau code PIN",
 	"profile_pin_keep": "Laisser vide pour garder le PIN actuel. Sinon 4 à 8 chiffres.",
 	"level_admin": "Administration",
-	"level_member": "Membre",
-	"level_readonly": "Lecture seule",
 	"no_page_heading": "Aucune page pour l'instant",
 	"no_page_text": "Connectez-vous en administration pour créer la première page de la maison. Elle s'affichera sur tous les terminaux.",
 	"server_manual": "Saisir une adresse",
@@ -1427,5 +1424,14 @@
 	"catalog_rate_limit": "GitHub limite les requêtes anonymes à 60 par heure, et cette limite est atteinte. Réessayez dans une heure, ou ajoutez un jeton GitHub en lecture seule dans « catalog.token », dans la configuration du coordinator : la limite passe alors à 5 000 requêtes par heure.",
 	"things_refreshed": "Liste à jour : {count} appareils, dont {online} en ligne.",
 	"coordinator_starting": "Démarrage…",
-	"coordinator_stopping": "Arrêt…"
+	"coordinator_stopping": "Arrêt…",
+	"levels_heading": "Niveaux",
+	"levels_help": "Un niveau plus bas donne plus de droits. Ces noms s'affichent partout où un niveau apparaît ; ils ne changent aucun droit.",
+	"levels_name": "Nom",
+	"levels_fixed": "fixe",
+	"levels_empty": "Un niveau sans nom s'affiche par son chiffre.",
+	"levels_save": "Enregistrer les noms",
+	"levels_saved": "Noms des niveaux enregistrés.",
+	"levels_failed": "Noms non enregistrés : {detail}",
+	"levels_name_of": "Nom du niveau {level}"
 }

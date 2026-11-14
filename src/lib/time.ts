@@ -1,5 +1,6 @@
 // "3 days ago", initials and levels, in the app's language.
 import { getLocale } from './paraglide/runtime.js';
+import { levelNames } from '#lib/levels.svelte.ts';
 import { m } from './paraglide/messages.js';
 
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -29,9 +30,10 @@ export const initials = (name: string) =>
 		.slice(0, 2)
 		.toUpperCase();
 
-/** A level in figures and words (PLAN §5.000): only 0, 5 and 9 have a name. */
+/** A level in figures and words: 0 is the administration, 1 to 9 take the
+ * names the admin gave them (auth), a level without a name its figure. */
 export function levelLabel(level: number): string {
-	const word = (<Record<number, () => string>>{ 0: m.level_admin, 5: m.level_member, 9: m.level_readonly })[level]?.();
+	const word = level === 0 ? m.level_admin() : levelNames[level];
 	return word ? `${level} · ${word}` : String(level);
 }
 

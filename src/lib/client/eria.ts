@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { LevelName } from '#lib/levels.svelte.ts';
 import { listen } from '@tauri-apps/api/event';
 import type { Notice } from '../../sdk';
 // Client of eria-ui-server. Everything goes through the single channel held
@@ -496,6 +497,10 @@ export class EriaClient {
 	}
 	markRead(ids: string[]): Promise<boolean> {
 		return this.#request('markRead', { value: ids });
+	}
+	/** The names of the levels 1 to 9 (display only). */
+	levels(): Promise<LevelName[]> {
+		return this.#request('levels');
 	}
 	contexts(): Promise<{ id: string; label: string }[]> {
 		return this.#request('contexts');

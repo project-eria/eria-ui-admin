@@ -52,7 +52,7 @@
 	import { colorVar } from '#lib/servers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { initials } from '#lib/time.ts';
+	import { initials, levelLabel } from '#lib/time.ts';
 	import { ADMIN } from '#lib/mode.ts';
 	import OrderDialog from '#lib/admin/OrderDialog.svelte';
 	import Validations from '#lib/Validations.svelte';
@@ -197,14 +197,14 @@
 						</Avatar.Root>
 						<span class="grid flex-1 text-left leading-tight">
 							<span class="truncate font-semibold">{app.me!.name}</span>
-							<span class="truncate text-xs text-muted-foreground">{m.level_n({ level: app.me!.level ?? 9 })}</span>
+							<span class="truncate text-xs text-muted-foreground">{levelLabel(app.me!.level ?? 9)}</span>
 						</span>
 						<ChevronsUpDownIcon class="ml-auto" />
 					</Sidebar.MenuButton>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content side="top" align="start" class="min-w-56">
-				<DropdownMenu.Label>{app.me.name} · {m.level_n({ level: app.me.level ?? 9 })}</DropdownMenu.Label>
+				<DropdownMenu.Label>{app.me.name} · {levelLabel(app.me.level ?? 9)}</DropdownMenu.Label>
 				<DropdownMenu.Separator />
 				<DropdownMenu.Group>
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>

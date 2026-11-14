@@ -14,6 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { client, type PendingRequest, type Profile, type TerminalRecord } from '#lib/client/eria.ts';
+	import { levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -177,7 +178,7 @@
 						<Field.Field>
 							<Field.Label for="req-floor">{m.terminal_floor()}</Field.Label>
 							<NativeSelect.Root id="req-floor" value={String(draft.floor)} onchange={(e) => (draft.floor = Number(e.currentTarget.value))} class="w-full" aria-describedby="req-floor-help">
-								{#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as f (f)}<NativeSelect.Option value={String(f)}>{m.level_n({ level: f })}</NativeSelect.Option>{/each}
+								{#each [1, 2, 3, 4, 5, 6, 7, 8, 9] as f (f)}<NativeSelect.Option value={String(f)}>{levelLabel(f)}</NativeSelect.Option>{/each}
 							</NativeSelect.Root>
 							<Field.Description id="req-floor-help">{m.terminal_floor_help()}</Field.Description>
 						</Field.Field>

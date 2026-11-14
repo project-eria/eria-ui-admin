@@ -1,4 +1,5 @@
 // App-wide reactive state, fed by the backend client.
+import { setLevelNames } from '#lib/levels.svelte.ts';
 import { client, OpError, type EnrollmentState, type Found, type Page, type Profile, type Resources, type SavedServer, type Service, type Terminal } from './client/eria';
 import { proposedName } from './servers';
 import { setWidgetOptions } from '../widgets';
@@ -53,7 +54,8 @@ export const canManagePages = () => (app.me?.level ?? 9) <= 1;
 
 export async function loadServices() {
 	try {
-		const [services, contexts] = await Promise.all([client.services(), client.contexts()]);
+		const [services, contexts, levels] = await Promise.all([client.services(), client.contexts(), client.levels().catch(() => [])]);
+		setLevelNames(levels);
 		setWidgetOptions({ contexts, readonly: (app.me?.level ?? 9) >= 9 }); // before the services render
 		app.services = services;
 		app.error = '';
