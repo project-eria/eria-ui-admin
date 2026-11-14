@@ -1434,5 +1434,16 @@
 	"levels_saved": "Level names saved.",
 	"levels_failed": "Names not saved: {detail}",
 	"levels_name_of": "Name of level {level}",
-	"levels_open": "Levels…"
+	"levels_open": "Levels…",
+	"updates_open": "Update all ({count})",
+	"updates_heading": "Update all",
+	"updates_text": "One validation for the whole list. The apps are updated one at a time; an app that does not come back returns to its version, and the next ones go on.",
+	"updates_go": "Update {count} apps",
+	"updates_waiting": "Waiting",
+	"updates_running": "Running",
+	"updates_done": "Done",
+	"updates_rolled_back": "Back to its former version",
+	"updates_skipped": "Skipped",
+	"updates_late": "No answer in time",
+	"order_setAppVersions": "Update {count} apps"
 }

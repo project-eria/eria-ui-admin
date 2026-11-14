@@ -9,6 +9,7 @@ const text = (v: unknown) => (v == null ? '' : String(v));
 const short = (v: unknown) => text(v).slice(0, 4) + ' ' + text(v).slice(4, 8);
 
 export function orderSummary(verb: string, f: Record<string, unknown>): string {
+	if (verb === 'setAppVersions') return m.order_setAppVersions({ count: ((f.apps ?? []) as unknown[]).length });
 	const key = verb === 'eraseAuthJournal' && f.all === true ? 'order_eraseAuthJournalAll' : `order_${verb}`;
 	const says = (m as unknown as Record<string, (p: Record<string, string>) => string>)[key];
 	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node), until: text(f.until) }) : verb;
@@ -25,6 +26,11 @@ export function platformLabel(target: string): string {
 /** The signed facts, fingerprints shortened: artifacts by platform, sha256, configHash. */
 export function orderDetails(f: Record<string, unknown>): [string, string][] {
 	const rows: [string, string][] = [];
+	// setAppVersions: each app, from its version to the new one, its first binary.
+	for (const a of (f.apps ?? []) as Record<string, unknown>[]) {
+		const first = Object.values((a.assets ?? {}) as Record<string, { sha256: string }>)[0];
+		rows.push([text(a.app), `${text(a.from)} → ${text(a.version)}${first ? ` · ${short(first.sha256)}` : ''}`]);
+	}
 	for (const [platform, a] of Object.entries((f.assets ?? {}) as Record<string, { sha256: string }>)) rows.push([platform, short(a.sha256)]);
 	if (f.sha256) rows.push(['sha256', short(f.sha256)]);
 	// publishAppRelease: each computer's package (AUTH-DESIGN §3.4).
@@ -50,7 +56,9 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 /** deployApp, setAppVersion: the grants this version adds, accepted with the
  * order (step 4b), and those the deployment held already. */
 export function orderGrants(f: Record<string, unknown>): { added: string[]; kept: string[] } {
-	const all = (f.grants ?? []) as string[];
-	const added = (f.grantsAdded ?? []) as string[];
+	// setAppVersions: the grants of every app, together.
+	const each = (f.apps ?? [f]) as Record<string, unknown>[];
+	const all = [...new Set(each.flatMap((a) => (a.grants ?? []) as string[]))];
+	const added = [...new Set(each.flatMap((a) => (a.grantsAdded ?? []) as string[]))];
 	return { added, kept: all.filter((g) => !added.includes(g)) };
 }

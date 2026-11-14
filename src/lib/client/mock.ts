@@ -110,6 +110,8 @@ const td = (id: string) => {
 	return { id, title: s?.label ?? id, properties: s?.properties ?? {}, actions: s?.actions ?? {}, events: s?.events ?? {} };
 };
 
+// The last « tout mettre à jour » of the coordinator (property updates).
+let mockUpdates: { running: boolean; items: { app: string; from: string; version: string; state: string }[] } = { running: false, items: [] };
 // The level names auth keeps (AUTH-DESIGN §2.1's).
 let levels = [
 	{ level: 1, name: 'Parents' },
@@ -193,6 +195,8 @@ let lastOrder: { verb: string; facts: Record<string, unknown> } | null = null;
 function coordinatorAction(name: string): unknown {
 	const now = new Date().toISOString();
 	switch (name) {
+		case 'updates':
+			return mockUpdates;
 		case 'readAppReleases': {
 			const t = (sha: string) => ({ file: 'ERIA.app.tar.gz', sha256: sha, signature: 'x' });
 			return {
@@ -243,11 +247,13 @@ function coordinatorAction(name: string): unknown {
 				refreshedAt: now,
 				apps: {
 					'gateway-knx': { title: 'Passerelle KNX', kind: 'gateway', description: 'Expose les groupes KNX comme Things.', versions: [{ version: '1.9.0', source: 'github', date: now, platforms: ['linux/arm64'], notes: '- Nouveau : scènes KNX\n- Correctif : reconnexion du bus' }, { version: '1.8.2', source: 'github', platforms: ['linux/arm64'], notes: '- Correctif : télégrammes perdus' }] },
-					'service-weather': { title: 'Météo OWM', kind: 'service', description: 'Prévisions OpenWeatherMap.', versions: [{ version: '1.0.0', source: 'github', platforms: ['linux/arm64'], configTemplate: 'apiKey: <à remplir>' }] }
+					'service-weather': { title: 'Météo OWM', kind: 'service', description: 'Prévisions OpenWeatherMap.', versions: [{ version: '1.1.0', source: 'github', platforms: ['linux/arm64'], notes: '- Nouveau : alertes de vent' }, { version: '1.0.0', source: 'github', platforms: ['linux/arm64'], configTemplate: 'apiKey: <à remplir>' }] }
 				}
 			};
 		case 'events':
 			return [{ time: now, event: 'deployApp', subject: 'gateway-knx' }];
+		case 'deployments':
+			return { 'gateway-knx': { version: '1.8.2', placement: { node: 'pi-garage' } }, 'service-weather': { version: '1.0.0', placement: { node: 'technique' } } };
 		case 'readAppLog':
 			return '09:41:02 starting\n09:41:03 error: td not found\n09:41:08 giving up';
 		default:
@@ -512,6 +518,13 @@ export function mockRust() {
 						const target = v.node ? { node: v.node } : { device: v.id };
 						return { order: { id: 'ch4', phone: 'o4', verb: a.name, facts: v.time ? { ...target, time: v.time } : { ...target, generation: Date.UTC(2026, 10, 3) } } };
 					}
+					if (a.name === 'setAppVersions') {
+						const list = ((a.value as { apps: { app: string; version: string }[] }).apps ?? []).map((x) => ({
+							app: x.app, version: x.version, from: '1.0.0', configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { sha256: '51d1d871a4bc0149' } }, grants: [], grantsAdded: []
+						}));
+						lastOrder = { verb: 'setAppVersions', facts: { apps: list } };
+						return { order: { id: 'ch6', phone: 'o6', verb: a.name, facts: { apps: list } } };
+					}
 					if (a.name === 'publishAppRelease')
 						return { order: { id: 'ch3', phone: 'o3', verb: a.name, facts: { version: (a.value as Record<string, unknown>).version, targets: { 'darwin-aarch64': '5e1a90c4aa', 'windows-x86_64': 'b27f3d08bb', 'linux-x86_64': '0c9ea611cc' } } } };
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
@@ -522,6 +535,19 @@ export function mockRust() {
 						const o = lastOrder;
 						lastOrder = null;
 						if (o?.verb === 'restoreAuth') return { node: o.facts.node, step: 'fingerprint' };
+						if (o?.verb === 'setAppVersions') {
+							// One app every 2 s; the second one fails its health gate.
+							const items = (o.facts.apps as { app: string; from: string; version: string }[]).map((x) => ({ app: x.app, from: x.from, version: x.version, state: 'waiting' }));
+							mockUpdates = { running: true, items };
+							items.forEach((it, i) => {
+								setTimeout(() => (it.state = 'running'), 2000 * i);
+								setTimeout(() => {
+									it.state = i === 1 ? 'rolledBack' : 'done';
+									if (i === items.length - 1) mockUpdates.running = false;
+								}, 2000 * i + 1800);
+							});
+							return { started: items.length };
+						}
 						if (o?.verb === 'authKeyset') {
 							if (!RESTORED_KID.startsWith(String(o.facts.fingerprint))) throw new Error(`fingerprint differs: the node answered ${RESTORED_KID}, nothing signed`);
 							return { node: o.facts.node, nodes: ['core1', 'core3'], missedNodes: [], devices: ['eria-a37e7c'], missedDevices: ['eria-1b22f0'] };

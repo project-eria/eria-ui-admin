@@ -1434,5 +1434,16 @@
 	"levels_saved": "Noms des niveaux enregistrés.",
 	"levels_failed": "Noms non enregistrés : {detail}",
 	"levels_name_of": "Nom du niveau {level}",
-	"levels_open": "Niveaux…"
+	"levels_open": "Niveaux…",
+	"updates_open": "Tout mettre à jour ({count})",
+	"updates_heading": "Tout mettre à jour",
+	"updates_text": "Une seule validation pour toute la liste. Les apps sont mises à jour une par une ; une app qui ne repart pas revient à sa version, et les suivantes continuent.",
+	"updates_go": "Mettre à jour {count} apps",
+	"updates_waiting": "En attente",
+	"updates_running": "En cours",
+	"updates_done": "Faite",
+	"updates_rolled_back": "Revenue à son ancienne version",
+	"updates_skipped": "Sautée",
+	"updates_late": "Pas de réponse à temps",
+	"order_setAppVersions": "Mettre à jour {count} apps"
 }

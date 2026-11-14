@@ -1087,6 +1087,13 @@ fn order_reason(verb: &str, facts: &Value) -> String {
     let what = match verb {
         "deployApp" => format!("Déployer {} {}", f("app"), f("version")),
         "setAppVersion" => format!("Passer {} en version {}", f("app"), f("version")),
+        // Every app and its version: Face ID shows the whole list it signs.
+        "setAppVersions" => {
+            let apps: Vec<String> = facts["apps"].as_array().map(|l| l.iter()
+                .map(|a| format!("{} {}", a["app"].as_str().unwrap_or("?"), a["version"].as_str().unwrap_or("?")))
+                .collect()).unwrap_or_default();
+            format!("Mettre à jour {} apps : {}", apps.len(), apps.join(", "))
+        }
         "setAppConfig" => format!("Écrire la configuration de {}", f("app")),
         "setAppPlacement" => format!("Déplacer {}", f("app")),
         "deployDevice" => format!("Installer {} {} sur l'appareil {}", f("app"), f("version"), f("device")),

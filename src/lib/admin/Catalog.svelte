@@ -13,7 +13,9 @@
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { act, follow, coordinator } from '#lib/admin/coordinator/coordinator.svelte.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { client } from '#lib/client/eria.ts';
+	import { act, follow, refresh, coordinator } from '#lib/admin/coordinator/coordinator.svelte.ts';
 	import { catalogStatus, placements, validations } from '#lib/admin/coordinator/catalog.ts';
 	import DeployPanel from '#lib/admin/coordinator/DeployPanel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -49,6 +51,45 @@
 
 	onMount(follow);
 
+	// « Tout mettre à jour »: the deployed apps with a newer official version
+	// (a validation build is updated alone), in one order validated once; the
+	// coordinator changes them one at a time and tells how far (updates).
+	type Run = { running: boolean; items: { app: string; from: string; version: string; state: string; detail?: string }[] };
+	const updatable = $derived(
+		apps.filter((a) => a.state.kind === 'update' && coordinator.deployments[a.name] && !coordinator.deployments[a.name].version.includes('-'))
+	);
+	let updatingAll = $state(false);
+	let excluded = $state<string[]>([]);
+	let run = $state<Run | null>(null);
+	let runError = $state('');
+	const chosen = $derived(updatable.filter((a) => !excluded.includes(a.name)));
+	const notesOf = (a: (typeof apps)[number]) => (a.state.kind === 'update' ? a.app.versions.find((v) => v.version === (a.state as { latest: string }).latest)?.notes?.trim() : '');
+	const stateLabel = (s: string) =>
+		(<Record<string, () => string>>{ waiting: m.updates_waiting, running: m.updates_running, done: m.updates_done, rolledBack: m.updates_rolled_back, skipped: m.updates_skipped, late: m.updates_late })[s]?.() ?? s;
+
+	function openUpdateAll() {
+		excluded = [];
+		run = null;
+		runError = '';
+		updatingAll = true;
+	}
+	async function updateAll(e: SubmitEvent) {
+		e.preventDefault();
+		runError = '';
+		try {
+			await act('setAppVersions', { apps: chosen.map((a) => ({ app: a.name, version: (a.state as { latest: string }).latest })) });
+		} catch (err) {
+			runError = err instanceof Error ? err.message : String(err);
+			return;
+		}
+		// Follows the run until its last app.
+		do {
+			run = (await client.coordinatorRead('updates').catch(() => run)) as Run;
+			if (run?.running) await new Promise((r) => setTimeout(r, 3000));
+		} while (run?.running);
+		await refresh();
+	}
+
 	/** A refresh error in plain words: GitHub's unauthenticated limit says what to do. */
 	const rateLimited = (detail: string) => /rate limit/i.test(detail);
 	const refreshError = (detail: string) => (rateLimited(detail) ? m.catalog_rate_limit() : m.catalog_refresh_failed({ detail }));
@@ -75,6 +116,7 @@
 			{coordinator.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(coordinator.catalog.refreshedAt).toLocaleString() }) : ''}
 		</p>
 	</div>
+	{#if updatable.length}<Button onclick={openUpdateAll}>{m.updates_open({ count: updatable.length })}</Button>{/if}
 	<Button variant="outline" busy={refreshing} onclick={refreshCatalog}><RefreshCwIcon />{refreshing ? m.refreshing() : m.catalog_refresh()}</Button>
 </div>
 <p role="status" class="sr-only">{refreshing ? m.catalog_refreshing() : ''}</p>
@@ -152,6 +194,61 @@
 				{/if}
 			</Dialog.Header>
 			<DeployPanel name={current.name} app={current.app} deployment={coordinator.deployments[current.name]} nodes={coordinator.nodes} devices={coordinator.devices} ondone={(done) => ((managing = null), (status = done))} />
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={updatingAll} onOpenChange={(o) => !o && !run?.running && (updatingAll = false)}>
+	<Dialog.Content class="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+		<Dialog.Header>
+			<Dialog.Title>{m.updates_heading()}</Dialog.Title>
+			<Dialog.Description>{m.updates_text()}</Dialog.Description>
+		</Dialog.Header>
+		{#if run}
+			<ul class="grid gap-2" aria-live="polite">
+				{#each run.items as it (it.app)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border p-3">
+						<span class="mr-auto font-semibold">{it.app} <span class="font-normal text-muted-foreground">{it.from} → {it.version}</span></span>
+						<Badge variant="outline" class={it.state === 'done' ? 'border-success text-success' : it.state === 'rolledBack' || it.state === 'skipped' || it.state === 'late' ? 'border-destructive text-destructive' : ''}>{stateLabel(it.state)}</Badge>
+						{#if it.detail}<span class="w-full text-sm text-muted-foreground">{it.detail}</span>{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if !run.running}
+				<Dialog.Footer><Button onclick={() => (updatingAll = false)}>{m.enroll_close()}</Button></Dialog.Footer>
+			{/if}
+		{:else}
+			<form onsubmit={updateAll} class="grid gap-4">
+				<fieldset class="grid gap-2">
+					<legend class="sr-only">{m.updates_heading()}</legend>
+					{#each updatable as a (a.name)}
+						{@const notes = notesOf(a)}
+						<div class="grid gap-1 rounded-lg border p-3">
+							<div class="flex items-center gap-3">
+								<Checkbox
+									id="upd-{a.name}"
+									checked={!excluded.includes(a.name)}
+									onCheckedChange={(v) => (excluded = v ? excluded.filter((x) => x !== a.name) : [...excluded, a.name])}
+								/>
+								<label for="upd-{a.name}" class="font-semibold"
+									>{a.app.title ?? a.name} <span class="font-normal text-muted-foreground">{(a.state as { version: string }).version} → {(a.state as { latest: string }).latest}</span></label
+								>
+							</div>
+							{#if notes}
+								<details class="ml-8 text-sm">
+									<summary class="cursor-pointer">{m.deploy_notes()}</summary>
+									<p class="mt-1 whitespace-pre-wrap break-words">{notes}</p>
+								</details>
+							{/if}
+						</div>
+					{/each}
+				</fieldset>
+				<p role="alert" class="font-semibold text-destructive empty:hidden">{runError}</p>
+				<Dialog.Footer>
+					<Button variant="outline" type="button" onclick={() => (updatingAll = false)}>{m.cancel()}</Button>
+					<Button type="submit" disabled={!chosen.length}>{m.updates_go({ count: chosen.length })}</Button>
+				</Dialog.Footer>
+			</form>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
