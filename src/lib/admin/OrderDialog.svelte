@@ -37,8 +37,13 @@
 	$effect(() => {
 		const o = order;
 		if (!o?.phone) return;
+		// One poll at a time: once signed, the call also runs the order, which
+		// can outlast the interval (a deployment restarting auth). A second
+		// poll meanwhile found the order gone and showed a failure.
+		let polling = false;
 		const timer = setInterval(async () => {
-			if (busy) return; // the YubiKey is signing
+			if (busy || polling) return; // the YubiKey is signing, or a poll runs
+			polling = true;
 			try {
 				const out = await client.coordinatorPhone(o.id, o.phone!);
 				if (out !== null && coordinator.order === o) {
@@ -52,6 +57,8 @@
 					coordinator.order = null;
 					o.failed(err instanceof Error ? err : new Error(String(err)));
 				}
+			} finally {
+				polling = false;
 			}
 		}, 2000);
 		return () => clearInterval(timer);
