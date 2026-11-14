@@ -1433,5 +1433,6 @@
 	"levels_save": "Enregistrer les noms",
 	"levels_saved": "Noms des niveaux enregistrés.",
 	"levels_failed": "Noms non enregistrés : {detail}",
-	"levels_name_of": "Nom du niveau {level}"
+	"levels_name_of": "Nom du niveau {level}",
+	"levels_open": "Niveaux…"
 }

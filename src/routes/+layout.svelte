@@ -106,7 +106,10 @@
 		[...pages, ...admin, { href: '/login', label: m.sign_in }].find((l) => path === l.href || path.startsWith(`${l.href}/`))
 	);
 	// A screen under another one: a third crumb, its parent a link.
-	const subpages = [{ href: '/rights/simulator', label: m.rights_sim }];
+	const subpages = [
+		{ href: '/rights/simulator', label: m.rights_sim },
+		{ href: '/profiles/levels', label: m.levels_heading }
+	];
 	const sub = $derived(subpages.find((l) => path === l.href || path.startsWith(`${l.href}/`)));
 
 	// The look follows the page shown; the rest of the app is Ardoise, automatic.
@@ -242,9 +245,22 @@
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton isActive={active} tooltipContent={link.label()}>
 					{#snippet child({ props })}
-						<a href={link.href} aria-current={active ? 'page' : undefined} {...props}><link.icon /><span>{link.label()}</span></a>
+						<a href={link.href} aria-current={path === link.href ? 'page' : undefined} {...props}><link.icon /><span>{link.label()}</span></a>
 					{/snippet}
 				</Sidebar.MenuButton>
+				{@const subs = subpages.filter((sp) => sp.href.startsWith(`${link.href}/`))}
+				{#if subs.length}
+					<Sidebar.MenuSub>
+						{#each subs as sp (sp.href)}
+							{@const here = path === sp.href || path.startsWith(`${sp.href}/`)}
+							<Sidebar.MenuSubItem>
+								<Sidebar.MenuSubButton href={sp.href} isActive={here} aria-current={here ? 'page' : undefined}>
+									<span>{sp.label()}</span>
+								</Sidebar.MenuSubButton>
+							</Sidebar.MenuSubItem>
+						{/each}
+					</Sidebar.MenuSub>
+				{/if}
 			</Sidebar.MenuItem>
 		{/each}
 	</Sidebar.Menu>

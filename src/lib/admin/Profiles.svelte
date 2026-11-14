@@ -7,6 +7,7 @@
 	import { onMount, tick } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
+	import LayersIcon from '@lucide/svelte/icons/layers';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -20,7 +21,7 @@
 	import ProfileGrants from './ProfileGrants.svelte';
 	import { client, type PersonGrant, type Profile, type ThingRights } from '#lib/client/eria.ts';
 	import { day, initials, levelLabel } from '#lib/time.ts';
-	import { levelNames, setLevelNames } from '#lib/levels.svelte.ts';
+	import { setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const levels = Array.from({ length: 9 }, (_, i) => i);
@@ -49,27 +50,9 @@
 
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-	// The names of the levels 1 to 9, edited here and kept by auth.
-	let names = $state<string[]>([]);
-	let levelsStatus = $state('');
-	let levelsError = $state('');
-	async function saveLevels(e: SubmitEvent) {
-		e.preventDefault();
-		levelsStatus = levelsError = '';
-		const list = names.map((n, i) => ({ level: i, name: n.trim() })).filter((l) => l.level > 0 && l.name);
-		try {
-			await client.adminCall('PUT', '/v1/config/levels', list);
-			setLevelNames(list);
-			levelsStatus = m.levels_saved();
-		} catch (err) {
-			levelsError = m.levels_failed({ detail: detail(err) });
-		}
-	}
-
 	async function reload() {
 		try {
 			setLevelNames(await client.levels());
-			names = Array.from({ length: 10 }, (_, i) => levelNames[i] ?? '');
 			[profiles, grants, things] = await Promise.all([client.profiles(), client.grants(), client.thingRights().catch(() => [])]);
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
@@ -124,46 +107,11 @@
 		<h1 class="text-2xl font-bold">{m.nav_profiles()}</h1>
 		<p class="text-muted-foreground">{m.profiles_intro()}</p>
 	</div>
+	<Button variant="outline" href="/profiles/levels"><LayersIcon />{m.levels_open()}</Button>
 	<Button onclick={() => open()}><PlusIcon />{m.profile_add()}</Button>
 </div>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
-
-<section aria-labelledby="levels-heading" class="grid gap-3 rounded-lg border bg-card p-5">
-	<h2 id="levels-heading" class="text-lg font-bold">{m.levels_heading()}</h2>
-	<p class="text-sm text-muted-foreground">{m.levels_help()}</p>
-	<form onsubmit={saveLevels} class="grid gap-3">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head class="w-24">{m.profile_level()}</Table.Head>
-					<Table.Head>{m.levels_name()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				<Table.Row>
-					<Table.Head scope="row">0</Table.Head>
-					<Table.Cell>{m.level_admin()} <span class="text-muted-foreground">({m.levels_fixed()})</span></Table.Cell>
-				</Table.Row>
-				{#each names.slice(1) as _, j (j)}
-					{@const i = j + 1}
-					<Table.Row>
-						<Table.Head scope="row">{i}</Table.Head>
-						<Table.Cell>
-							<Input id="level-{i}" bind:value={names[i]} maxlength={32} autocomplete="off" class="max-w-xs" aria-label={m.levels_name_of({ level: i })} aria-describedby="levels-help-empty" />
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-		<p id="levels-help-empty" class="text-sm text-muted-foreground">{m.levels_empty()}</p>
-		<div class="flex flex-wrap items-center gap-3">
-			<Button type="submit">{m.levels_save()}</Button>
-			<p role="status" class="font-semibold text-success empty:hidden">{levelsStatus}</p>
-		</div>
-		<p role="alert" class="font-semibold text-destructive empty:hidden">{levelsError}</p>
-	</form>
-</section>
 
 <div class="overflow-x-auto rounded-lg border bg-card">
 	<Table.Root>
