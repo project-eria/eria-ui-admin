@@ -1446,5 +1446,5 @@
 	"updates_skipped": "Sautée",
 	"updates_late": "Pas de réponse à temps",
 	"order_setAppVersions": "Mettre à jour {count} apps",
-	"journal_type_update_app": "Mise à jour : {object}"
+	"journal_type_order_update": "Mise à jour : {object}"
 }

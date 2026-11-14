@@ -1446,5 +1446,5 @@
 	"updates_skipped": "Skipped",
 	"updates_late": "No answer in time",
 	"order_setAppVersions": "Update {count} apps",
-	"journal_type_update_app": "Update: {object}"
+	"journal_type_order_update": "Update: {object}"
 }
