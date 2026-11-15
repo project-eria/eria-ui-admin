@@ -95,9 +95,9 @@ let rightsThings: ThingRights[] = [
 	{ id: 'urn:eria:service:astral:1', title: 'Astral', app: 'a1', types: [], seenTypes: [],
 		functions: ['event/noon/read', 'event/sunrise/read', 'property/next/noon/read', 'property/next/sunrise/read', 'property/today/noon/read', 'property/today/sunrise/read', 'property/today/sunset/read', 'property/mode/read'],
 		zones: [], adopted: true, seen: Date.now() / 1000, defaults: {}, effective: {},
-		rules: { 'property/today/sunrise/read': { l: [9, 9, 9] }, 'property/today/noon/read': { l: [9, 9, 9] }, 'event/noon/read': { l: [9, 9, 9] }, 'event/sunrise/read': { l: [9, 9, 1] }, 'property/mode/read': { l: [1, 1, 0] } },
+		rules: { 'property/today/sunrise/read': { l: [9, 9, 9] }, 'property/today/noon/read': { l: [9, 9, 1] }, 'event/noon/read': { l: [9, 9, 9] }, 'event/sunrise/read': { l: [9, 9, 1] }, 'property/mode/read': { l: [1, 1, 0] } },
 		groups: [
-			{ id: 'today', title: 'Heures du jour', functions: ['property/today/noon/read', 'property/today/sunrise/read', 'property/today/sunset/read'], individual: false, rule: { l: [9, 9, 9] }, pending: ['property/today/sunset/read'] },
+			{ id: 'today', title: 'Heures du jour', functions: ['property/today/noon/read', 'property/today/sunrise/read', 'property/today/sunset/read'], individual: false, rule: { l: [9, 9, 9] }, pending: ['property/today/noon/read', 'property/today/sunset/read'] },
 			{ id: 'next', title: 'Prochaines heures', functions: ['property/next/noon/read', 'property/next/sunrise/read'], individual: false, rule: { l: [0, 0, 0] }, pending: [] },
 			{ id: 'events', title: 'Événements solaires', functions: ['event/noon/read', 'event/sunrise/read'], individual: true, rule: null, pending: [] }
 		] },

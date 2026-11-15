@@ -968,6 +968,8 @@
 	"rights_regroup_ok": "Régler par groupe",
 	"rights_pending_n": "{n} nouvelle(s)",
 	"rights_pending_why": "fonctions arrivées dans un groupe, sans droit tant qu'elles ne sont pas acceptées",
+	"rights_group_new_kept": "Elle garde sa règle actuelle ({rule}) tant que vous ne choisissez pas.",
+	"rights_group_keep": "Garder sa règle",
 	"rights_reset": "Rétablir",
 	"rights_reset_done": "« {name} » rétabli.",
 	"rights_step_3": "ce jeton n'est pas admis ici",

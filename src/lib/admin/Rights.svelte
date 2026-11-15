@@ -397,14 +397,15 @@
 									{/if}
 									{#if !g.individual && g.rule}
 										{#each g.pending as key (key)}
+											{@const own = ruleOf(t, key)}
 											<Table.Row>
 												<Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal">
 													<div class="grid gap-2 py-1">
 														<p class="font-bold text-warning">{m.rights_group_new({ name: functionLabel(key) })}</p>
-														<p>{m.rights_group_new_text()}</p>
+														<p>{own.source === 'none' ? m.rights_group_new_text() : m.rights_group_new_kept({ rule: ruleText(own.rule) })}</p>
 														<div class="flex flex-wrap gap-2">
 															<Button onclick={() => act(() => client.settlePending(t.id, g.id, key, true), m.rights_saved({ name: functionLabel(key) }))}>{m.rights_group_accept({ rule: ruleText(g.rule!) })}<span class="sr-only">: {functionLabel(key)}</span></Button>
-															<Button variant="outline" onclick={() => act(() => client.settlePending(t.id, g.id, key, false), m.rights_saved({ name: functionLabel(key) }))}>{m.rights_group_decline()}<span class="sr-only">: {functionLabel(key)}</span></Button>
+															<Button variant="outline" onclick={() => act(() => client.settlePending(t.id, g.id, key, false), m.rights_saved({ name: functionLabel(key) }))}>{own.source === 'none' ? m.rights_group_decline() : m.rights_group_keep()}<span class="sr-only">: {functionLabel(key)}</span></Button>
 														</div>
 													</div>
 												</Table.Cell>
