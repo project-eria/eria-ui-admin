@@ -945,7 +945,7 @@
 	"rights_state_named": "État « {name} »",
 	"rights_state_help": "Pendant cet état, les niveaux ne peuvent que se restreindre.",
 	"rights_normal_help": "Les réglages hors de tout état.",
-	"rights_unclassified": "À classer : personne",
+	"rights_unclassified": "Sans droit : personne",
 	"rights_default": "Par défaut",
 	"rights_override": "Restreint pendant cet état",
 	"rights_custom": "Modifié",

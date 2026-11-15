@@ -945,7 +945,7 @@
 	"rights_state_named": "State “{name}”",
 	"rights_state_help": "During this state, levels can only be restricted.",
 	"rights_normal_help": "The settings outside any state.",
-	"rights_unclassified": "To classify: nobody",
+	"rights_unclassified": "Without a right: nobody",
 	"rights_default": "Default",
 	"rights_override": "Restricted during this state",
 	"rights_custom": "Changed",
