@@ -55,10 +55,6 @@
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				<Table.Row>
-					<Table.Head scope="row">0</Table.Head>
-					<Table.Cell>{m.level_admin()} <span class="text-muted-foreground">({m.levels_fixed()})</span></Table.Cell>
-				</Table.Row>
 				{#each names.slice(1) as _, j (j)}
 					{@const i = j + 1}
 					<Table.Row>

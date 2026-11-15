@@ -30,10 +30,12 @@ export const initials = (name: string) =>
 		.slice(0, 2)
 		.toUpperCase();
 
-/** A level in figures and words: 0 is the administration, 1 to 9 take the
- * names the admin gave them (auth), a level without a name its figure. */
+/** A level in figures and words: 1 to 9 take the names the admin gave them
+ * (auth), a level without a name its figure. 0 is no level but admin mode,
+ * shown without its figure: in a Thing's rule, 0 means nobody. */
 export function levelLabel(level: number): string {
-	const word = level === 0 ? m.level_admin() : levelNames[level];
+	if (level === 0) return m.level_admin();
+	const word = levelNames[level];
 	return word ? `${level} · ${word}` : String(level);
 }
 
