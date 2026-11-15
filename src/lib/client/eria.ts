@@ -663,7 +663,7 @@ export class EriaClient {
 	}
 	/** A group's rule, written on every member; null: function by function. */
 	async setGroupRule(id: string, group: string, rule: Rule | null) {
-		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`, { rule });
+		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`, rule ? { rule } : { individual: true });
 	}
 	/** A function new in a group set: accepted (it gets the group's rule) or left without a right. */
 	async settlePending(id: string, group: string, key: string, accept: boolean) {
