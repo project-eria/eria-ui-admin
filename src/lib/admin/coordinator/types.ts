@@ -27,6 +27,7 @@ export interface NodeInfo {
 	apps?: Record<string, AppInfo>;
 	/** Generation of its auth keyset, 0: not activated; absent: an older agent (step 5i). */
 	activation?: number | null;
+	activatedAt?: number | null; // last activation, unix seconds (agent ≥ d890852)
 }
 
 /** A device's guard (step 5i), unix seconds; time 0: no time at all. */

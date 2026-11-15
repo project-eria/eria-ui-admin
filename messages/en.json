@@ -1376,6 +1376,7 @@
 	"order_restoreAuth": "Restore auth on {node}",
 	"order_authKeyset": "Sign the auth keys of {node}",
 	"activation_stale": "Old keys (of {date})",
+	"activation_last": "Last activated: {when}",
 	"activation_reactivate": "Activate again…",
 	"rights_adopt_ask": "Adopt…",
 	"rights_installed_in": "installed in: {rooms}",

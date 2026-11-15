@@ -84,7 +84,7 @@
 	const nodes = $derived(
 		Object.entries(coordinator.nodes)
 			.sort(([a], [b]) => a.localeCompare(b))
-			.map(([name, n]) => ({ name, down: n.status === 'down', generation: n.activation, apps: Object.keys(n.apps ?? {}).sort(), refused: refusedOn(name) }))
+			.map(([name, n]) => ({ name, down: n.status === 'down', generation: n.activation, activatedAt: n.activatedAt, apps: Object.keys(n.apps ?? {}).sort(), refused: refusedOn(name) }))
 	);
 	const devices = $derived(
 		Object.entries(coordinator.devices)
@@ -230,6 +230,7 @@
 								{@render badge(m.activation_stale({ date: keysOf(n.generation) }), 'warning')}
 							{:else if n.generation > 0}
 								{@render badge(m.activation_on({ date: keysOf(n.generation) }), 'success')}
+								{#if n.activatedAt}<p class="mt-1 text-sm text-muted-foreground">{m.activation_last({ when: dateTime(n.activatedAt) })}</p>{/if}
 							{:else}
 								{@render badge(m.activation_off(), 'muted')}
 							{/if}

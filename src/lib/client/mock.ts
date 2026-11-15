@@ -222,14 +222,14 @@ function coordinatorAction(name: string): unknown {
 		case 'nodes':
 			if (mockAuthDown)
 				return {
-					core1: { url: 'http://192.168.1.11:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-coordinator': { state: 'running', version: '1.4.0' } } },
+					core1: { url: 'http://192.168.1.11:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), activatedAt: Math.round(nowS - 600), lastSeen: now, apps: { 'eria-coordinator': { state: 'running', version: '1.4.0' } } },
 					core2: { url: 'http://192.168.1.12:8100', status: 'down', activation: Date.UTC(2026, 10, 3), apps: { 'eria-auth': { state: 'healthy', version: '0.9.0' } } },
 					core3: { url: 'http://192.168.1.13:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), lastSeen: now, apps: { 'eria-auth': { state: 'failed', version: '0.9.0' } } }
 				};
 			return {
 				'pi-garage': { url: 'http://192.168.1.31:8100', status: 'ready', activation: 0, tags: ['os:linux', 'arch:arm64', 'knx'], lastSeen: now, apps: { 'gateway-knx': { state: 'running', version: '1.8.2', restarts: 0 }, 'manager-lights': { state: 'failed', version: '0.9.0', restarts: 5 } } },
 				core3: { url: 'http://192.168.1.13:8100', status: 'setup', activation: 0, tags: ['os:linux', 'arch:amd64'] },
-				technique: { url: 'http://192.168.1.14:8100', status: 'ready', activation: Date.UTC(2026, 10, 3) , tags: ['os:linux', 'arch:arm64'], lastSeen: now, apps: { 'service-weather': { state: 'running', version: '1.0.0' } } }
+				technique: { url: 'http://192.168.1.14:8100', status: 'ready', activation: Date.UTC(2026, 10, 3), activatedAt: Math.round(nowS - 600), tags: ['os:linux', 'arch:arm64'], lastSeen: now, apps: { 'service-weather': { state: 'running', version: '1.0.0' } } }
 			};
 		case 'devices':
 			return {
