@@ -241,9 +241,10 @@
 									>{n.generation ? m.activation_reactivate() : m.activation_activate()}<span class="sr-only"> {n.name}</span></Button
 								>
 							{:else if !n.down && n.generation}
-								<!-- Activated again to take a changed authChannel or coordinator URL: the same keyset, its apps restart. -->
+								<!-- Activated again to take a changed authChannel or coordinator URL: the same keyset, its apps restart;
+								     what it refuses applies already, so it is not listed again. -->
 								<div class="flex flex-wrap justify-end gap-2">
-									<Button variant="outline" onclick={() => (activating = { kind: 'node', name: n.name, apps: n.apps, refused: n.refused })}
+									<Button variant="outline" onclick={() => (activating = { kind: 'node', name: n.name, apps: n.apps, refused: [] })}
 										>{m.activation_reactivate()}<span class="sr-only"> {n.name}</span></Button
 									>
 									<Button variant="outline" onclick={() => askRetime('node', n.name)}>{m.activation_retime()}<span class="sr-only"> {n.name}</span></Button>
