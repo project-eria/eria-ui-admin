@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Admin app icon: the ERIA symbol in amber, the admin's colour; same drawing as app-icon.svg.
+     The ERIA symbol (brand/logo/logo-nuit.svg) on its night
+     background, full bleed (each platform rounds the corners), inset to 92 %. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <rect width="100" height="100" fill="#0B1220"/>
+  <g transform="translate(4 4) scale(0.92)">
+  <defs>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="88" y1="12" x2="12" y2="88">
+      <stop offset="0" stop-color="#FFC24A"/>
+      <stop offset="1" stop-color="#F0622A"/>
+    </linearGradient>
+  </defs>
+  <!-- Demi-liens internes (ton neutre, pour fond sombre) -->
+  <g stroke="#F4F2EC" fill="#F4F2EC" opacity="0.38">
+    <path d="M50 50 L66.45 40.5 M50 12 L50 31 M17.1 69 L33.55 59.5 M50 88 L50 69" fill="none" stroke-width="1.1" stroke-linecap="round"/>
+    <circle cx="66.45" cy="40.5" r="1.8"/>
+    <circle cx="50" cy="31" r="1.8"/>
+    <circle cx="33.55" cy="59.5" r="1.8"/>
+    <circle cx="50" cy="69" r="1.8"/>
+  </g>
+  <!-- Le S -->
+  <path d="M82.9 31 L50 12 L17.1 31 L50 50 L82.9 69 L50 88 L17.1 69" fill="none" stroke="url(#g)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="url(#g)">
+    <circle cx="82.9" cy="31" r="5.2"/>
+    <circle cx="50" cy="12" r="5.2"/>
+    <circle cx="17.1" cy="31" r="5.2"/>
+    <circle cx="50" cy="50" r="4.4"/>
+    <circle cx="82.9" cy="69" r="5.2"/>
+    <circle cx="50" cy="88" r="5.2"/>
+    <circle cx="17.1" cy="69" r="5.2"/>
+    <circle cx="66.45" cy="21.5" r="3"/>
+    <circle cx="33.55" cy="21.5" r="3"/>
+    <circle cx="33.55" cy="40.5" r="3"/>
+    <circle cx="66.45" cy="59.5" r="3"/>
+    <circle cx="66.45" cy="78.5" r="3"/>
+    <circle cx="33.55" cy="78.5" r="3"/>
+  </g>
+  </g>
+</svg>

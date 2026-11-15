@@ -228,7 +228,7 @@
 {/snippet}
 
 {#snippet brand()}
-	<img src="/app-icon.svg" alt="" class="size-8 shrink-0 rounded-lg" />
+	<img src={ADMIN ? "/admin-icon.svg" : "/app-icon.svg"} alt="" class="size-8 shrink-0 rounded-lg" />
 	<span class="grid flex-1 text-left leading-tight">
 		<span class="truncate font-semibold">{title()}</span>
 		<span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
