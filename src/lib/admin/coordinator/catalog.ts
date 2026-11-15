@@ -31,7 +31,8 @@ export function versionLess(a: string, b: string): boolean {
 
 /** Newest deployable version, pre-releases excluded. */
 export function latestStable(app: CatalogApp): CatalogVersion | undefined {
-	return app.versions.find((v) => !v.error && !v.prerelease);
+	// A local package is a validation build, whatever its name.
+	return app.versions.find((v) => !v.error && !v.prerelease && v.source !== 'local');
 }
 
 export interface Validation {

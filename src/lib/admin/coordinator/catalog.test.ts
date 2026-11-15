@@ -79,6 +79,8 @@ describe('catalog helpers', () => {
 		});
 		expect(catalogStatus(local, [], { version: '0.2.0' }), 'an official one is not offered a validation build').toEqual({ kind: 'deployed', version: '0.2.0' });
 		expect(catalogStatus(local, [], { version: '0.2.9-dev.202611151742' })).toEqual({ kind: 'deployed', version: '0.2.9-dev.202611151742' });
+		const plain: CatalogApp = { versions: [{ version: '0.3.0', source: 'local', platforms: ['linux/arm64'] }, { version: '0.2.0', source: 'github', platforms: ['linux/arm64'] }] };
+		expect(latestStable(plain)?.version, 'a local package named without « - » is no official version').toBe('0.2.0');
 	});
 
 	it('uses the deployment version as the reference', () => {
