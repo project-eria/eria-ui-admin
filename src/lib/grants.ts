@@ -38,11 +38,15 @@ export function splitKey(key: string) {
 	return { kind: parts[0], name: parts.slice(1, -1).join('/'), op: parts[parts.length - 1] };
 }
 
+/** "property/on/write" → "modifier". */
+export function functionVerb(key: string) {
+	const { kind, op } = splitKey(key);
+	return (<Record<string, () => string>>{ read: kind === 'event' ? m.rights_op_event : m.rights_op_read, write: m.rights_op_write, invoke: m.rights_op_invoke })[op]?.() ?? op;
+}
+
 /** "property/on/write" → "on · modifier". */
 export function functionLabel(key: string) {
-	const { kind, name, op } = splitKey(key);
-	const verb = (<Record<string, () => string>>{ read: kind === 'event' ? m.rights_op_event : m.rights_op_read, write: m.rights_op_write, invoke: m.rights_op_invoke })[op]?.() ?? op;
-	return `${name} · ${verb}`;
+	return `${splitKey(key).name} · ${functionVerb(key)}`;
 }
 
 const ruleOf = (t: ThingRights, key: string): Rule | undefined => t.effective?.[key] ?? t.rules[key] ?? t.defaults[key];

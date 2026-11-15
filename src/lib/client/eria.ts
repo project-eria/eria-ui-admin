@@ -171,6 +171,17 @@ export interface ThingRights {
 	defaults: Record<string, Rule>;
 	effective: Record<string, Rule> | null;
 	states?: Record<string, Record<string, Rule>>;
+	groups?: GroupRights[]; // declared by its app (AUTH-DESIGN §2.4, groups)
+}
+
+/** A group of functions of one operation, ruled at once or function by function. */
+export interface GroupRights {
+	id: string;
+	title: string;
+	functions: string[];
+	individual: boolean;
+	rule: Rule | null; // the group's, null when individual
+	pending: string[]; // new in a group set, without its rule until accepted
 }
 
 export interface Simulation {
@@ -649,6 +660,14 @@ export class EriaClient {
 	/** The admin's rule of a function, or the override of a state; null: back to the default. */
 	async setRule(id: string, key: string, rule: Rule | null, state = '') {
 		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/rules`, { state, key, rule });
+	}
+	/** A group's rule, written on every member; null: function by function. */
+	async setGroupRule(id: string, group: string, rule: Rule | null) {
+		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}`, { rule });
+	}
+	/** A function new in a group set: accepted (it gets the group's rule) or left without a right. */
+	async settlePending(id: string, group: string, key: string, accept: boolean) {
+		await this.adminCall('POST', `/v1/things/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}/pending`, { key, accept });
 	}
 	/** The grants of every profile. */
 	grants(): Promise<PersonGrant[]> {

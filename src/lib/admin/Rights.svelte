@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import ChevronIcon from '@lucide/svelte/icons/chevron-right';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
@@ -18,8 +19,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { client, type AppRecord, type Rule, type ThingRights } from '#lib/client/eria.ts';
-	import { functionLabel } from '#lib/grants.ts';
+	import { client, type AppRecord, type GroupRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
+	import { functionLabel, functionVerb, splitKey } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let things = $state<ThingRights[]>([]);
@@ -144,6 +145,49 @@
 		else if (isCommand(key) && !rule.c) rule.c = 'never';
 		void act(() => client.setRule(t.id, key, rule, shownState), m.rights_saved({ name: functionLabel(key) }));
 	}
+	// Groups of functions (AUTH-DESIGN §2.4): declared by the app, ruled at
+	// once or function by function; a function new in a group set waits.
+	let expanded = $state<Record<string, boolean>>({});
+	const groupKey = (t: ThingRights, g: GroupRights) => `${t.id}|${g.id}`;
+	const grouped = (t: ThingRights) => new Set((t.groups ?? []).flatMap((g) => g.functions));
+	const loose = (t: ThingRights) => t.functions.filter((k) => !grouped(t).has(k));
+	const pendingCount = (t: ThingRights) => (t.groups ?? []).reduce((n, g) => n + g.pending.length, 0);
+	const ruleText = (r: Rule) => r.l.map(levelText).join(' · ');
+	const groupCommand = (g: GroupRights) => isCommand(g.functions[0]);
+
+	function setGroup(t: ThingRights, g: GroupRights, change: (r: Rule) => void) {
+		const rule = structuredClone($state.snapshot(g.rule ?? { l: [0, 0, 0] })) as Rule;
+		change(rule);
+		if (groupCommand(g) && !rule.c) rule.c = 'never';
+		void act(() => client.setGroupRule(t.id, g.id, rule), m.rights_group_saved({ name: g.title }));
+	}
+
+	// Back to a group: the most common rule, the others named before they change.
+	let regroup = $state<{ t: ThingRights; g: GroupRights; rule: Rule; lost: string[] } | null>(null);
+	function askRegroup(t: ThingRights, g: GroupRights) {
+		const count = new Map<string, number>();
+		for (const k of g.functions) {
+			const r = JSON.stringify(ruleOf(t, k).rule);
+			count.set(r, (count.get(r) ?? 0) + 1);
+		}
+		const best = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+		const lost = g.functions.filter((k) => JSON.stringify(ruleOf(t, k).rule) !== best);
+		const rule = JSON.parse(best) as Rule;
+		if (!lost.length) void act(() => client.setGroupRule(t.id, g.id, rule), m.rights_group_saved({ name: g.title }));
+		else regroup = { t, g, rule, lost };
+	}
+	function setMode(t: ThingRights, g: GroupRights, mode: string) {
+		if (mode === 'individual') void act(() => client.setGroupRule(t.id, g.id, null), m.rights_group_saved({ name: g.title }));
+		else askRegroup(t, g);
+	}
+	// The mode shown: « Par groupe » while asked, back to the saved one when kept.
+	const modeOf = (g: GroupRights) => (g.individual && regroup?.g.id !== g.id ? 'individual' : 'group');
+	function confirmRegroup() {
+		const r = regroup!;
+		regroup = null;
+		void act(() => client.setGroupRule(r.t.id, r.g.id, r.rule), m.rights_group_saved({ name: r.g.title }));
+	}
+
 	function setConfirm(t: ThingRights, key: string, c: Rule['c']) {
 		const rule = structuredClone($state.snapshot(ruleOf(t, key).rule)) as Rule;
 		rule.c = c;
@@ -221,6 +265,7 @@
 						<Table.Cell>
 							{t.functions.length}
 							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}<span class="sr-only">: {m.rights_unclassified_why()}</span></Badge>{/if}
+							{#if pendingCount(t)}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_pending_n({ n: pendingCount(t) })}<span class="sr-only">: {m.rights_pending_why()}</span></Badge>{/if}
 							{#if t.types.join() !== t.seenTypes.join()}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}<span class="sr-only">: {m.rights_types_changed_why()}</span></Badge>{/if}
 						</Table.Cell>
 					</Table.Row>
@@ -232,8 +277,45 @@
 	</div>
 </section>
 
+{#snippet fnRow(t: ThingRights, key: string, indent = false)}
+	{@const r = ruleOf(t, key)}
+	<Table.Row>
+		<Table.Head scope="row" class={indent ? 'pl-10' : ''}>
+			<span class="grid">
+				<span class="font-semibold">{functionLabel(key)}</span>
+				<span class="text-sm text-muted-foreground">
+					{r.source === 'none' ? m.rights_unclassified() : r.source === 'default' ? m.rights_default() : r.source === 'state' ? m.rights_override() : m.rights_custom()}
+				</span>
+			</span>
+		</Table.Head>
+		{#each places as p, i (p)}
+			<Table.Cell>
+				<NativeSelect.Root aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, Number(e.currentTarget.value))}>
+					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelText(l)}</NativeSelect.Option>{/each}
+				</NativeSelect.Root>
+			</Table.Cell>
+		{/each}
+		{#if !shownState}
+			<Table.Cell>
+				{#if isCommand(key)}
+					<NativeSelect.Root aria-label={`${functionLabel(key)}, ${m.rights_confirm()}`} value={r.rule.c ?? 'never'} onchange={(e) => setConfirm(t, key, e.currentTarget.value as Rule['c'])}>
+						{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
+					</NativeSelect.Root>
+				{:else}—{/if}
+			</Table.Cell>
+		{/if}
+		<Table.Cell>
+			{#if (shownState ? r.source === 'state' : r.source === 'admin')}
+				<Button variant="ghost" size="sm" onclick={() => act(() => client.setRule(t.id, key, null, shownState), m.rights_reset_done({ name: functionLabel(key) }))}>
+					{m.rights_reset()}<span class="sr-only"> {functionLabel(key)}</span>
+				</Button>
+			{/if}
+		</Table.Cell>
+	</Table.Row>
+{/snippet}
+
 <Dialog.Root open={open !== null} onOpenChange={(o) => !o && (open = null)}>
-	<Dialog.Content class="sm:max-w-4xl">
+	<Dialog.Content class="sm:max-w-5xl">
 		{#if open}
 			{@const t = open}
 			<Dialog.Header>
@@ -265,46 +347,89 @@
 								<Table.Head>{m.rights_function()}</Table.Head>
 								{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
 								{#if !shownState}<Table.Head>{m.rights_confirm()}</Table.Head>{/if}
-								<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
+								<Table.Head>{#if t.groups?.length && !shownState}{m.rights_group_mode()}{:else}<span class="sr-only">{m.coordinator_actions()}</span>{/if}</Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
-							{#each t.functions as key (key)}
-								{@const r = ruleOf(t, key)}
-								<Table.Row>
-									<Table.Head scope="row">
-										<span class="grid">
-											<span class="font-semibold">{functionLabel(key)}</span>
-											<span class="text-sm text-muted-foreground">
-												{r.source === 'none' ? m.rights_unclassified() : r.source === 'default' ? m.rights_default() : r.source === 'state' ? m.rights_override() : m.rights_custom()}
-											</span>
-										</span>
-									</Table.Head>
-									{#each places as p, i (p)}
+							{#if shownState}
+								{#each t.functions as key (key)}{@render fnRow(t, key)}{/each}
+							{:else}
+								{#each t.groups ?? [] as g (g.id)}
+									{@const open_ = expanded[groupKey(t, g)] || g.individual}
+									<Table.Row class="bg-muted/50">
+										<Table.Head scope="row">
+											<button type="button" class="flex min-h-(--control-h) items-center gap-2 text-left" aria-expanded={open_} disabled={g.individual} onclick={() => (expanded[groupKey(t, g)] = !expanded[groupKey(t, g)])}>
+												<ChevronIcon class="size-4 shrink-0 transition-transform {open_ ? 'rotate-90' : ''}" aria-hidden="true" />
+												<span class="grid">
+													<span class="font-bold">{g.title}</span>
+													<span class="text-sm font-normal text-muted-foreground">{m.rights_group_count({ n: g.functions.length, op: functionVerb(g.functions[0]) })}</span>
+												</span>
+											</button>
+										</Table.Head>
+										{#if g.individual || !g.rule}
+											<Table.Cell colspan={4} class="whitespace-normal text-muted-foreground">{m.rights_group_individual_text()}</Table.Cell>
+										{:else}
+											{@const rule = g.rule}
+											{#each places as p, i (p)}
+												<Table.Cell>
+													<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
+														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelText(l)}</NativeSelect.Option>{/each}
+													</NativeSelect.Root>
+												</Table.Cell>
+											{/each}
+											{#if groupCommand(g)}
+												<Table.Cell>
+													<NativeSelect.Root aria-label={`${g.title}, ${m.rights_confirm()}`} value={rule.c ?? 'never'} onchange={(e) => setGroup(t, g, (x) => (x.c = e.currentTarget.value as Rule['c']))}>
+														{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
+													</NativeSelect.Root>
+												</Table.Cell>
+											{:else}<Table.Cell>—</Table.Cell>{/if}
+										{/if}
 										<Table.Cell>
-											<NativeSelect.Root aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, Number(e.currentTarget.value))}>
-												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelText(l)}</NativeSelect.Option>{/each}
+											<NativeSelect.Root aria-label={`${g.title}, ${m.rights_group_mode()}`} value={modeOf(g)} onchange={(e) => setMode(t, g, e.currentTarget.value)}>
+												<NativeSelect.Option value="group">{m.rights_group_mode_group()}</NativeSelect.Option>
+												<NativeSelect.Option value="individual">{m.rights_group_mode_individual()}</NativeSelect.Option>
 											</NativeSelect.Root>
 										</Table.Cell>
-									{/each}
-									{#if !shownState}
-										<Table.Cell>
-											{#if isCommand(key)}
-												<NativeSelect.Root aria-label={`${functionLabel(key)}, ${m.rights_confirm()}`} value={r.rule.c ?? 'never'} onchange={(e) => setConfirm(t, key, e.currentTarget.value as Rule['c'])}>
-													{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
-												</NativeSelect.Root>
-											{:else}—{/if}
-										</Table.Cell>
+									</Table.Row>
+									{#if !g.individual && g.rule && g.rule.l.every((l) => l === 0) && !g.pending.length}
+										<Table.Row><Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal text-warning">{m.rights_group_closed({ n: g.functions.length })}</Table.Cell></Table.Row>
 									{/if}
-									<Table.Cell>
-										{#if (shownState ? r.source === 'state' : r.source === 'admin')}
-											<Button variant="ghost" size="sm" onclick={() => act(() => client.setRule(t.id, key, null, shownState), m.rights_reset_done({ name: functionLabel(key) }))}>
-												{m.rights_reset()}<span class="sr-only"> {functionLabel(key)}</span>
-											</Button>
+									{#if !g.individual && g.rule}
+										{#each g.pending as key (key)}
+											<Table.Row>
+												<Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal">
+													<div class="grid gap-2 py-1">
+														<p class="font-bold text-warning">{m.rights_group_new({ name: functionLabel(key) })}</p>
+														<p>{m.rights_group_new_text()}</p>
+														<div class="flex flex-wrap gap-2">
+															<Button onclick={() => act(() => client.settlePending(t.id, g.id, key, true), m.rights_saved({ name: functionLabel(key) }))}>{m.rights_group_accept({ rule: ruleText(g.rule!) })}<span class="sr-only">: {functionLabel(key)}</span></Button>
+															<Button variant="outline" onclick={() => act(() => client.settlePending(t.id, g.id, key, false), m.rights_saved({ name: functionLabel(key) }))}>{m.rights_group_decline()}<span class="sr-only">: {functionLabel(key)}</span></Button>
+														</div>
+													</div>
+												</Table.Cell>
+											</Table.Row>
+										{/each}
+									{/if}
+									{#if open_}
+										{#if g.individual || !g.rule}
+											{#each g.functions as key (key)}{@render fnRow(t, key, true)}{/each}
+										{:else}
+											<Table.Row>
+												<Table.Cell colspan={6} class="pl-10 whitespace-normal">
+													<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1 text-sm">
+														{#each g.functions as key (key)}<li>{splitKey(key).name}</li>{/each}
+													</ul>
+												</Table.Cell>
+											</Table.Row>
 										{/if}
-									</Table.Cell>
-								</Table.Row>
-							{/each}
+									{/if}
+								{/each}
+								{#if t.groups?.length && loose(t).length}
+									<Table.Row><Table.Head colspan={6} scope="colgroup" class="pt-4 text-muted-foreground">{m.rights_loose()}</Table.Head></Table.Row>
+								{/if}
+								{#each loose(t) as key (key)}{@render fnRow(t, key)}{/each}
+							{/if}
 						</Table.Body>
 					</Table.Root>
 				</div>
@@ -312,6 +437,26 @@
 			</div>
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (open = null)}>{m.dismiss()}</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={regroup !== null} onOpenChange={(o) => !o && (regroup = null)}>
+	<Dialog.Content class="sm:max-w-lg">
+		{#if regroup}
+			{@const r = regroup}
+			<Dialog.Header>
+				<Dialog.Title>{m.rights_regroup_heading({ name: r.g.title })}</Dialog.Title>
+				<Dialog.Description>{m.rights_regroup_text({ n: r.g.functions.length, rule: ruleText(r.rule) })}</Dialog.Description>
+			</Dialog.Header>
+			<p>{m.rights_regroup_lost()}</p>
+			<ul class="grid list-disc gap-1 pl-5">
+				{#each r.lost as key (key)}<li>{functionLabel(key)} ({ruleText(ruleOf(r.t, key).rule)})</li>{/each}
+			</ul>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={() => (regroup = null)}>{m.rights_regroup_keep()}</Button>
+				<Button onclick={confirmRegroup}>{m.rights_regroup_ok()}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>

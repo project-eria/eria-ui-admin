@@ -90,6 +90,17 @@ let rightsThings: ThingRights[] = [
 	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:rdc:camera', title: 'Caméra entrée', app: '', types: [], seenTypes: [], functions: ['property/motion/read'], zones: ['entree'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null },
+	// Groups declared by the app (AUTH-DESIGN §2.4): one set with a function
+	// new in it, one not chosen yet (without a right), one function by function.
+	{ id: 'urn:eria:service:astral:1', title: 'Astral', app: 'a1', types: [], seenTypes: [],
+		functions: ['event/noon/read', 'event/sunrise/read', 'property/next/noon/read', 'property/next/sunrise/read', 'property/today/noon/read', 'property/today/sunrise/read', 'property/today/sunset/read', 'property/mode/read'],
+		zones: [], adopted: true, seen: Date.now() / 1000, defaults: {}, effective: {},
+		rules: { 'property/today/sunrise/read': { l: [9, 9, 9] }, 'property/today/noon/read': { l: [9, 9, 9] }, 'event/noon/read': { l: [9, 9, 9] }, 'event/sunrise/read': { l: [9, 9, 1] }, 'property/mode/read': { l: [1, 1, 0] } },
+		groups: [
+			{ id: 'today', title: 'Heures du jour', functions: ['property/today/noon/read', 'property/today/sunrise/read', 'property/today/sunset/read'], individual: false, rule: { l: [9, 9, 9] }, pending: ['property/today/sunset/read'] },
+			{ id: 'next', title: 'Prochaines heures', functions: ['property/next/noon/read', 'property/next/sunrise/read'], individual: false, rule: { l: [0, 0, 0] }, pending: [] },
+			{ id: 'events', title: 'Événements solaires', functions: ['event/noon/read', 'event/sunrise/read'], individual: true, rule: null, pending: [] }
+		] },
 	// An ESP32 that says where it is installed (piste 8): its rooms proposed at adoption.
 	{ id: 'urn:eria:garage:1', title: 'Porte de garage', app: '', types: [], seenTypes: ['Door'], functions: ['action/open/invoke'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null }
 ];
@@ -277,6 +288,23 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
 	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes }));
 	if (op === 'zones') edit((t) => ({ ...t, zones: v }));
+	if (op === 'groups') {
+		const gid = decodeURIComponent(path.split('/')[5] ?? '');
+		edit((t) => {
+			const rules = { ...t.rules };
+			const groups = (t.groups ?? []).map((g) => {
+				if (g.id !== gid) return g;
+				if (path.endsWith('/pending')) {
+					if (v.accept && g.rule) rules[v.key] = g.rule;
+					return { ...g, pending: g.pending.filter((k) => k !== v.key) };
+				}
+				if (!v.rule) return { ...g, individual: true, rule: null, pending: [] };
+				for (const k of g.functions) rules[k] = v.rule;
+				return { ...g, individual: false, rule: v.rule, pending: [] };
+			});
+			return { ...t, rules, groups };
+		});
+	}
 	if (op === 'rules')
 		edit((t) => {
 			const target = v.state ? { ...(t.states?.[v.state] ?? {}) } : { ...t.rules };
