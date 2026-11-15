@@ -63,6 +63,24 @@ describe('catalog helpers', () => {
 		});
 	});
 
+	it('offers a newer validation build to a validation build running', () => {
+		const local: CatalogApp = {
+			versions: [
+				{ version: '0.2.9-dev.202611151742', source: 'local', platforms: ['linux/arm64'], prerelease: true },
+				{ version: '0.2.8-dev.202611151658', source: 'local', platforms: ['linux/arm64'], prerelease: true },
+				{ version: '0.2.0', source: 'github', platforms: ['linux/arm64'] },
+			],
+		};
+		expect(catalogStatus(local, [], { version: '0.2.8-dev.202611151658' })).toEqual({
+			kind: 'update',
+			version: '0.2.8-dev.202611151658',
+			latest: '0.2.9-dev.202611151742',
+			local: true,
+		});
+		expect(catalogStatus(local, [], { version: '0.2.0' }), 'an official one is not offered a validation build').toEqual({ kind: 'deployed', version: '0.2.0' });
+		expect(catalogStatus(local, [], { version: '0.2.9-dev.202611151742' })).toEqual({ kind: 'deployed', version: '0.2.9-dev.202611151742' });
+	});
+
 	it('uses the deployment version as the reference', () => {
 		expect(catalogStatus(app, [], { version: '1.9.0' })).toEqual({
 			kind: 'update',

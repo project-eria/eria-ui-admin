@@ -88,7 +88,7 @@ export function placements(
 export type CatalogStatus =
 	| { kind: 'not-deployed' }
 	| { kind: 'deployed'; version: string }
-	| { kind: 'update'; version: string; latest: string };
+	| { kind: 'update'; version: string; latest: string; local?: boolean };
 
 /**
  * Not deployed / deployed vX / update available (vY newer). The deployment's
@@ -111,6 +111,12 @@ export function catalogStatus(
 	const latest = latestStable(app)?.version;
 	if (oldest && latest && versionLess(oldest, latest)) {
 		return { kind: 'update', version: oldest, latest };
+	}
+	// A validation build running: a newer one published is an update too
+	// (deployed one by one, never by « Tout mettre à jour »).
+	const local = app.versions.find((v) => v.source === 'local' && !v.error)?.version;
+	if (oldest && local && app.versions.some((v) => v.version === oldest && v.source === 'local') && versionLess(oldest, local)) {
+		return { kind: 'update', version: oldest, latest: local, local: true };
 	}
 	return { kind: 'deployed', version: oldest ?? '?' };
 }
