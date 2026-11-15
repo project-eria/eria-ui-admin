@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ThingRights } from './client/eria.ts';
-import { covered, coversConfirmable, parseGrant } from './grants.ts';
+import { covered, coversConfirmable, parseGrant, splitKey } from './grants.ts';
 
 const garage = {
 	id: 'urn:eria:garage:1', title: 'Garage', app: '', types: [], seenTypes: [], zones: ['garage'], adopted: true, seen: 0, rules: {}, effective: null,
@@ -9,6 +9,10 @@ const garage = {
 } satisfies ThingRights;
 
 describe('grants', () => {
+	it('splits a function whose name holds a "/"', () => {
+		expect(splitKey('property/today/sunrise/read')).toEqual({ kind: 'property', name: 'today/sunrise', op: 'read' });
+		expect(splitKey('action/open/invoke')).toEqual({ kind: 'action', name: 'open', op: 'invoke' });
+	});
 	it('parses the closed grammar, ids with ":" included', () => {
 		expect(parseGrant('thing:urn:eria:garage:1:invoke')).toEqual({ scope: 'thing', selector: 'urn:eria:garage:1', op: 'invoke' });
 		expect(parseGrant('room:garage:*')).toEqual({ scope: 'room', selector: 'garage', op: '*' });

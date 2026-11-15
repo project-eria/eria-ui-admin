@@ -32,9 +32,15 @@ export function grantLabel(g: string, things: ThingRights[] = []): string {
 	return `${what} · ${opLabel(p.op)}`;
 }
 
+/** A function key: kind/name/op, the name may hold "/" (astral's today/sunrise). */
+export function splitKey(key: string) {
+	const parts = key.split('/');
+	return { kind: parts[0], name: parts.slice(1, -1).join('/'), op: parts[parts.length - 1] };
+}
+
 /** "property/on/write" → "on · modifier". */
 export function functionLabel(key: string) {
-	const [kind, name, op] = key.split('/');
+	const { kind, name, op } = splitKey(key);
 	const verb = (<Record<string, () => string>>{ read: kind === 'event' ? m.rights_op_event : m.rights_op_read, write: m.rights_op_write, invoke: m.rights_op_invoke })[op]?.() ?? op;
 	return `${name} · ${verb}`;
 }
@@ -57,7 +63,7 @@ export function covered(g: string, things: ThingRights[]): Coverage[] {
 		if (!t.adopted || (p.scope === 'thing' ? t.id !== p.selector : !t.zones.includes(p.selector))) continue;
 		const c: Coverage = { thing: t, keys: [], confirmable: [] };
 		for (const key of t.functions) {
-			if (p.op !== '*' && key.split('/')[2] !== p.op) continue;
+			if (p.op !== '*' && splitKey(key).op !== p.op) continue;
 			if (!confirmable(ruleOf(t, key))) {
 				c.keys.push(key);
 				continue;
