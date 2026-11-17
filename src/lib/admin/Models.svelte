@@ -71,6 +71,11 @@
 		const of = model.things.map(thingOf).filter((t): t is ThingRights => !!t && t.functions.includes(key));
 		return { follow: of.filter((t) => !t.rules[key]), own: of.filter((t) => t.rules[key]) };
 	}
+	// The devices named, the first 12 then « and N others ».
+	function namesOf(list: ThingRights[]) {
+		const names = list.slice(0, 12).map((t) => t.title || t.id).join(', ');
+		return list.length > 12 ? m.models_and_others({ names, n: list.length - 12 }) : names;
+	}
 	// A Thing with an own rule on one of the model's functions.
 	const hasOwn = (model: ModelRights, t: ThingRights | undefined) => !!t && model.functions.some((f) => t.rules[f.key]);
 
@@ -91,7 +96,7 @@
 	async function act(run: () => Promise<unknown>, done: string) {
 		try {
 			await run();
-			status = done;
+			if (done) status = done;
 			await load();
 		} catch (e) {
 			error = m.rights_failed({ detail: detail(e) });
@@ -268,8 +273,11 @@
 					{/each}
 				</tbody>
 			</table>
-			<p>{m.models_apply_follow({ n: s.follow.length })}</p>
-			{#if s.own.length}<p>{m.models_apply_own({ n: s.own.length, names: s.own.map((t) => t.title || t.id).join(', ') })}</p>{/if}
+			<p>
+				{m.models_apply_follow({ n: s.follow.length })}
+				{#if s.follow.length}{namesOf(s.follow)}{/if}
+			</p>
+			{#if s.own.length}<p>{m.models_apply_own({ n: s.own.length, names: namesOf(s.own) })}</p>{/if}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={cancel}>{m.cancel()}</Button>
 				<Button onclick={apply}>{m.models_apply()}</Button>
