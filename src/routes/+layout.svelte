@@ -58,6 +58,7 @@
 	import Validations from '#lib/Validations.svelte';
 	import BioNotice from '#lib/BioNotice.svelte';
 	import UpdateNotice from '#lib/UpdateNotice.svelte';
+	import AdminSessionWatch from '#lib/AdminSessionWatch.svelte';
 	import type { WidgetErrorDetail } from '../widgets/base';
 
 	let { children } = $props();
@@ -507,6 +508,7 @@
 				</div>
 				<!-- The admin's phone: requests to validate with Face ID, above everything. -->
 				<UpdateNotice />
+				{#if ADMIN}<AdminSessionWatch />{/if}
 				{#if !ADMIN}<BioNotice /><Validations />{/if}
 				{#if ADMIN && enrolling}
 					<Enroll />

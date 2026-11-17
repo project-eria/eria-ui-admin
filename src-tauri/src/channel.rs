@@ -45,8 +45,15 @@ pub struct Session {
 struct AdminSession {
     id: String,
     token: String,
-    at: std::time::Instant,
+    at: std::time::Instant,     // token issued
+    opened: std::time::Instant, // session opened: 2 h at most (§3.5)
 }
+
+/// Why an admin session ended, told to the interface.
+const ADMIN_IDLE: &str = "idle";
+const ADMIN_MAX: &str = "max";
+const ADMIN_SIGNED_OUT: &str = "signed-out";
+const ADMIN_MAX_LIFE: Duration = Duration::from_secs(2 * 3600);
 
 type Tunnels = HashMap<u64, mpsc::UnboundedSender<Option<Vec<u8>>>>;
 
@@ -73,6 +80,9 @@ pub struct Channel {
     session: Mutex<Option<Session>>,
     admin: Mutex<Option<AdminSession>>,
     gesture: AtomicBool,
+    // A gesture not yet told to auth for the admin session: kept apart from
+    // the person's session, which consumes its own flag.
+    admin_gesture: AtomicBool,
     /// The last enrollment state told, for an interface that starts after it.
     enrollment: Mutex<Option<String>>,
     /// This terminal's open enrollment request: its id, and {code, expires}
@@ -102,6 +112,7 @@ impl Channel {
             session: Mutex::new(None),
             admin: Mutex::new(None),
             gesture: AtomicBool::new(false),
+            admin_gesture: AtomicBool::new(false),
             enrollment: Mutex::default(),
             request: Mutex::default(),
             bio: tokio::sync::Mutex::default(),
@@ -111,6 +122,62 @@ impl Channel {
     pub fn start(self: &Arc<Self>) {
         let ch = self.clone();
         tauri::async_runtime::spawn(async move { ch.run().await });
+        let ch = self.clone();
+        tauri::async_runtime::spawn(async move { ch.keep_admin().await });
+    }
+
+    /// Keeps the admin session open while the person works: every 30 s, a
+    /// gesture since the last renewal is told to auth (at most once a
+    /// minute), whatever the screen calls. Without one, auth closes the
+    /// session after 5 min, as designed (§3.5).
+    async fn keep_admin(self: Arc<Self>) {
+        let mut tick = tokio::time::interval(Duration::from_secs(30));
+        loop {
+            tick.tick().await;
+            let due = matches!(self.admin.lock().unwrap().as_ref(), Some(a) if a.at.elapsed() > Duration::from_secs(60));
+            if due && self.admin_gesture.load(Ordering::SeqCst) {
+                let _ = self.renew_admin().await;
+            }
+        }
+    }
+
+    /// Renews the admin token now, telling auth of a gesture since the last
+    /// renewal; a refusal closes the session with its reason.
+    async fn renew_admin(self: &Arc<Self>) -> Result<String, String> {
+        let (session, opened) = {
+            let guard = self.admin.lock().unwrap();
+            let a = guard.as_ref().ok_or("no admin session")?;
+            (a.id.clone(), a.opened)
+        };
+        let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
+        let gesture = self.admin_gesture.swap(false, Ordering::SeqCst);
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &session, |m| Ok(id.sign(m))).await?;
+        let reply = auth::call(self, "POST", "/v1/sessions/renew", None,
+            Some(&json!({"session": session, "proof": proof, "gesture": gesture})))
+            .await?;
+        if !reply.ok() {
+            // auth does not say why; the 2 h are known here, the rest is inactivity.
+            let max = opened.elapsed() + Duration::from_secs(60) >= ADMIN_MAX_LIFE;
+            self.admin_end(if max { ADMIN_MAX } else { ADMIN_IDLE });
+            return Err("admin session ended".into());
+        }
+        let token: String = reply.body["token"].as_str().unwrap_or_default().into();
+        if let Some(a) = self.admin.lock().unwrap().as_mut() {
+            a.token = token.clone();
+            a.at = std::time::Instant::now();
+        }
+        Ok(token)
+    }
+
+    /// « Rester connecté »: the click is a gesture, told to auth at once.
+    pub async fn admin_keep_alive(self: &Arc<Self>) -> Result<(), String> {
+        self.admin_gesture.store(true, Ordering::SeqCst);
+        self.renew_admin().await.map(|_| ())
+    }
+
+    /// Seconds since the admin session opened, none without one.
+    pub fn admin_opened(&self) -> Option<u64> {
+        self.admin.lock().unwrap().as_ref().map(|a| a.opened.elapsed().as_secs())
     }
 
     pub fn restart(&self) {
@@ -582,6 +649,7 @@ impl Channel {
 
     /// A gesture in the interface: it keeps the session open (§3.2).
     pub fn gesture(&self) {
+        self.admin_gesture.store(true, Ordering::SeqCst);
         self.gesture.store(true, Ordering::SeqCst);
     }
 
@@ -839,6 +907,7 @@ impl Channel {
             id: reply.body["session"].as_str().unwrap_or_default().into(),
             token: reply.body["token"].as_str().unwrap_or_default().into(),
             at: std::time::Instant::now(),
+            opened: std::time::Instant::now(),
         });
         Ok(())
     }
@@ -847,11 +916,17 @@ impl Channel {
         self.admin.lock().unwrap().is_some()
     }
 
-    /// Ends the admin session here (signed out, or auth ended it: 5 min
-    /// without a gesture); the interface goes back to the sign-in.
+    /// Ends the admin session here, signed out by the person.
     pub fn admin_close(&self) {
+        self.admin_end(ADMIN_SIGNED_OUT);
+    }
+
+    /// Ends the admin session here and tells the interface why (signed out,
+    /// 5 min without a gesture, 2 h reached): it says so and offers to open
+    /// it again.
+    fn admin_end(&self, reason: &str) {
         if self.admin.lock().unwrap().take().is_some() {
-            let _ = self.app.emit("eria://admin", false);
+            let _ = self.app.emit("eria://admin", reason);
         }
     }
 
@@ -859,25 +934,13 @@ impl Channel {
     /// session open, a request never does: screens poll (§3.2). It goes to
     /// auth and to the coordinator (§3.5), never to the relay.
     pub async fn admin_token(self: &Arc<Self>) -> Result<String, String> {
-        let (session, token, old) = {
+        let (token, old) = {
             let guard = self.admin.lock().unwrap();
             let a = guard.as_ref().ok_or("no admin session")?;
-            (a.id.clone(), a.token.clone(), a.at.elapsed() > Duration::from_secs(180))
+            (a.token.clone(), a.at.elapsed() > Duration::from_secs(180))
         };
         if old {
-            let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
-            let gesture = self.gesture.swap(false, Ordering::SeqCst);
-            let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &session, |m| Ok(id.sign(m))).await?;
-            let reply = auth::call(self, "POST", "/v1/sessions/renew", None,
-                Some(&json!({"session": session, "proof": proof, "gesture": gesture})))
-                .await?;
-            if !reply.ok() {
-                self.admin_close();
-                return Err("admin session ended".into());
-            }
-            let token: String = reply.body["token"].as_str().unwrap_or_default().into();
-            *self.admin.lock().unwrap() = Some(AdminSession { id: session, token: token.clone(), at: std::time::Instant::now() });
-            return Ok(token);
+            return self.renew_admin().await;
         }
         Ok(token)
     }
@@ -887,7 +950,8 @@ impl Channel {
         let token = self.admin_token().await?;
         let reply = auth::call(self, method, path, Some(&token), body.as_ref()).await?;
         if reply.status == 403 {
-            self.admin_close();
+            let max = self.admin_opened().is_some_and(|t| t + 60 >= ADMIN_MAX_LIFE.as_secs());
+            self.admin_end(if max { ADMIN_MAX } else { ADMIN_IDLE });
             return Err("admin session ended".into());
         }
         if !reply.ok() {
@@ -970,6 +1034,7 @@ impl Channel {
             id: reply.body["session"].as_str().unwrap_or_default().into(),
             token: reply.body["token"].as_str().unwrap_or_default().into(),
             at: std::time::Instant::now(),
+            opened: std::time::Instant::now(),
         });
         Ok(true)
     }

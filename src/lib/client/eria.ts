@@ -405,7 +405,8 @@ export class EriaClient {
 	/** A version of the app checked and ready to install (AUTH-DESIGN §3.4). */
 	onUpdate: (version: string) => void = () => {};
 	/** eria-ui-admin: the admin session ended (auth closed it, or signed out). */
-	onAdminClosed: () => void = () => {};
+	/** The admin session ended: signed-out, idle (5 min without a gesture) or max (2 h). */
+	onAdminClosed: (reason: string) => void = () => {};
 	/** The version ready to install, once checked; none on a phone. */
 	updateReady(): Promise<string | null> {
 		return this.transport.call('update_ready');
@@ -441,7 +442,7 @@ export class EriaClient {
 			on<string>('eria://yubikey', () => this.onYubikeyTouch());
 			on<Profile | null>('eria://profile', (profile) => this.onProfile(profile));
 			on<string>('eria://update', (version) => this.onUpdate(version));
-			on<boolean>('eria://admin', () => this.onAdminClosed());
+			on<string>('eria://admin', (reason) => this.onAdminClosed(reason));
 		}
 		const [cached, connected, enrollment] = await Promise.all([
 			this.transport.call<Cached>('cached'),
@@ -599,6 +600,14 @@ export class EriaClient {
 	}
 	async logout() {
 		await this.transport.call('logout');
+	}
+	/** « Rester connecté »: the admin session is renewed at once. */
+	adminKeepAlive(): Promise<void> {
+		return this.transport.call('admin_keep_alive');
+	}
+	/** Seconds since the admin session opened (2 h at most), null without one. */
+	adminOpened(): Promise<number | null> {
+		return this.transport.call('admin_opened');
 	}
 	#lastGesture = 0;
 	/** A gesture keeps the session open (sent at most every 20 s). */

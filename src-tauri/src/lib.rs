@@ -469,6 +469,18 @@ fn admin_close(channel: State<'_, Arc<Channel>>) {
     channel.admin_close();
 }
 
+/// « Rester connecté »: the admin session is renewed at once.
+#[tauri::command]
+async fn admin_keep_alive(channel: State<'_, Arc<Channel>>) -> Result<(), String> {
+    channel.inner().clone().admin_keep_alive().await
+}
+
+/// Seconds since the admin session opened (2 h at most), none without one.
+#[tauri::command]
+fn admin_opened(channel: State<'_, Arc<Channel>>) -> Option<u64> {
+    channel.admin_opened()
+}
+
 /// eria-ui-admin: a request to auth's administration, the admin token added here.
 #[tauri::command]
 async fn admin_call(
@@ -648,6 +660,8 @@ pub fn run() {
             admin_validate,
             admin_session,
             admin_close,
+            admin_keep_alive,
+            admin_opened,
             admin_call,
             bootstrap,
             set_yubikey

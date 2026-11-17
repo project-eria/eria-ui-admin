@@ -694,6 +694,10 @@ export function mockRust() {
 					return { request: 'r1', terminal: 'Mac' };
 				case 'admin_session':
 					return true;
+				case 'admin_keep_alive':
+					return null;
+				case 'admin_opened':
+					return 60;
 				case 'admin_call':
 					return adminCall(String(a.method), String(a.path), a.body);
 				case 'request':

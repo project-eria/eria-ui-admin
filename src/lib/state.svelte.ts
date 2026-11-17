@@ -46,7 +46,11 @@ export const app = $state({
 	 * confirms), enrolled; undefined until the Rust side knows. */
 	enrollment: undefined as EnrollmentState | undefined,
 	/** eria-ui-admin: the admin session is open (passphrase + YubiKey). */
-	admin: false
+	admin: false,
+	/** eria-ui-admin: why the admin session just ended (idle, max), until read. */
+	adminEnded: '' as string,
+	/** Last gesture of the person here (ms), for the admin session's warning. */
+	lastGesture: Date.now()
 });
 
 /** Who may manage the pages: the parents (level ≤ 1, AUTH-DESIGN §3.6). */
@@ -68,8 +72,9 @@ export async function loadServices() {
 }
 
 // The admin session ended: the screens give way to the sign-in.
-client.onAdminClosed = () => {
+client.onAdminClosed = (reason) => {
 	app.admin = false;
+	if (reason === 'idle' || reason === 'max') app.adminEnded = reason;
 };
 client.onProfile = (profile) => {
 	const changed = profile?.id !== app.me?.id || profile?.level !== app.me?.level;
@@ -84,7 +89,14 @@ client.onEnrollment = (state) => (app.enrollment = state);
 // §3.2); the client sends at most one every 20 s. Polling never counts.
 if (typeof document !== 'undefined')
 	for (const type of ['pointerdown', 'keydown'])
-		document.addEventListener(type, () => (app.me || app.admin) && client.gesture(), { passive: true, capture: true });
+		document.addEventListener(
+			type,
+			() => {
+				app.lastGesture = Date.now();
+				if (app.me || app.admin) client.gesture();
+			},
+			{ passive: true, capture: true }
+		);
 client.onRefused = (status) => (app.refused = status);
 /** Terminal type deduced from the screen, shown to the admin as "automatic". */
 export function detectedType(width = screen.width, coarse = matchMedia('(pointer: coarse)').matches): string {
