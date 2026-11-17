@@ -200,6 +200,8 @@
 		return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key));
 	}
 	const ruleLine = (r: Rule) => (r.l.every((l) => l === 0) ? m.rights_nobody() : r.l.map(levelText).join(' · '));
+	// An auth before 0.2.12 gives no preview: never accept blind.
+	const noPreview = (list: ThingRights[]) => list.some((t) => t.seenDefaults === undefined);
 	let accepting = $state<ThingRights[] | null>(null);
 	async function acceptModels() {
 		const list = accepting!;
@@ -621,7 +623,9 @@
 				<Dialog.Title>{m.rights_models_heading()}</Dialog.Title>
 				<Dialog.Description>{list.length === 1 ? (list[0].title || list[0].id) : m.rights_models_text({ n: list.length })}</Dialog.Description>
 			</Dialog.Header>
-			{#if lines.length}
+			{#if noPreview(list)}
+				<p role="alert" class="font-semibold text-destructive">{m.rights_models_no_preview()}</p>
+			{:else if lines.length}
 				<p>{m.rights_models_changes()}</p>
 				<div class="max-h-80 overflow-y-auto rounded-lg border">
 					<table class="w-full text-left">
@@ -651,7 +655,7 @@
 			{/if}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (accepting = null)}>{m.cancel()}</Button>
-				<Button onclick={acceptModels}>{m.rights_models_accept_ok()}</Button>
+				<Button onclick={acceptModels} disabled={noPreview(list)}>{m.rights_models_accept_ok()}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>

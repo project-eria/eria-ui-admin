@@ -176,7 +176,7 @@ export interface ThingRights {
 	seen: number;
 	rules: Record<string, Rule>;
 	defaults: Record<string, Rule>;
-	seenDefaults?: Record<string, Rule>; // what accepting the models of the last TD gives
+	seenDefaults?: Record<string, Rule> | null; // what accepting the models of the last TD gives; absent: an auth too old to say
 	effective: Record<string, Rule> | null;
 	states?: Record<string, Record<string, Rule>>;
 	groups?: GroupRights[]; // declared by its app (AUTH-DESIGN §2.4, groups)

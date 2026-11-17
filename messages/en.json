@@ -936,6 +936,7 @@
 	"rights_models_text": "Devices shown whose models changed: {n}.",
 	"rights_models_changes": "The functions without an own rule take the default of their models:",
 	"rights_models_kept": "Functions with an own rule, or set by a group, do not change. Check the models' rules in Rights › Models first if needed.",
+	"rights_models_no_preview": "No preview: eria-auth is too old to tell what would open. Update eria-auth before accepting.",
 	"rights_models_nothing": "No function changes its rule.",
 	"rights_models_accept_ok": "Accept",
 	"rights_models_accepted": "Models accepted ({n} devices).",

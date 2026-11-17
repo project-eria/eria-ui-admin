@@ -936,6 +936,7 @@
 	"rights_models_text": "Appareils affichés dont les modèles ont changé : {n}.",
 	"rights_models_changes": "Les fonctions sans règle propre prennent le défaut de leurs modèles :",
 	"rights_models_kept": "Les fonctions qui ont une règle propre, ou réglées par un groupe, ne changent pas. Vérifie d'abord les règles des modèles dans Droits › Modèles si besoin.",
+	"rights_models_no_preview": "Aperçu indisponible : eria-auth est trop ancien pour dire ce qui s'ouvrirait. Mets eria-auth à jour avant d'accepter.",
 	"rights_models_nothing": "Aucune fonction ne change de règle.",
 	"rights_models_accept_ok": "Accepter",
 	"rights_models_accepted": "Modèles acceptés ({n} appareils).",

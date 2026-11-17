@@ -288,7 +288,7 @@ function rightsCall(method: string, path: string, v: any): unknown {
 		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9, place: 'remote', need: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9, place: 'remote', need: 1 };
 	}
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
-	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes, defaults: t.seenDefaults ?? t.defaults, seenDefaults: undefined }));
+	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes, defaults: t.seenDefaults ?? t.defaults, seenDefaults: null }));
 	if (op === 'zones') edit((t) => ({ ...t, zones: v }));
 	if (op === 'groups') {
 		const gid = decodeURIComponent(path.split('/')[5] ?? '');
