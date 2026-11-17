@@ -111,11 +111,20 @@
 		}
 	}
 
+	// A confirmed command is for level 1 at most (auth's checkRule): the
+	// lists offer no higher level, and choosing a confirmation lowers them.
+	const confirmed = (r: Rule) => !!r.c && r.c !== 'never';
+	function clamp(r: Rule): boolean {
+		if (!confirmed(r) || Math.max(...r.l) <= 1) return false;
+		r.l = r.l.map((l) => Math.min(l, 1)) as Rule['l'];
+		return true;
+	}
 	function change(f: ModelRights['functions'][number], edit: (r: Rule) => void) {
 		const rule = structuredClone($state.snapshot(shownRule(f))) as Rule;
 		edit(rule);
 		// A command always says when it asks a confirmation: never, by default.
 		if (isCommand(f.key) && !rule.c) rule.c = 'never';
+		if (clamp(rule)) status = m.rights_clamped({ name: functionLabel(f.key) });
 		if (same(rule, f.rule)) delete draft[f.key];
 		else draft[f.key] = rule;
 	}
@@ -161,7 +170,7 @@
 	<p class="max-w-2xl text-muted-foreground">{m.models_intro()}</p>
 </div>
 <p class="sr-only" role="status">{status}</p>
-<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 <div class="overflow-x-auto rounded-lg border bg-card">
 	<Table.Root>
@@ -211,6 +220,8 @@
 				<Dialog.Title>{m.models_of({ model: x.id })}</Dialog.Title>
 				<Dialog.Description>{titleOf(x.id) ? `${titleOf(x.id)} · ` : ''}{m.models_of_text({ n: x.things.length })}</Dialog.Description>
 			</Dialog.Header>
+			<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+			<p class="sr-only" role="status">{status}</p>
 			<div class="overflow-x-auto rounded-lg border">
 				<Table.Root>
 						<Table.Header>
@@ -233,12 +244,13 @@
 											{:else if f.rule}
 												<span class="text-sm font-semibold text-primary">{m.models_changed()}</span>
 											{:else}<span class="text-sm font-normal text-muted-foreground">{m.models_eria()}</span>{/if}
+											{#if confirmed(r)}<span class="text-sm font-normal text-muted-foreground">{m.rights_confirmed_hint()}</span>{/if}
 										</span>
 									</Table.Head>
 									{#each places as p, i (p)}
 										<Table.Cell>
 											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(f, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
-												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
+												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={confirmed(r) && l > 1}>{levelOption(l)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
 									{/each}

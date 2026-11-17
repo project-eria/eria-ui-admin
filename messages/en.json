@@ -943,6 +943,8 @@
 	"rights_from_model": "Model {model}",
 	"rights_from_group": "Group « {name} »",
 	"rights_model_unset": "Model {model} not set: nobody",
+	"rights_clamped": "« {name} »: levels lowered to 1, a confirmed command is for level 1.",
+	"rights_confirmed_hint": "With a confirmation: level 1 at most.",
 	"rights_own": "Own rule",
 	"rights_follow_model": "Follow the model",
 	"models_heading": "Models",

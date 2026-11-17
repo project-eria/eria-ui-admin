@@ -258,7 +258,8 @@
 		const rule = structuredClone($state.snapshot(g.rule ?? { l: [0, 0, 0] })) as Rule;
 		change(rule);
 		if (groupCommand(g) && !rule.c) rule.c = 'never';
-		void act(() => client.setGroupRule(t.id, g.id, rule), m.rights_group_saved({ name: g.title }));
+		const lowered = clamp(rule);
+		void act(() => client.setGroupRule(t.id, g.id, rule), lowered ? m.rights_clamped({ name: g.title }) : m.rights_group_saved({ name: g.title }));
 	}
 
 	// Back to a group: the most common rule, the others named before they change.
@@ -287,10 +288,19 @@
 		void act(() => client.setGroupRule(r.t.id, r.g.id, r.rule), m.rights_group_saved({ name: r.g.title }));
 	}
 
+	// A confirmed command is for level 1 at most (auth's checkRule): the
+	// lists offer no higher level, and choosing a confirmation lowers them.
+	const confirmed = (r: Rule) => !!r.c && r.c !== 'never';
+	function clamp(r: Rule): boolean {
+		if (!confirmed(r) || Math.max(...r.l) <= 1) return false;
+		r.l = r.l.map((l) => Math.min(l, 1)) as Rule['l'];
+		return true;
+	}
 	function setConfirm(t: ThingRights, key: string, c: Rule['c']) {
 		const rule = structuredClone($state.snapshot(ruleOf(t, key).rule)) as Rule;
 		rule.c = c;
-		void act(() => client.setRule(t.id, key, rule), m.rights_saved({ name: functionLabel(key) }));
+		const lowered = clamp(rule);
+		void act(() => client.setRule(t.id, key, rule), lowered ? m.rights_clamped({ name: functionLabel(key) }) : m.rights_saved({ name: functionLabel(key) }));
 	}
 
 </script>
@@ -303,7 +313,7 @@
 	<Button variant="outline" href="/rights/simulator"><ShieldCheckIcon />{m.rights_sim_open()}</Button>
 </div>
 <p class="sr-only" role="status">{status}</p>
-<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 {#if waiting.length}
 	<section aria-labelledby="rights-new" class="grid gap-2">
@@ -439,12 +449,13 @@
 				<span class="text-sm text-muted-foreground">
 					{originLabel(t, key, r.source)}
 				</span>
+				{#if confirmed(r.rule)}<span class="text-sm text-muted-foreground">{m.rights_confirmed_hint()}</span>{/if}
 			</span>
 		</Table.Head>
 		{#each places as p, i (p)}
 			<Table.Cell>
 				<NativeSelect.Root aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, Number(e.currentTarget.value))}>
-					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
+					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={confirmed(r.rule) && l > 1}>{levelOption(l)}</NativeSelect.Option>{/each}
 				</NativeSelect.Root>
 			</Table.Cell>
 		{/each}
@@ -475,6 +486,7 @@
 				<Dialog.Title>{m.rights_of({ name: t.title || t.id })}</Dialog.Title>
 				<Dialog.Description>{m.rights_of_text()}</Dialog.Description>
 			</Dialog.Header>
+			<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 			<div><Button variant="outline" href="/rights/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>
 			{#if typesChanged(t)}
 				<div class="grid gap-2 rounded-lg bg-warning/10 px-4 py-3">
@@ -532,7 +544,7 @@
 											{#each places as p, i (p)}
 												<Table.Cell>
 													<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
-														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
+														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={confirmed(rule) && l > 1}>{levelOption(l)}</NativeSelect.Option>{/each}
 													</NativeSelect.Root>
 												</Table.Cell>
 											{/each}

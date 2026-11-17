@@ -943,6 +943,8 @@
 	"rights_from_model": "Modèle {model}",
 	"rights_from_group": "Groupe « {name} »",
 	"rights_model_unset": "Modèle {model} non réglé : personne",
+	"rights_clamped": "« {name} » : niveaux ramenés à 1, une commande confirmée est réservée au niveau 1.",
+	"rights_confirmed_hint": "Avec une confirmation : niveau 1 au plus.",
 	"rights_own": "Règle propre",
 	"rights_follow_model": "Suivre le modèle",
 	"models_heading": "Modèles",
