@@ -385,6 +385,7 @@
 				<Table.Row>
 					<Table.Head>{m.rights_thing()}</Table.Head>
 					<Table.Head>{m.rights_zones()}</Table.Head>
+					<Table.Head>{m.models_model()}</Table.Head>
 					<Table.Head>{m.rights_provider()}<span class="block text-sm font-normal text-muted-foreground">{m.rights_provider_help()}</span></Table.Head>
 					<Table.Head>{m.rights_functions()}</Table.Head>
 				</Table.Row>
@@ -398,6 +399,10 @@
 							{#if t.title}<span class="block font-mono text-sm font-normal whitespace-normal text-muted-foreground">{#each t.id.replace(/^urn:/, '').split(':') as part, i (i)}{#if i}:<wbr />{/if}{part}{/each}</span>{/if}
 						</Table.Head>
 						<Table.Cell>{t.zones.join(', ') || '—'}</Table.Cell>
+						<Table.Cell class="whitespace-normal">
+							{t.types.join(', ') || '—'}
+							{#if typesChanged(t)}<span class="block text-sm text-warning">{m.rights_models_seen({ seen: t.seenTypes.join(', ') || m.rights_no_type() })}</span>{/if}
+						</Table.Cell>
 						<Table.Cell>
 							{#if !t.app}
 								<Badge variant="outline" class="border-warning text-warning">{m.rights_no_app()}<span class="sr-only">: {m.rights_no_app_why()}</span></Badge>
@@ -407,15 +412,14 @@
 								{#if owner?.kid === ''}<Badge variant="outline" class="ml-2 border-destructive text-destructive">{m.rights_app_cut()}<span class="sr-only">: {m.rights_app_cut_why()}</span></Badge>{/if}
 							{/if}
 						</Table.Cell>
-						<Table.Cell>
+						<Table.Cell class="whitespace-normal">
 							{t.functions.length}
 							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}<span class="sr-only">: {m.rights_unclassified_why()}</span></Badge>{/if}
 							{#if pendingCount(t)}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_pending_n({ n: pendingCount(t) })}<span class="sr-only">: {m.rights_pending_why()}</span></Badge>{/if}
-							{#if typesChanged(t)}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}<span class="sr-only">: {m.rights_types_changed_why()}</span></Badge>{/if}
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{filtering ? m.rights_none_match() : m.rights_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={5} class="text-muted-foreground">{filtering ? m.rights_none_match() : m.rights_none()}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
