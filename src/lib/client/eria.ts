@@ -161,7 +161,7 @@ export interface PersonGrant {
 export interface ModelRights {
 	id: string;
 	things: string[]; // its adopted Things
-	functions: { key: string; eria: Rule; rule: Rule | null }[]; // rule: the admin's, null = ERIA's
+	functions: { key: string; rule: Rule | null }[]; // rule: the admin's, null = not set, closed
 }
 
 export interface ThingRights {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Rights of the models (admin session, AUTH-DESIGN §2.4, models): the
-	// default rule of each function of an eria-core model (LightBasic…), ERIA's
-	// unless the admin changed it. Every Thing of the model follows it where it
+	// default rule of each function of an eria-core model (LightBasic…), as the
+	// admin set it; not set, closed (no rule written in the code). Every Thing of the model follows it where it
 	// has no rule of its own; a change is confirmed with the Things it moves.
 	import { onMount } from 'svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -64,7 +64,8 @@
 		return rows.filter((r) => r.before !== r.after);
 	}
 	const isCommand = (key: string) => !key.endsWith('/read');
-	const ruleNow = (f: ModelRights['functions'][number]) => f.rule ?? f.eria;
+	const NONE_RULE: Rule = { l: [0, 0, 0] };
+	const ruleNow = (f: ModelRights['functions'][number]) => f.rule ?? NONE_RULE;
 
 	// The Things of a model with a function of it, split by own rule or not.
 	function split(model: ModelRights, key: string) {
@@ -190,7 +191,7 @@
 								<Table.Head>{m.rights_function()}</Table.Head>
 								{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
 								<Table.Head>{m.rights_confirm()}</Table.Head>
-								<Table.Head><span class="sr-only">{m.rights_reset()}</span></Table.Head>
+								<Table.Head><span class="sr-only">{m.models_unset()}</span></Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
@@ -202,7 +203,6 @@
 											<span class="font-semibold">{functionLabel(f.key)}</span>
 											{#if f.rule}
 												<span class="text-sm font-semibold text-primary">{m.models_changed()}</span>
-												<span class="text-sm font-normal text-muted-foreground">{m.models_eria_was({ rule: ruleText(f.eria) })}</span>
 											{:else}<span class="text-sm font-normal text-muted-foreground">{m.models_eria()}</span>{/if}
 										</span>
 									</Table.Head>
@@ -223,7 +223,7 @@
 									<Table.Cell>
 										{#if f.rule}
 											<Button variant="ghost" size="sm" onclick={() => (ask = { model: x, key: f.key, rule: null })}>
-												{m.rights_reset()}<span class="sr-only"> {functionLabel(f.key)}</span>
+												{m.models_unset()}<span class="sr-only"> {functionLabel(f.key)}</span>
 											</Button>
 										{/if}
 									</Table.Cell>
@@ -268,7 +268,7 @@
 					<tr><td class="px-4 pt-3"></td><th scope="col" class="px-4 pt-3 font-semibold">{m.models_before()}</th><th scope="col" class="px-4 pt-3 font-semibold">{m.models_after()}</th></tr>
 				</thead>
 				<tbody>
-					{#each changes(ruleNow(f), a.rule ?? f.eria) as row (row.label)}
+					{#each changes(ruleNow(f), a.rule ?? NONE_RULE) as row (row.label)}
 						<tr><th scope="row" class="px-4 py-1 font-normal text-muted-foreground">{row.label}</th><td class="px-4 py-1">{row.before}</td><td class="px-4 py-1 font-semibold">{row.after}</td></tr>
 					{/each}
 				</tbody>

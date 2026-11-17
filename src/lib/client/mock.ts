@@ -317,29 +317,32 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	return { ok: true };
 }
 
-// Models (AUTH-DESIGN §2.4, models): ERIA's rules of the pretend models, the admin's on top.
-const eriaModels: Record<string, Record<string, Rule>> = {
-	GarageDoor: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } },
-	LightBasic: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command },
-	LightDimmer: {},
-	ShutterBasic: {},
-	TemperatureSensor: {}
+// Models (AUTH-DESIGN §2.4, models): the functions of the pretend models, and the admin's rules (none written in the code).
+const modelKeys: Record<string, string[]> = {
+	GarageDoor: ['action/close/invoke', 'action/open/invoke', 'property/open/read'],
+	LightBasic: ['action/toggle/invoke', 'property/on/read', 'property/on/write'],
+	LightDimmer: [],
+	ShutterBasic: [],
+	TemperatureSensor: []
 };
-const adminModels: Record<string, Record<string, Rule>> = {};
+const adminModels: Record<string, Record<string, Rule>> = {
+	GarageDoor: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } },
+	LightBasic: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }
+};
 function modelsCall(method: string, path: string, v: any): unknown {
 	const id = decodeURIComponent(path.split('/')[3] ?? '');
 	const ofModel = (t: ThingRights) => t.adopted && t.types.includes(id);
 	if (method === 'GET')
-		return Object.keys(eriaModels).map((mid) => {
+		return Object.keys(modelKeys).map((mid) => {
 			const things = rightsThings.filter((t) => t.adopted && t.types.includes(mid));
-			const keys = Object.keys(eriaModels[mid]).filter((k) => things.some((t) => t.functions.includes(k)));
-			return { id: mid, things: things.map((t) => t.id), functions: keys.map((key) => ({ key, eria: eriaModels[mid][key], rule: adminModels[mid]?.[key] ?? null })) };
+			const keys = modelKeys[mid].filter((k) => things.some((t) => t.functions.includes(k)));
+			return { id: mid, things: things.map((t) => t.id), functions: keys.map((key) => ({ key, rule: adminModels[mid]?.[key] ?? null })) };
 		});
 	if (path.endsWith('/rules')) {
 		adminModels[id] = { ...adminModels[id] };
 		if (v.rule) adminModels[id][v.key] = v.rule;
 		else delete adminModels[id][v.key];
-		const rule = v.rule ?? eriaModels[id][v.key];
+		const rule = v.rule ?? { l: [0, 0, 0] };
 		rightsThings = rightsThings.map((t) => (ofModel(t) ? { ...t, defaults: { ...t.defaults, [v.key]: rule } } : t));
 		return { ok: true };
 	}
@@ -348,7 +351,7 @@ function modelsCall(method: string, path: string, v: any): unknown {
 		if (!ofModel(t)) return t;
 		const rules = { ...t.rules };
 		for (const k of Object.keys(rules))
-			if (k in eriaModels[id] && !(t.groups ?? []).some((g) => g.rule && !g.individual && g.functions.includes(k))) {
+			if (modelKeys[id].includes(k) && !(t.groups ?? []).some((g) => g.rule && !g.individual && g.functions.includes(k))) {
 				delete rules[k];
 				removed++;
 			}
