@@ -177,6 +177,38 @@
 	const pendingCount = (t: ThingRights) => (t.groups ?? []).reduce((n, g) => n + g.pending.length, 0);
 	const unclassifiedCount = (t: ThingRights) => t.functions.filter((k) => ruleOf(t, k).source === 'none').length;
 	const typesChanged = (t: ThingRights) => t.types.join() !== t.seenTypes.join();
+
+	// Accepting the models a device announces (adopt again): the functions
+	// without an own rule whose default changes, from → to.
+	const NONE_RULE: Rule = { l: [0, 0, 0] };
+	function modelChanges(t: ThingRights) {
+		return t.functions
+			.filter((k) => !t.rules[k])
+			.map((k) => ({ key: k, from: t.defaults[k] ?? NONE_RULE, to: t.seenDefaults?.[k] ?? NONE_RULE }))
+			.filter((c) => JSON.stringify(c.from.l) !== JSON.stringify(c.to.l) || (c.from.c ?? '') !== (c.to.c ?? ''));
+	}
+	// Grouped for several devices: one line per function and change.
+	function changeLines(list: ThingRights[]) {
+		const lines = new Map<string, { key: string; from: Rule; to: Rule; n: number }>();
+		for (const t of list)
+			for (const c of modelChanges(t)) {
+				const id = JSON.stringify([c.key, c.from, c.to]);
+				const line = lines.get(id) ?? { ...c, n: 0 };
+				line.n++;
+				lines.set(id, line);
+			}
+		return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key));
+	}
+	const ruleLine = (r: Rule) => (r.l.every((l) => l === 0) ? m.rights_nobody() : r.l.map(levelText).join(' · '));
+	let accepting = $state<ThingRights[] | null>(null);
+	async function acceptModels() {
+		const list = accepting!;
+		accepting = null;
+		await act(async () => {
+			for (const t of list) await client.adoptThing(t.id);
+		}, m.rights_models_accepted({ n: list.length }));
+		if (open && list.some((t) => t.id === open!.id)) open = things.find((t) => t.id === open!.id) ?? null;
+	}
 	const appName = (t: ThingRights) => (t.app ? (appOf(t)?.app ?? t.app) : '');
 	// A Thing asking the admin something: the badges of its row.
 	const needsAction = (t: ThingRights) =>
@@ -206,6 +238,7 @@
 				matches(t.types, typeFilter)
 		);
 	});
+	const toAccept = $derived(shown.filter(typesChanged));
 	const filtering = $derived(!!search.trim() || todoOnly || !!appFilter || !!zoneFilter || !!typeFilter);
 	function clearFilters() {
 		search = '';
@@ -336,6 +369,13 @@
 			{#if filtering}<Button variant="outline" onclick={clearFilters}>{m.rights_filters_clear()}</Button>{/if}
 		</form>
 		<p class="text-muted-foreground" aria-live="polite">{m.rights_shown({ shown: shown.length, total: adopted.length })}</p>
+		{#if toAccept.length}
+			<div class="flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
+				<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" />
+				<span class="flex-1">{m.rights_models_waiting({ n: toAccept.length })}</span>
+				<Button variant="outline" onclick={() => (accepting = toAccept)}>{m.rights_models_accept_n({ n: toAccept.length })}</Button>
+			</div>
+		{/if}
 	{/if}
 	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root>
@@ -426,6 +466,12 @@
 				<Dialog.Description>{m.rights_of_text()}</Dialog.Description>
 			</Dialog.Header>
 			<div><Button variant="outline" href="/rights/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>
+			{#if typesChanged(t)}
+				<div class="grid gap-2 rounded-lg bg-warning/10 px-4 py-3">
+					<p>{m.rights_models_announced({ seen: t.seenTypes.join(', ') || m.rights_no_type(), adopted: t.types.join(', ') || m.rights_no_type() })}</p>
+					<div><Button variant="outline" onclick={() => (accepting = [t])}>{m.rights_models_accept()}</Button></div>
+				</div>
+			{/if}
 			<div class="grid gap-4">
 				<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setZones(t.id, zones.split(',').map((z) => z.trim()).filter(Boolean)), m.rights_zones_saved()); }}>
 					<Field.Field class="min-w-60 flex-1">
@@ -561,6 +607,51 @@
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (regroup = null)}>{m.rights_regroup_keep()}</Button>
 				<Button onclick={confirmRegroup}>{m.rights_regroup_ok()}</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={accepting !== null} onOpenChange={(o) => !o && (accepting = null)}>
+	<Dialog.Content class="sm:max-w-2xl">
+		{#if accepting}
+			{@const list = accepting}
+			{@const lines = changeLines(list)}
+			<Dialog.Header>
+				<Dialog.Title>{m.rights_models_heading()}</Dialog.Title>
+				<Dialog.Description>{list.length === 1 ? (list[0].title || list[0].id) : m.rights_models_text({ n: list.length })}</Dialog.Description>
+			</Dialog.Header>
+			{#if lines.length}
+				<p>{m.rights_models_changes()}</p>
+				<div class="max-h-80 overflow-y-auto rounded-lg border">
+					<table class="w-full text-left">
+						<thead class="text-sm text-muted-foreground">
+							<tr>
+								<th scope="col" class="px-3 py-2 font-semibold">{m.rights_function()}</th>
+								<th scope="col" class="px-3 py-2 font-semibold">{m.models_before()}</th>
+								<th scope="col" class="px-3 py-2 font-semibold">{m.models_after()}</th>
+								{#if list.length > 1}<th scope="col" class="px-3 py-2 font-semibold">{m.models_things()}</th>{/if}
+							</tr>
+						</thead>
+						<tbody>
+							{#each lines as l (JSON.stringify([l.key, l.from, l.to]))}
+								<tr class="border-t">
+									<th scope="row" class="px-3 py-2 font-semibold">{functionLabel(l.key)}</th>
+									<td class="px-3 py-2">{ruleLine(l.from)}</td>
+									<td class="px-3 py-2 font-semibold">{ruleLine(l.to)}</td>
+									{#if list.length > 1}<td class="px-3 py-2">{l.n}</td>{/if}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				<p class="text-sm text-muted-foreground">{m.rights_models_kept()}</p>
+			{:else}
+				<p>{m.rights_models_nothing()}</p>
+			{/if}
+			<Dialog.Footer>
+				<Button variant="outline" onclick={() => (accepting = null)}>{m.cancel()}</Button>
+				<Button onclick={acceptModels}>{m.rights_models_accept_ok()}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>

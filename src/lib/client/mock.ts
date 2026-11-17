@@ -87,8 +87,8 @@ let rightsThings: ThingRights[] = [
 		zones: ['garage'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } }, effective: {} },
 	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
 		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
-	{ id: 'urn:eria:dummy:rdc:salon', title: 'Lumière salon', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write'],
-		zones: ['salon'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {} },
+	{ id: 'urn:eria:dummy:rdc:salon', title: 'Lumière salon', app: 'a1', types: [], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write'],
+		zones: ['salon'], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/read': read }, defaults: {}, seenDefaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {} },
 	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:rdc:camera', title: 'Caméra entrée', app: '', types: [], seenTypes: [], functions: ['property/motion/read'], zones: ['entree'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null },
@@ -288,7 +288,7 @@ function rightsCall(method: string, path: string, v: any): unknown {
 		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9, place: 'remote', need: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9, place: 'remote', need: 1 };
 	}
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
-	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes }));
+	if (op === 'adopt') edit((t) => ({ ...t, adopted: true, types: t.seenTypes, defaults: t.seenDefaults ?? t.defaults, seenDefaults: undefined }));
 	if (op === 'zones') edit((t) => ({ ...t, zones: v }));
 	if (op === 'groups') {
 		const gid = decodeURIComponent(path.split('/')[5] ?? '');
