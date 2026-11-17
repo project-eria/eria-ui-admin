@@ -24,6 +24,8 @@
 	import { client, type AppRecord, type GroupRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
 	import { functionLabel, functionVerb, splitKey } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { levelLabel } from '#lib/time.ts';
+	import { setLevelNames } from '#lib/levels.svelte.ts';
 
 	let things = $state<ThingRights[]>([]);
 	// The apps that sign the Things' descriptions (step 3d): "Provided by".
@@ -82,6 +84,8 @@
 	const confirmLabel = (c: string) => (<Record<string, () => string>>{ never: m.rights_confirm_never, outside: m.rights_confirm_outside, remote: m.rights_confirm_remote, always: m.rights_confirm_always })[c]?.() ?? c;
 	// Short in the grid: the help says a lower level gives more rights.
 	const levelText = (l: number) => (l === 0 ? m.rights_nobody() : String(l));
+	// In the lists, the level's name too (Profils > Niveaux).
+	const levelOption = (l: number) => (l === 0 ? m.rights_nobody() : levelLabel(l));
 
 	const isCommand = (key: string) => !key.endsWith('/read');
 
@@ -102,6 +106,8 @@
 			]);
 			things = list;
 			apps = owners;
+			// The names only label the levels: the page works without them.
+			client.levels().then(setLevelNames, () => {});
 			// The coordinator's view of the devices, for the rooms proposed at adoption.
 			const [inv, devices] = await Promise.all([
 				client.coordinatorRead('inventory').catch(() => []),
@@ -373,7 +379,7 @@
 		{#each places as p, i (p)}
 			<Table.Cell>
 				<NativeSelect.Root aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, Number(e.currentTarget.value))}>
-					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelText(l)}</NativeSelect.Option>{/each}
+					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
 				</NativeSelect.Root>
 			</Table.Cell>
 		{/each}
@@ -455,7 +461,7 @@
 											{#each places as p, i (p)}
 												<Table.Cell>
 													<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
-														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelText(l)}</NativeSelect.Option>{/each}
+														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
 													</NativeSelect.Root>
 												</Table.Cell>
 											{/each}
