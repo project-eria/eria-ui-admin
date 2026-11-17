@@ -111,12 +111,17 @@
 		}
 	}
 
-	// A confirmed command is for level 1 at most (auth's checkRule): the
-	// lists offer no higher level, and choosing a confirmation lowers them.
-	const confirmed = (r: Rule) => !!r.c && r.c !== 'never';
+	// A confirmed command is for level 1 at most where it is confirmed
+	// (auth's checkRule, §2.8): outside for « outside », out of the room for
+	// « remote », everywhere for « always ». Those lists offer no higher
+	// level, and choosing a confirmation lowers them; the others stay free.
+	const confirmFrom: Record<string, number> = { outside: 2, remote: 1, always: 0 };
+	const capped = (r: Rule, i: number) => !!r.c && r.c in confirmFrom && i >= confirmFrom[r.c];
+	const confirmed = (r: Rule) => !!r.c && r.c in confirmFrom;
 	function clamp(r: Rule): boolean {
-		if (!confirmed(r) || Math.max(...r.l) <= 1) return false;
-		r.l = r.l.map((l) => Math.min(l, 1)) as Rule['l'];
+		const l = r.l.map((v, i) => (capped(r, i) ? Math.min(v, 1) : v)) as Rule['l'];
+		if (l.every((v, i) => v === r.l[i])) return false;
+		r.l = l;
 		return true;
 	}
 	function change(f: ModelRights['functions'][number], edit: (r: Rule) => void) {
@@ -250,7 +255,7 @@
 									{#each places as p, i (p)}
 										<Table.Cell>
 											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(f, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
-												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={confirmed(r) && l > 1}>{levelOption(l)}</NativeSelect.Option>{/each}
+												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(r, i) && l > 1}>{levelOption(l)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
 									{/each}
