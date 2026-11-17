@@ -19,6 +19,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type AppRecord, type GroupRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
 	import { functionLabel, functionVerb, splitKey } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -152,6 +154,43 @@
 	const grouped = (t: ThingRights) => new Set((t.groups ?? []).flatMap((g) => g.functions));
 	const loose = (t: ThingRights) => t.functions.filter((k) => !grouped(t).has(k));
 	const pendingCount = (t: ThingRights) => (t.groups ?? []).reduce((n, g) => n + g.pending.length, 0);
+	const unclassifiedCount = (t: ThingRights) => t.functions.filter((k) => ruleOf(t, k).source === 'none').length;
+	const typesChanged = (t: ThingRights) => t.types.join() !== t.seenTypes.join();
+	const appName = (t: ThingRights) => (t.app ? (appOf(t)?.app ?? t.app) : '');
+	// A Thing asking the admin something: the badges of its row.
+	const needsAction = (t: ThingRights) =>
+		!t.app || appOf(t)?.kid === '' || unclassifiedCount(t) > 0 || pendingCount(t) > 0 || typesChanged(t);
+
+	// Filters of the adopted list; '' = all, NONE = without one.
+	const NONE = ':none'; // no zone, type or app name holds a colon
+	let search = $state('');
+	let todoOnly = $state(false);
+	let appFilter = $state('');
+	let zoneFilter = $state('');
+	let typeFilter = $state('');
+	const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort((a, b) => a.localeCompare(b));
+	const appChoices = $derived(sorted(adopted.map(appName)));
+	const zoneChoices = $derived(sorted(adopted.flatMap((t) => t.zones)));
+	const typeChoices = $derived(sorted(adopted.flatMap((t) => t.types)));
+	const countBy = (pred: (t: ThingRights) => boolean) => adopted.filter(pred).length;
+	const matches = (list: string[], f: string) => !f || (f === NONE ? list.length === 0 : list.includes(f));
+	const shown = $derived.by(() => {
+		const q = search.trim().toLowerCase();
+		return adopted.filter(
+			(t) =>
+				(!q || t.title.toLowerCase().includes(q) || t.id.toLowerCase().includes(q)) &&
+				(!todoOnly || needsAction(t)) &&
+				(!appFilter || appName(t) === (appFilter === NONE ? '' : appFilter)) &&
+				matches(t.zones, zoneFilter) &&
+				matches(t.types, typeFilter)
+		);
+	});
+	const filtering = $derived(!!search.trim() || todoOnly || !!appFilter || !!zoneFilter || !!typeFilter);
+	function clearFilters() {
+		search = '';
+		todoOnly = false;
+		appFilter = zoneFilter = typeFilter = '';
+	}
 	const ruleText = (r: Rule) => r.l.map(levelText).join(' · ');
 	const groupCommand = (g: GroupRights) => isCommand(g.functions[0]);
 
@@ -234,6 +273,49 @@
 		</p>
 	{/if}
 	{#if adopted.length}<p class="text-sm text-muted-foreground">{m.rights_legend()}</p>{/if}
+	{#if adopted.length}
+		<form class="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4" aria-label={m.rights_filters()} onsubmit={(e) => e.preventDefault()}>
+			<div class="grid min-w-56 flex-1 gap-1.5">
+				<Label for="r-search">{m.rights_search()}</Label>
+				<Input id="r-search" type="search" placeholder={m.rights_search_hint()} bind:value={search} />
+			</div>
+			<div class="grid gap-1.5">
+				<Label for="r-app">{m.rights_provider()}</Label>
+				<NativeSelect.Root id="r-app" bind:value={appFilter}>
+					<NativeSelect.Option value="">{m.rights_filter_all()} ({adopted.length})</NativeSelect.Option>
+					{#each appChoices as a (a)}
+						<NativeSelect.Option value={a || NONE}>{a || m.rights_no_app()} ({countBy((t) => appName(t) === a)})</NativeSelect.Option>
+					{/each}
+				</NativeSelect.Root>
+			</div>
+			{#if zoneChoices.length}
+				<div class="grid gap-1.5">
+					<Label for="r-zone">{m.rights_zones()}</Label>
+					<NativeSelect.Root id="r-zone" bind:value={zoneFilter}>
+						<NativeSelect.Option value="">{m.rights_filter_all()}</NativeSelect.Option>
+						{#each zoneChoices as z (z)}<NativeSelect.Option value={z}>{z} ({countBy((t) => t.zones.includes(z))})</NativeSelect.Option>{/each}
+						<NativeSelect.Option value={NONE}>{m.rights_filter_no_zone()} ({countBy((t) => !t.zones.length)})</NativeSelect.Option>
+					</NativeSelect.Root>
+				</div>
+			{/if}
+			{#if typeChoices.length}
+				<div class="grid gap-1.5">
+					<Label for="r-type">{m.rights_filter_type()}</Label>
+					<NativeSelect.Root id="r-type" bind:value={typeFilter}>
+						<NativeSelect.Option value="">{m.rights_filter_all_m()}</NativeSelect.Option>
+						{#each typeChoices as ty (ty)}<NativeSelect.Option value={ty}>{ty} ({countBy((t) => t.types.includes(ty))})</NativeSelect.Option>{/each}
+						<NativeSelect.Option value={NONE}>{m.rights_filter_no_type()} ({countBy((t) => !t.types.length)})</NativeSelect.Option>
+					</NativeSelect.Root>
+				</div>
+			{/if}
+			<div class="flex h-11 items-center gap-2.5">
+				<Checkbox id="r-todo" bind:checked={todoOnly} />
+				<Label for="r-todo" class="font-normal">{m.rights_todo_only()} ({countBy(needsAction)})</Label>
+			</div>
+			{#if filtering}<Button variant="outline" onclick={clearFilters}>{m.rights_filters_clear()}</Button>{/if}
+		</form>
+		<p class="text-muted-foreground" aria-live="polite">{m.rights_shown({ shown: shown.length, total: adopted.length })}</p>
+	{/if}
 	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root>
 			<Table.Header>
@@ -245,8 +327,8 @@
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each adopted as t (t.id)}
-					{@const unclassified = t.functions.filter((k) => ruleOf(t, k).source === 'none').length}
+				{#each shown as t (t.id)}
+					{@const unclassified = unclassifiedCount(t)}
 					<Table.Row>
 						<Table.Head scope="row">
 							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => show(t)}>{t.title || t.id}</Button>
@@ -266,11 +348,11 @@
 							{t.functions.length}
 							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}<span class="sr-only">: {m.rights_unclassified_why()}</span></Badge>{/if}
 							{#if pendingCount(t)}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_pending_n({ n: pendingCount(t) })}<span class="sr-only">: {m.rights_pending_why()}</span></Badge>{/if}
-							{#if t.types.join() !== t.seenTypes.join()}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}<span class="sr-only">: {m.rights_types_changed_why()}</span></Badge>{/if}
+							{#if typesChanged(t)}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_types_changed()}<span class="sr-only">: {m.rights_types_changed_why()}</span></Badge>{/if}
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{m.rights_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{filtering ? m.rights_none_match() : m.rights_none()}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
