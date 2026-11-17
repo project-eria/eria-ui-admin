@@ -1,8 +1,10 @@
 <script lang="ts">
 	// Rights of the models (admin session, AUTH-DESIGN §2.4, models): the
 	// default rule of each function of an eria-core model (LightBasic…), as the
-	// admin set it; not set, closed (no rule written in the code). Every Thing of the model follows it where it
-	// has no rule of its own; a change is confirmed with the Things it moves.
+	// admin set it; not set, closed (no rule written in the code). Every Thing
+	// of the model follows it where it has no rule of its own. Changes are
+	// drafted, then saved together after one confirmation naming the Things
+	// they move.
 	import { onMount } from 'svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
@@ -20,10 +22,11 @@
 	let status = $state('');
 	let error = $state('');
 	let openId = $state<string | null>(null);
-	// A change waiting for its confirmation; rev redraws the lists after a cancel.
-	let ask = $state<{ model: ModelRights; key: string; rule: Rule | null } | null>(null);
+	// The changes of the open model, saved at once after one confirmation:
+	// by function key, the new rule (null: unset).
+	let draft = $state<Record<string, Rule | null>>({});
+	let asking = $state(false);
 	let askFollow = $state(false);
-	let rev = $state(0);
 
 	const open = $derived(models.find((x) => x.id === openId) ?? null);
 	const used = $derived(models.filter((x) => x.things.length).sort((a, b) => b.things.length - a.things.length));
@@ -66,6 +69,10 @@
 	const isCommand = (key: string) => !key.endsWith('/read');
 	const NONE_RULE: Rule = { l: [0, 0, 0] };
 	const ruleNow = (f: ModelRights['functions'][number]) => f.rule ?? NONE_RULE;
+	// What the window shows: the draft, else the saved rule.
+	const shownRule = (f: ModelRights['functions'][number]) => (f.key in draft ? (draft[f.key] ?? NONE_RULE) : ruleNow(f));
+	const same = (a: Rule | null, b: Rule | null) => JSON.stringify(a?.l ?? null) === JSON.stringify(b?.l ?? null) && (a?.c ?? '') === (b?.c ?? '');
+	const drafted = $derived(open ? open.functions.filter((f) => f.key in draft) : []);
 
 	// The Things of a model with a function of it, split by own rule or not.
 	function split(model: ModelRights, key: string) {
@@ -104,19 +111,40 @@
 		}
 	}
 
-	function change(model: ModelRights, key: string, edit: (r: Rule) => void) {
-		const rule = structuredClone($state.snapshot(ruleNow(model.functions.find((f) => f.key === key)!))) as Rule;
+	function change(f: ModelRights['functions'][number], edit: (r: Rule) => void) {
+		const rule = structuredClone($state.snapshot(shownRule(f))) as Rule;
 		edit(rule);
-		ask = { model, key, rule };
+		// A command always says when it asks a confirmation: never, by default.
+		if (isCommand(f.key) && !rule.c) rule.c = 'never';
+		if (same(rule, f.rule)) delete draft[f.key];
+		else draft[f.key] = rule;
 	}
-	function cancel() {
-		ask = null;
-		rev++; // the lists show the saved rule again
+	function unset(f: ModelRights['functions'][number]) {
+		if (f.rule) draft[f.key] = null;
+		else delete draft[f.key];
 	}
-	function apply() {
-		const a = ask!;
-		ask = null;
-		void act(() => client.setModelRule(a.model.id, a.key, a.rule), m.models_saved({ name: functionLabel(a.key), model: a.model.id }));
+	function openModel(id: string | null) {
+		openId = id;
+		draft = {};
+	}
+	// The devices a save moves (no own rule on a changed function), and the
+	// ones keeping their own rule on at least one.
+	function moved(model: ModelRights) {
+		const keys = Object.keys(draft);
+		const of = model.things.map(thingOf).filter((t): t is ThingRights => !!t && keys.some((k) => t.functions.includes(k)));
+		return {
+			follow: of.filter((t) => keys.some((k) => t.functions.includes(k) && !t.rules[k])),
+			own: of.filter((t) => keys.some((k) => t.rules[k]))
+		};
+	}
+	function save() {
+		const model = open!;
+		const changes = Object.entries($state.snapshot(draft)) as [string, Rule | null][];
+		asking = false;
+		void act(async () => {
+			for (const [key, rule] of changes) await client.setModelRule(model.id, key, rule);
+			draft = {};
+		}, m.models_saved_n({ n: changes.length, model: model.id }));
 	}
 	function follow() {
 		const model = open!;
@@ -149,7 +177,7 @@
 			{#each used as x (x.id)}
 				<Table.Row>
 					<Table.Head scope="row">
-						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => (openId = x.id)}>{x.id}</Button>
+						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => openModel(x.id)}>{x.id}</Button>
 						{#if titleOf(x.id)}<span class="block text-sm font-normal text-muted-foreground">{titleOf(x.id)}</span>{/if}
 					</Table.Head>
 					<Table.Cell>{x.things.length}</Table.Cell>
@@ -174,7 +202,7 @@
 {/if}
 <p class="text-sm text-muted-foreground">{m.models_note()}</p>
 
-<Dialog.Root open={open !== null} onOpenChange={(o) => !o && (openId = null)}>
+<Dialog.Root open={open !== null} onOpenChange={(o) => !o && openModel(null)}>
 	<Dialog.Content class="sm:max-w-5xl">
 		{#if open}
 			{@const x = open}
@@ -184,8 +212,7 @@
 				<Dialog.Description>{titleOf(x.id) ? `${titleOf(x.id)} · ` : ''}{m.models_of_text({ n: x.things.length })}</Dialog.Description>
 			</Dialog.Header>
 			<div class="overflow-x-auto rounded-lg border">
-				{#key rev}
-					<Table.Root>
+				<Table.Root>
 						<Table.Header>
 							<Table.Row>
 								<Table.Head>{m.rights_function()}</Table.Head>
@@ -196,33 +223,35 @@
 						</Table.Header>
 						<Table.Body>
 							{#each x.functions as f (f.key)}
-								{@const r = ruleNow(f)}
+								{@const r = shownRule(f)}
 								<Table.Row>
 									<Table.Head scope="row" class="whitespace-normal">
 										<span class="grid">
 											<span class="font-semibold">{functionLabel(f.key)}</span>
-											{#if f.rule}
+											{#if f.key in draft}
+												<span class="text-sm font-semibold text-warning">{m.models_unsaved()}</span>
+											{:else if f.rule}
 												<span class="text-sm font-semibold text-primary">{m.models_changed()}</span>
 											{:else}<span class="text-sm font-normal text-muted-foreground">{m.models_eria()}</span>{/if}
 										</span>
 									</Table.Head>
 									{#each places as p, i (p)}
 										<Table.Cell>
-											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(x, f.key, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
+											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(f, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
 												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
 									{/each}
 									<Table.Cell>
 										{#if isCommand(f.key)}
-											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${m.rights_confirm()}`} value={r.c ?? 'never'} onchange={(e) => change(x, f.key, (n) => (n.c = e.currentTarget.value as Rule['c']))}>
+											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${m.rights_confirm()}`} value={r.c ?? 'never'} onchange={(e) => change(f, (n) => (n.c = e.currentTarget.value as Rule['c']))}>
 												{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										{:else}—{/if}
 									</Table.Cell>
 									<Table.Cell>
-										{#if f.rule}
-											<Button variant="ghost" size="sm" onclick={() => (ask = { model: x, key: f.key, rule: null })}>
+										{#if f.key in draft ? draft[f.key] !== null : f.rule}
+											<Button variant="ghost" size="sm" onclick={() => unset(f)}>
 												{m.models_unset()}<span class="sr-only"> {functionLabel(f.key)}</span>
 											</Button>
 										{/if}
@@ -231,7 +260,6 @@
 							{/each}
 						</Table.Body>
 					</Table.Root>
-				{/key}
 			</div>
 			<details class="rounded-lg border px-4 py-1">
 				<summary class="flex min-h-11 cursor-pointer items-center font-semibold">{m.models_things_of({ n: x.things.length })}</summary>
@@ -247,37 +275,47 @@
 			</details>
 			<Dialog.Footer>
 				{#if owners.length}<Button variant="outline" onclick={() => (askFollow = true)}>{m.models_follow_all()}</Button>{/if}
-				<Button variant="outline" onclick={() => (openId = null)}>{m.close_action()}</Button>
+				{#if drafted.length}<Button variant="outline" onclick={() => (draft = {})}>{m.models_discard()}</Button>{/if}
+				<Button variant="outline" onclick={() => openModel(null)}>{m.close_action()}</Button>
+				<Button onclick={() => (asking = true)} disabled={!drafted.length}>{m.models_save({ n: drafted.length })}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
 
-<Dialog.Root open={ask !== null} onOpenChange={(o) => !o && cancel()}>
-	<Dialog.Content class="sm:max-w-lg">
-		{#if ask}
-			{@const a = ask}
-			{@const f = a.model.functions.find((g) => g.key === a.key)!}
-			{@const s = split(a.model, a.key)}
+<Dialog.Root open={asking} onOpenChange={(o) => !o && (asking = false)}>
+	<Dialog.Content class="sm:max-w-2xl">
+		{#if open && asking}
+			{@const x = open}
+			{@const mv = moved(x)}
 			<Dialog.Header>
 				<Dialog.Title>{m.models_apply_heading()}</Dialog.Title>
-				<Dialog.Description>{m.models_apply_what({ model: a.model.id, name: functionLabel(a.key) })}</Dialog.Description>
+				<Dialog.Description>{m.models_apply_what_n({ model: x.id, n: drafted.length })}</Dialog.Description>
 			</Dialog.Header>
-			<table class="w-full rounded-lg border bg-muted/40 text-left">
-				<thead class="text-sm text-muted-foreground">
-					<tr><td class="px-4 pt-3"></td><th scope="col" class="px-4 pt-3 font-semibold">{m.models_before()}</th><th scope="col" class="px-4 pt-3 font-semibold">{m.models_after()}</th></tr>
-				</thead>
-				<tbody>
-					{#each changes(ruleNow(f), a.rule ?? NONE_RULE) as row (row.label)}
-						<tr><th scope="row" class="px-4 py-1 font-normal text-muted-foreground">{row.label}</th><td class="px-4 py-1">{row.before}</td><td class="px-4 py-1 font-semibold">{row.after}</td></tr>
-					{/each}
-				</tbody>
-			</table>
-			<p>{s.follow.length ? `${m.models_apply_follow({ n: s.follow.length })} ${namesOf(s.follow)}` : m.models_apply_none()}</p>
-			{#if s.own.length}<p>{m.models_apply_own({ n: s.own.length, names: namesOf(s.own) })}</p>{/if}
+			<div class="max-h-80 overflow-y-auto rounded-lg border bg-muted/40">
+				<table class="w-full text-left">
+					<thead class="text-sm text-muted-foreground">
+						<tr><th scope="col" class="px-4 pt-3 font-semibold">{m.rights_function()}</th><td class="px-4 pt-3"></td><th scope="col" class="px-4 pt-3 font-semibold">{m.models_before()}</th><th scope="col" class="px-4 pt-3 font-semibold">{m.models_after()}</th></tr>
+					</thead>
+					<tbody>
+						{#each drafted as f (f.key)}
+							{#each changes(ruleNow(f), draft[f.key] ?? NONE_RULE) as row, i (row.label)}
+								<tr class={i === 0 ? 'border-t' : ''}>
+									<th scope="row" class="px-4 py-1 font-semibold">{i === 0 ? functionLabel(f.key) : ''}</th>
+									<td class="px-4 py-1 text-muted-foreground">{row.label}</td>
+									<td class="px-4 py-1">{row.before}</td>
+									<td class="px-4 py-1 font-semibold">{row.after}</td>
+								</tr>
+							{/each}
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			<p>{mv.follow.length ? `${m.models_apply_follow({ n: mv.follow.length })} ${namesOf(mv.follow)}` : m.models_apply_none()}</p>
+			{#if mv.own.length}<p>{m.models_apply_own({ n: mv.own.length, names: namesOf(mv.own) })}</p>{/if}
 			<Dialog.Footer>
-				<Button variant="outline" onclick={cancel}>{m.cancel()}</Button>
-				<Button onclick={apply}>{m.models_apply()}</Button>
+				<Button variant="outline" onclick={() => (asking = false)}>{m.cancel()}</Button>
+				<Button onclick={save}>{m.models_apply()}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>
