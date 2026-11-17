@@ -738,7 +738,7 @@
 	"admin_idle_text": "Without activity, it closes in about {n} min.",
 	"admin_stay": "Stay signed in",
 	"admin_keep_failed": "The session could not be extended: it may already be closed.",
-	"admin_max_soon": "The admin session closes at {time}: 2 h at most. You will open it again with your phone.",
+	"admin_max_soon": "The admin session closes at {time}: 2 h at most. You will then open it again.",
 	"admin_ended_heading": "Admin session closed",
 	"admin_ended_idle": "It closed after 5 minutes without activity.",
 	"admin_ended_max": "It reached its maximum of 2 hours.",

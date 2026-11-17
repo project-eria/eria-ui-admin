@@ -738,7 +738,7 @@
 	"admin_idle_text": "Sans activité, elle se ferme dans environ {n} min.",
 	"admin_stay": "Rester connecté",
 	"admin_keep_failed": "La session n'a pas pu être prolongée : elle est peut-être déjà fermée.",
-	"admin_max_soon": "La session admin se ferme à {time} : 2 h au maximum. Il faudra la rouvrir avec ton téléphone.",
+	"admin_max_soon": "La session admin se ferme à {time} : 2 h au maximum. Il faudra ensuite la rouvrir.",
 	"admin_ended_heading": "Session admin fermée",
 	"admin_ended_idle": "Elle s'est fermée après 5 minutes sans activité.",
 	"admin_ended_max": "Elle a atteint sa durée maximale de 2 heures.",

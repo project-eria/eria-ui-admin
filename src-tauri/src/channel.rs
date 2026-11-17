@@ -151,15 +151,27 @@ impl Channel {
         };
         let id = Identity::load(&self.server_id()?).ok_or("this computer is not enrolled")?;
         let gesture = self.admin_gesture.swap(false, Ordering::SeqCst);
-        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &session, |m| Ok(id.sign(m))).await?;
+        // A renewal that did not reach auth keeps the gesture for the next try.
+        let keep = |e: String| {
+            if gesture {
+                self.admin_gesture.store(true, Ordering::SeqCst);
+            }
+            e
+        };
+        let proof = auth::proof(self, &id.kid(), auth::DOMAIN_RENEW, &session, |m| Ok(id.sign(m))).await.map_err(keep)?;
         let reply = auth::call(self, "POST", "/v1/sessions/renew", None,
             Some(&json!({"session": session, "proof": proof, "gesture": gesture})))
-            .await?;
-        if !reply.ok() {
+            .await
+            .map_err(keep)?;
+        if reply.status == 401 || reply.status == 403 {
             // auth does not say why; the 2 h are known here, the rest is inactivity.
             let max = opened.elapsed() + Duration::from_secs(60) >= ADMIN_MAX_LIFE;
             self.admin_end(if max { ADMIN_MAX } else { ADMIN_IDLE });
             return Err("admin session ended".into());
+        }
+        if !reply.ok() {
+            // auth busy or down: the session is still open there, the next tick retries.
+            return Err(keep(reply.error()));
         }
         let token: String = reply.body["token"].as_str().unwrap_or_default().into();
         if let Some(a) = self.admin.lock().unwrap().as_mut() {

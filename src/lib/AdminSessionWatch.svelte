@@ -4,6 +4,7 @@
 	// after 3 min without a gesture offers to stay signed in; 10 min before
 	// the 2 h, a notice gives the closing time; once closed, why, and a way
 	// to open it again.
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -24,10 +25,14 @@
 		const t = setInterval(() => (now = Date.now()), 5_000);
 		return () => clearInterval(t);
 	});
-	// A gesture hides the warning at once, not at the next tick.
+	// A gesture hides the warning at once, not at the next tick; shown, the
+	// gesture (a key too, not only the button) is told to auth right away:
+	// near the 5 min, the next renewal could come too late.
 	$effect(() => {
 		void app.lastGesture;
+		const shown = untrack(() => warnIdle);
 		now = Date.now();
+		if (shown) client.adminKeepAlive().catch(() => (error = m.admin_keep_failed()));
 	});
 	// When the session opens (or is found open at start), its opening time.
 	$effect(() => {
