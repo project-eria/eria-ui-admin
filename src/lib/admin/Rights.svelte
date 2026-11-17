@@ -92,7 +92,10 @@
 	const modelOf = (t: ThingRights, key: string) => models.find((x) => t.types.includes(x.id) && x.functions.some((f) => f.key === key))?.id;
 	const setGroupOf = (t: ThingRights, key: string) => (t.groups ?? []).find((g) => g.rule && !g.individual && g.functions.includes(key));
 	function originLabel(t: ThingRights, key: string, source: string): string {
-		if (source === 'none') return m.rights_unclassified();
+		if (source === 'none') {
+			const model = modelOf(t, key);
+			return model ? m.rights_model_unset({ model }) : m.rights_unclassified();
+		}
 		if (source === 'state') return m.rights_override();
 		if (source === 'default') {
 			const model = modelOf(t, key);
@@ -106,7 +109,8 @@
 	function ruleOf(t: ThingRights, key: string): { rule: Rule; source: 'state' | 'admin' | 'default' | 'none' } {
 		if (shownState && t.states?.[shownState]?.[key]) return { rule: t.states[shownState][key], source: 'state' };
 		if (t.rules[key]) return { rule: t.rules[key], source: 'admin' };
-		if (t.defaults[key]) return { rule: t.defaults[key], source: 'default' };
+		// A model not set gives None: closed, still unclassified (nobody decided).
+		if (t.defaults[key] && t.defaults[key].l.some((l) => l !== 0)) return { rule: t.defaults[key], source: 'default' };
 		return { rule: { l: [0, 0, 0], c: isCommand(key) ? 'remote' : undefined }, source: 'none' };
 	}
 
