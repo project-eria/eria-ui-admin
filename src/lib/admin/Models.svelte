@@ -273,10 +273,7 @@
 					{/each}
 				</tbody>
 			</table>
-			<p>
-				{m.models_apply_follow({ n: s.follow.length })}
-				{#if s.follow.length}{namesOf(s.follow)}{/if}
-			</p>
+			<p>{s.follow.length ? `${m.models_apply_follow({ n: s.follow.length })} ${namesOf(s.follow)}` : m.models_apply_none()}</p>
 			{#if s.own.length}<p>{m.models_apply_own({ n: s.own.length, names: namesOf(s.own) })}</p>{/if}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={cancel}>{m.cancel()}</Button>

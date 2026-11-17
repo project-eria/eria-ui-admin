@@ -959,6 +959,7 @@
 	"models_apply_follow": "Devices that change at once ({n}):",
 	"models_apply_own": "Keep their own rule on this function ({n}): {names}.",
 	"models_and_others": "{names} and {n} others",
+	"models_apply_none": "No device changes at once.",
 	"models_apply": "Apply",
 	"models_saved": "« {name} » of the model {model} saved.",
 	"model_EriaAppController": "App control",

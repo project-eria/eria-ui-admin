@@ -959,6 +959,7 @@
 	"models_apply_follow": "Appareils qui changent aussitôt ({n}) :",
 	"models_apply_own": "Gardent leur propre règle sur cette fonction ({n}) : {names}.",
 	"models_and_others": "{names} et {n} autres",
+	"models_apply_none": "Aucun appareil ne change aussitôt.",
 	"models_apply": "Appliquer",
 	"models_saved": "« {name} » du modèle {model} enregistré.",
 	"model_EriaAppController": "Contrôle d'une app",
