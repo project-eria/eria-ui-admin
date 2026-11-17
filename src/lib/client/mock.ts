@@ -87,6 +87,8 @@ let rightsThings: ThingRights[] = [
 		zones: ['garage'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } }, effective: {} },
 	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
 		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
+	{ id: 'urn:eria:dummy:rdc:salon', title: 'Lumière salon', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write'],
+		zones: ['salon'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {} },
 	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:rdc:camera', title: 'Caméra entrée', app: '', types: [], seenTypes: [], functions: ['property/motion/read'], zones: ['entree'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:technique:tic', title: 'Teleinfo', app: '', types: [], seenTypes: [], functions: ['property/iinst/read', 'property/papp/read'], zones: [], adopted: false, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: null },
@@ -315,6 +317,46 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	return { ok: true };
 }
 
+// Models (AUTH-DESIGN §2.4, models): ERIA's rules of the pretend models, the admin's on top.
+const eriaModels: Record<string, Record<string, Rule>> = {
+	GarageDoor: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } },
+	LightBasic: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command },
+	LightDimmer: {},
+	ShutterBasic: {},
+	TemperatureSensor: {}
+};
+const adminModels: Record<string, Record<string, Rule>> = {};
+function modelsCall(method: string, path: string, v: any): unknown {
+	const id = decodeURIComponent(path.split('/')[3] ?? '');
+	const ofModel = (t: ThingRights) => t.adopted && t.types.includes(id);
+	if (method === 'GET')
+		return Object.keys(eriaModels).map((mid) => {
+			const things = rightsThings.filter((t) => t.adopted && t.types.includes(mid));
+			const keys = Object.keys(eriaModels[mid]).filter((k) => things.some((t) => t.functions.includes(k)));
+			return { id: mid, things: things.map((t) => t.id), functions: keys.map((key) => ({ key, eria: eriaModels[mid][key], rule: adminModels[mid]?.[key] ?? null })) };
+		});
+	if (path.endsWith('/rules')) {
+		adminModels[id] = { ...adminModels[id] };
+		if (v.rule) adminModels[id][v.key] = v.rule;
+		else delete adminModels[id][v.key];
+		const rule = v.rule ?? eriaModels[id][v.key];
+		rightsThings = rightsThings.map((t) => (ofModel(t) ? { ...t, defaults: { ...t.defaults, [v.key]: rule } } : t));
+		return { ok: true };
+	}
+	let removed = 0;
+	rightsThings = rightsThings.map((t) => {
+		if (!ofModel(t)) return t;
+		const rules = { ...t.rules };
+		for (const k of Object.keys(rules))
+			if (k in eriaModels[id] && !(t.groups ?? []).some((g) => g.rule && !g.individual && g.functions.includes(k))) {
+				delete rules[k];
+				removed++;
+			}
+		return { ...t, rules };
+	});
+	return { removed };
+}
+
 // A day of the journal, around noon today (AUTH-DESIGN §4.5).
 function journalLines(): JournalLine[] {
 	const noon = new Date();
@@ -345,6 +387,7 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 		return { revoked: records.length - 1 };
 	}
 	if (path.startsWith('/v1/things') || path === '/v1/simulate') return rightsCall(method, path, v);
+	if (path.startsWith('/v1/models')) return modelsCall(method, path, v);
 	if (path === '/v1/apps') return apps;
 	if (path.startsWith('/v1/journal?session=')) return journalLines().filter((l) => (l.jti ?? '').startsWith('s7.') || (l.detail ?? '').startsWith('session s7'));
 	if (path.startsWith('/v1/journal')) return journalLines();

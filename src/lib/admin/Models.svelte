@@ -1,0 +1,294 @@
+<script lang="ts">
+	// Rights of the models (admin session, AUTH-DESIGN §2.4, models): the
+	// default rule of each function of an eria-core model (LightBasic…), ERIA's
+	// unless the admin changed it. Every Thing of the model follows it where it
+	// has no rule of its own; a change is confirmed with the Things it moves.
+	import { onMount } from 'svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { client, type ModelRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
+	import { functionLabel } from '#lib/grants.ts';
+	import { levelLabel } from '#lib/time.ts';
+	import { setLevelNames } from '#lib/levels.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	let models = $state<ModelRights[]>([]);
+	let things = $state<ThingRights[]>([]);
+	let status = $state('');
+	let error = $state('');
+	let openId = $state<string | null>(null);
+	// A change waiting for its confirmation; rev redraws the lists after a cancel.
+	let ask = $state<{ model: ModelRights; key: string; rule: Rule | null } | null>(null);
+	let askFollow = $state(false);
+	let rev = $state(0);
+
+	const open = $derived(models.find((x) => x.id === openId) ?? null);
+	const used = $derived(models.filter((x) => x.things.length).sort((a, b) => b.things.length - a.things.length));
+	const unused = $derived(models.filter((x) => !x.things.length));
+	const thingOf = (id: string) => things.find((t) => t.id === id);
+	const nameOf = (id: string) => thingOf(id)?.title || id;
+
+	const titles: Record<string, () => string> = {
+		EriaAppController: m.model_EriaAppController,
+		LightBasic: m.model_LightBasic,
+		LightDimmer: m.model_LightDimmer,
+		ShutterBasic: m.model_ShutterBasic,
+		ShutterPosition: m.model_ShutterPosition,
+		GarageDoor: m.model_GarageDoor,
+		Trigger: m.model_Trigger,
+		TemperatureSensor: m.model_TemperatureSensor,
+		VoltageSensor: m.model_VoltageSensor,
+		HygrometerSensor: m.model_HygrometerSensor,
+		BarometerSensor: m.model_BarometerSensor,
+		WindgaugeSensor: m.model_WindgaugeSensor,
+		WaterMeter: m.model_WaterMeter,
+		UVSensor: m.model_UVSensor,
+		PHSensor: m.model_PHSensor,
+		ORPSensor: m.model_ORPSensor
+	};
+	const titleOf = (id: string) => titles[id]?.() ?? '';
+
+	const places = [m.rights_local, m.rights_remote, m.rights_outside];
+	const confirms = ['never', 'outside', 'remote', 'always'] as const;
+	const confirmLabel = (c: string) => (<Record<string, () => string>>{ never: m.rights_confirm_never, outside: m.rights_confirm_outside, remote: m.rights_confirm_remote, always: m.rights_confirm_always })[c]?.() ?? c;
+	const levelOption = (l: number) => (l === 0 ? m.rights_nobody() : levelLabel(l));
+	// Short, as in Droits: figures, 0 = Personne.
+	const ruleText = (r: Rule) => r.l.map((l) => (l === 0 ? m.rights_nobody() : String(l))).join(' · ');
+	// The settings a change moves: place or confirmation, before and after.
+	function changes(before: Rule, after: Rule) {
+		const rows = places.map((p, i) => ({ label: p(), before: levelOption(before.l[i]), after: levelOption(after.l[i]) }));
+		if (before.c || after.c) rows.push({ label: m.rights_confirm(), before: confirmLabel(before.c ?? 'never'), after: confirmLabel(after.c ?? 'never') });
+		return rows.filter((r) => r.before !== r.after);
+	}
+	const isCommand = (key: string) => !key.endsWith('/read');
+	const ruleNow = (f: ModelRights['functions'][number]) => f.rule ?? f.eria;
+
+	// The Things of a model with a function of it, split by own rule or not.
+	function split(model: ModelRights, key: string) {
+		const of = model.things.map(thingOf).filter((t): t is ThingRights => !!t && t.functions.includes(key));
+		return { follow: of.filter((t) => !t.rules[key]), own: of.filter((t) => t.rules[key]) };
+	}
+	// A Thing with an own rule on one of the model's functions.
+	const hasOwn = (model: ModelRights, t: ThingRights | undefined) => !!t && model.functions.some((f) => t.rules[f.key]);
+
+	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
+	async function load() {
+		try {
+			[models, things] = await Promise.all([client.models(), client.thingRights()]);
+			error = '';
+		} catch (e) {
+			error = m.load_error({ detail: detail(e) });
+		}
+	}
+	onMount(() => {
+		void load();
+		// The names only label the levels: the page works without them.
+		client.levels().then(setLevelNames, () => {});
+	});
+	async function act(run: () => Promise<unknown>, done: string) {
+		try {
+			await run();
+			status = done;
+			await load();
+		} catch (e) {
+			error = m.rights_failed({ detail: detail(e) });
+		}
+	}
+
+	function change(model: ModelRights, key: string, edit: (r: Rule) => void) {
+		const rule = structuredClone($state.snapshot(ruleNow(model.functions.find((f) => f.key === key)!))) as Rule;
+		edit(rule);
+		ask = { model, key, rule };
+	}
+	function cancel() {
+		ask = null;
+		rev++; // the lists show the saved rule again
+	}
+	function apply() {
+		const a = ask!;
+		ask = null;
+		void act(() => client.setModelRule(a.model.id, a.key, a.rule), m.models_saved({ name: functionLabel(a.key), model: a.model.id }));
+	}
+	function follow() {
+		const model = open!;
+		askFollow = false;
+		void act(async () => {
+			const n = await client.followModel(model.id);
+			status = m.models_followed({ n, model: model.id });
+		}, '');
+	}
+</script>
+
+<div class="grid gap-1">
+	<h1 class="text-2xl font-bold">{m.models_heading()}</h1>
+	<p class="max-w-2xl text-muted-foreground">{m.models_intro()}</p>
+</div>
+<p class="sr-only" role="status">{status}</p>
+<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+
+<div class="overflow-x-auto rounded-lg border bg-card">
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{m.models_model()}</Table.Head>
+				<Table.Head>{m.models_things()}</Table.Head>
+				<Table.Head>{m.rights_functions()}</Table.Head>
+				<Table.Head>{m.models_setting()}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
+			{#each used as x (x.id)}
+				<Table.Row>
+					<Table.Head scope="row">
+						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => (openId = x.id)}>{x.id}</Button>
+						{#if titleOf(x.id)}<span class="block text-sm font-normal text-muted-foreground">{titleOf(x.id)}</span>{/if}
+					</Table.Head>
+					<Table.Cell>{x.things.length}</Table.Cell>
+					<Table.Cell>{x.functions.length}</Table.Cell>
+					<Table.Cell>
+						{#if x.functions.some((f) => f.rule)}<Badge variant="outline" class="border-primary text-primary">{m.models_changed()}</Badge>
+						{:else}<span class="text-muted-foreground">{m.models_eria()}</span>{/if}
+					</Table.Cell>
+				</Table.Row>
+			{:else}
+				<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{m.models_none()}</Table.Cell></Table.Row>
+			{/each}
+		</Table.Body>
+	</Table.Root>
+</div>
+
+{#if unused.length}
+	<details class="rounded-lg border bg-card px-4 py-1">
+		<summary class="flex min-h-11 cursor-pointer items-center font-semibold">{m.models_unused({ n: unused.length })}</summary>
+		<p class="pb-3 text-muted-foreground">{unused.map((x) => x.id).join(', ')}</p>
+	</details>
+{/if}
+<p class="text-sm text-muted-foreground">{m.models_note()}</p>
+
+<Dialog.Root open={open !== null} onOpenChange={(o) => !o && (openId = null)}>
+	<Dialog.Content class="sm:max-w-5xl">
+		{#if open}
+			{@const x = open}
+			{@const owners = x.things.filter((id) => hasOwn(x, thingOf(id)))}
+			<Dialog.Header>
+				<Dialog.Title>{m.models_of({ model: x.id })}</Dialog.Title>
+				<Dialog.Description>{titleOf(x.id) ? `${titleOf(x.id)} · ` : ''}{m.models_of_text({ n: x.things.length })}</Dialog.Description>
+			</Dialog.Header>
+			<div class="overflow-x-auto rounded-lg border">
+				{#key rev}
+					<Table.Root>
+						<Table.Header>
+							<Table.Row>
+								<Table.Head>{m.rights_function()}</Table.Head>
+								{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
+								<Table.Head>{m.rights_confirm()}</Table.Head>
+								<Table.Head><span class="sr-only">{m.rights_reset()}</span></Table.Head>
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{#each x.functions as f (f.key)}
+								{@const r = ruleNow(f)}
+								<Table.Row>
+									<Table.Head scope="row" class="whitespace-normal">
+										<span class="grid">
+											<span class="font-semibold">{functionLabel(f.key)}</span>
+											{#if f.rule}
+												<span class="text-sm font-semibold text-primary">{m.models_changed()}</span>
+												<span class="text-sm font-normal text-muted-foreground">{m.models_eria_was({ rule: ruleText(f.eria) })}</span>
+											{:else}<span class="text-sm font-normal text-muted-foreground">{m.models_eria()}</span>{/if}
+										</span>
+									</Table.Head>
+									{#each places as p, i (p)}
+										<Table.Cell>
+											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(x, f.key, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
+												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
+											</NativeSelect.Root>
+										</Table.Cell>
+									{/each}
+									<Table.Cell>
+										{#if isCommand(f.key)}
+											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${m.rights_confirm()}`} value={r.c ?? 'never'} onchange={(e) => change(x, f.key, (n) => (n.c = e.currentTarget.value as Rule['c']))}>
+												{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
+											</NativeSelect.Root>
+										{:else}—{/if}
+									</Table.Cell>
+									<Table.Cell>
+										{#if f.rule}
+											<Button variant="ghost" size="sm" onclick={() => (ask = { model: x, key: f.key, rule: null })}>
+												{m.rights_reset()}<span class="sr-only"> {functionLabel(f.key)}</span>
+											</Button>
+										{/if}
+									</Table.Cell>
+								</Table.Row>
+							{/each}
+						</Table.Body>
+					</Table.Root>
+				{/key}
+			</div>
+			<details class="rounded-lg border px-4 py-1">
+				<summary class="flex min-h-11 cursor-pointer items-center font-semibold">{m.models_things_of({ n: x.things.length })}</summary>
+				<p class="pb-2 text-muted-foreground">{m.models_own_text({ follow: x.things.length - owners.length, own: owners.length })}</p>
+				<ul class="grid gap-x-6 gap-y-2 pb-3 sm:grid-cols-2">
+					{#each x.things as id (id)}
+						<li class="flex flex-wrap items-center gap-2">
+							<a href="/rights?thing={encodeURIComponent(id)}" class="underline underline-offset-4">{nameOf(id)}</a>
+							{#if owners.includes(id)}<Badge variant="outline" class="border-warning text-warning">{m.models_own()}</Badge>{/if}
+						</li>
+					{/each}
+				</ul>
+			</details>
+			<Dialog.Footer>
+				{#if owners.length}<Button variant="outline" onclick={() => (askFollow = true)}>{m.models_follow_all()}</Button>{/if}
+				<Button variant="outline" onclick={() => (openId = null)}>{m.close_action()}</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={ask !== null} onOpenChange={(o) => !o && cancel()}>
+	<Dialog.Content class="sm:max-w-lg">
+		{#if ask}
+			{@const a = ask}
+			{@const f = a.model.functions.find((g) => g.key === a.key)!}
+			{@const s = split(a.model, a.key)}
+			<Dialog.Header>
+				<Dialog.Title>{m.models_apply_heading()}</Dialog.Title>
+				<Dialog.Description>{m.models_apply_what({ model: a.model.id, name: functionLabel(a.key) })}</Dialog.Description>
+			</Dialog.Header>
+			<table class="w-full rounded-lg border bg-muted/40 text-left">
+				<thead class="text-sm text-muted-foreground">
+					<tr><td class="px-4 pt-3"></td><th scope="col" class="px-4 pt-3 font-semibold">{m.models_before()}</th><th scope="col" class="px-4 pt-3 font-semibold">{m.models_after()}</th></tr>
+				</thead>
+				<tbody>
+					{#each changes(ruleNow(f), a.rule ?? f.eria) as row (row.label)}
+						<tr><th scope="row" class="px-4 py-1 font-normal text-muted-foreground">{row.label}</th><td class="px-4 py-1">{row.before}</td><td class="px-4 py-1 font-semibold">{row.after}</td></tr>
+					{/each}
+				</tbody>
+			</table>
+			<p>{m.models_apply_follow({ n: s.follow.length })}</p>
+			{#if s.own.length}<p>{m.models_apply_own({ n: s.own.length, names: s.own.map((t) => t.title || t.id).join(', ') })}</p>{/if}
+			<Dialog.Footer>
+				<Button variant="outline" onclick={cancel}>{m.cancel()}</Button>
+				<Button onclick={apply}>{m.models_apply()}</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={askFollow} onOpenChange={(o) => !o && (askFollow = false)}>
+	<Dialog.Content class="sm:max-w-lg">
+		{#if open && askFollow}
+			<Dialog.Header>
+				<Dialog.Title>{m.models_follow_heading({ model: open.id })}</Dialog.Title>
+				<Dialog.Description>{m.models_follow_text()}</Dialog.Description>
+			</Dialog.Header>
+			<Dialog.Footer>
+				<Button variant="outline" onclick={() => (askFollow = false)}>{m.cancel()}</Button>
+				<Button onclick={follow}>{m.models_follow_all()}</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

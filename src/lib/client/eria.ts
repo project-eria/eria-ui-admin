@@ -157,6 +157,13 @@ export interface PersonGrant {
 	confirmable: boolean; // covers a confirmable command today: 90 days at most
 }
 
+/** An eria-core model (LightBasic…): the default rules of its functions on its Things (AUTH-DESIGN §2.4, models). */
+export interface ModelRights {
+	id: string;
+	things: string[]; // its adopted Things
+	functions: { key: string; eria: Rule; rule: Rule | null }[]; // rule: the admin's, null = ERIA's
+}
+
 export interface ThingRights {
 	id: string;
 	title: string;
@@ -668,6 +675,18 @@ export class EriaClient {
 	/** A function new in a group set: accepted (it gets the group's rule) or left without a right. */
 	async settlePending(id: string, group: string, key: string, accept: boolean) {
 		await this.adminCall('POST', `/v1/things/${encodeURIComponent(id)}/groups/${encodeURIComponent(group)}/pending`, { key, accept });
+	}
+	/** The models and the rules of their functions. */
+	models(): Promise<ModelRights[]> {
+		return this.adminCall('GET', '/v1/models');
+	}
+	/** A model's rule for one of its functions; null: back to ERIA's. */
+	async setModelRule(model: string, key: string, rule: Rule | null) {
+		await this.adminCall('PUT', `/v1/models/${encodeURIComponent(model)}/rules`, { key, rule });
+	}
+	/** The Things of a model drop their own rules on its functions; gives how many went. */
+	async followModel(model: string): Promise<number> {
+		return (await this.adminCall<{ removed: number }>('POST', `/v1/models/${encodeURIComponent(model)}/follow`)).removed;
 	}
 	/** The grants of every profile. */
 	grants(): Promise<PersonGrant[]> {

@@ -21,7 +21,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { client, type AppRecord, type GroupRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
+	import { client, type AppRecord, type GroupRights, type ModelRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
 	import { functionLabel, functionVerb, splitKey } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { levelLabel } from '#lib/time.ts';
@@ -87,6 +87,21 @@
 
 	const isCommand = (key: string) => !key.endsWith('/read');
 
+	// Where a rule comes from (Modèles): the Thing's own, its set group's, its model's.
+	let models = $state<ModelRights[]>([]);
+	const modelOf = (t: ThingRights, key: string) => models.find((x) => t.types.includes(x.id) && x.functions.some((f) => f.key === key))?.id;
+	const setGroupOf = (t: ThingRights, key: string) => (t.groups ?? []).find((g) => g.rule && !g.individual && g.functions.includes(key));
+	function originLabel(t: ThingRights, key: string, source: string): string {
+		if (source === 'none') return m.rights_unclassified();
+		if (source === 'state') return m.rights_override();
+		if (source === 'default') {
+			const model = modelOf(t, key);
+			return model ? m.rights_from_model({ model }) : m.rights_default();
+		}
+		const g = setGroupOf(t, key);
+		return g ? m.rights_from_group({ name: g.title }) : m.rights_own();
+	}
+
 	/** The rule shown for a function: the override of the state, else the admin's, else the default. */
 	function ruleOf(t: ThingRights, key: string): { rule: Rule; source: 'state' | 'admin' | 'default' | 'none' } {
 		if (shownState && t.states?.[shownState]?.[key]) return { rule: t.states[shownState][key], source: 'state' };
@@ -106,6 +121,8 @@
 			apps = owners;
 			// The names only label the levels: the page works without them.
 			client.levels().then(setLevelNames, () => {});
+			// The models name the origin of a default (Modèles): optional too.
+			client.models().then((list) => (models = list), () => {});
 			// The coordinator's view of the devices, for the rooms proposed at adoption.
 			const [inv, devices] = await Promise.all([
 				client.coordinatorRead('inventory').catch(() => []),
@@ -370,7 +387,7 @@
 			<span class="grid">
 				<span class="font-semibold">{functionLabel(key)}</span>
 				<span class="text-sm text-muted-foreground">
-					{r.source === 'none' ? m.rights_unclassified() : r.source === 'default' ? m.rights_default() : r.source === 'state' ? m.rights_override() : m.rights_custom()}
+					{originLabel(t, key, r.source)}
 				</span>
 			</span>
 		</Table.Head>
@@ -393,7 +410,7 @@
 		<Table.Cell>
 			{#if (shownState ? r.source === 'state' : r.source === 'admin')}
 				<Button variant="ghost" size="sm" onclick={() => act(() => client.setRule(t.id, key, null, shownState), m.rights_reset_done({ name: functionLabel(key) }))}>
-					{m.rights_reset()}<span class="sr-only"> {functionLabel(key)}</span>
+					{!shownState && modelOf(t, key) ? m.rights_follow_model() : m.rights_reset()}<span class="sr-only"> {functionLabel(key)}</span>
 				</Button>
 			{/if}
 		</Table.Cell>

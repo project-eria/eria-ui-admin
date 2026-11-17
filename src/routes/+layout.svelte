@@ -111,6 +111,7 @@
 	);
 	// A screen under another one: a third crumb, its parent a link.
 	const subpages = [
+		{ href: '/rights/models', label: m.models_heading },
 		{ href: '/rights/simulator', label: m.rights_sim },
 		{ href: '/profiles/levels', label: m.levels_heading }
 	];
