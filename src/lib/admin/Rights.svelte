@@ -76,8 +76,6 @@
 	const waiting = $derived(things.filter((t) => !t.adopted));
 	const adopted = $derived(things.filter((t) => t.adopted));
 	const unsigned = $derived(adopted.filter((t) => !t.app).length);
-	// Devices of the same title show their id below it.
-	const sameTitle = (t: { title: string }) => adopted.filter((o) => o.title === t.title).length > 1;
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const places = [m.rights_local, m.rights_remote, m.rights_outside];
 	const confirms = ['never', 'outside', 'remote', 'always'] as const;
@@ -338,7 +336,7 @@
 					<Table.Row>
 						<Table.Head scope="row">
 							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => show(t)}>{t.title || t.id}</Button>
-							{#if t.title && sameTitle(t)}<span class="block font-mono text-sm font-normal text-muted-foreground">{t.id.replace(/^urn:/, '')}</span>{/if}
+							{#if t.title}<span class="block font-mono text-sm font-normal whitespace-normal text-muted-foreground">{#each t.id.replace(/^urn:/, '').split(':') as part, i (i)}{#if i}:<wbr />{/if}{part}{/each}</span>{/if}
 						</Table.Head>
 						<Table.Cell>{t.zones.join(', ') || '—'}</Table.Cell>
 						<Table.Cell>
