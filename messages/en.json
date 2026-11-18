@@ -987,7 +987,7 @@
 	"models_discard": "Discard the changes",
 	"models_save": "Save ({n})",
 	"models_apply_what_n": "Model {model}, functions changed: {n}.",
-	"models_saved_n": "Model {model}: {n} rules saved.",
+	"models_saved_n": "Model {model} saved: its devices have their new rights.",
 	"models_apply": "Save",
 	"model_EriaAppController": "App control",
 	"model_LightBasic": "Simple light",

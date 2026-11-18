@@ -102,6 +102,7 @@
 		client.levels().then(setLevelNames, () => {});
 	});
 	async function act(run: () => Promise<unknown>, done: string) {
+		error = '';
 		try {
 			await run();
 			if (done) status = done;
@@ -140,6 +141,7 @@
 	function openModel(id: string | null) {
 		openId = id;
 		draft = {};
+		status = '';
 	}
 	// The devices a save moves (no own rule on a changed function), and the
 	// ones keeping their own rule on at least one.
@@ -157,8 +159,10 @@
 		asking = false;
 		void act(async () => {
 			for (const [key, rule] of changes) await client.setModelRule(model.id, key, rule);
-			draft = {};
-		}, m.models_saved_n({ n: changes.length, model: model.id }));
+			// Saved: back to the page, which says so; a failure keeps the
+			// window open with its error.
+			openModel(null);
+		}, m.models_saved_n({ model: model.id }));
 	}
 	function follow() {
 		const model = open!;
@@ -174,7 +178,7 @@
 	<h1 class="text-2xl font-bold">{m.models_heading()}</h1>
 	<p class="max-w-2xl text-muted-foreground">{m.models_intro()}</p>
 </div>
-<p class="sr-only" role="status">{status}</p>
+<p role="status" class={status && !open ? 'rounded-lg bg-success/10 px-4 py-3 font-semibold text-success' : 'sr-only'}>{status}</p>
 <div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 <div class="overflow-x-auto rounded-lg border bg-card">

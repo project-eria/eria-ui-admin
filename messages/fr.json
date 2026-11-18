@@ -987,7 +987,7 @@
 	"models_discard": "Annuler les changements",
 	"models_save": "Enregistrer ({n})",
 	"models_apply_what_n": "Modèle {model}, fonctions changées : {n}.",
-	"models_saved_n": "Modèle {model} : {n} règles enregistrées.",
+	"models_saved_n": "Modèle {model} enregistré : ses appareils ont leurs nouveaux droits.",
 	"models_apply": "Enregistrer",
 	"model_EriaAppController": "Contrôle d'une app",
 	"model_LightBasic": "Lumière simple",
