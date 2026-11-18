@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into the app's Info.plist (macOS). Without these keys macOS
+     silently denies an installed app the local network ("No route to host"):
+     eria-ui-server, auth and the coordinator are all on the house's LAN. -->
+<plist version="1.0">
+<dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ERIA joins the servers and devices of your house on the local network.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_eria-ui._tcp</string>
+		<string>_wot._tcp</string>
+		<string>_wot-dummy._tcp</string>
+		<string>_wot-banc._tcp</string>
+	</array>
+</dict>
+</plist>
