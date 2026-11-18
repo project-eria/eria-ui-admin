@@ -176,6 +176,11 @@
 		if (service) setBase({ variant, size: variantsOf(service)[variant]![0] });
 	}
 
+	/** The theme's preview asked for an element's settings. */
+	const openSettings = (id: string) => {
+		const i = list().findIndex((e) => e.id === id);
+		if (i >= 0) target = i;
+	};
 	async function closeSettings() {
 		const id = target !== null ? list()[target]?.id : undefined;
 		target = null;
@@ -400,7 +405,7 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} addable={themeAddable} />
+	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} addable={themeAddable} />
 	{#if preview}
 		<Button class="fixed bottom-4 left-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
 	{/if}

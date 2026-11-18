@@ -17,6 +17,7 @@
 		manifest,
 		onPlace,
 		onAdd,
+		onSettings,
 		addable
 	}: {
 		page: Page;
@@ -24,6 +25,8 @@
 		onPlace?: (element: string, cell: unknown) => void;
 		/** A new element in `cell`: the device and function chosen in the theme's own panel, else the app's window. */
 		onAdd?: (cell: unknown, device?: string, fn?: string) => void;
+		/** The theme asks for an element's settings (edit mode). */
+		onSettings?: (element: string) => void;
 		/** What can be added (edit mode), for a theme that draws its own « Ajouter » panel. */
 		addable?: Addable;
 	} = $props();
@@ -63,6 +66,8 @@
 				const { element, cell } = (e as CustomEvent<{ element: string; cell: unknown }>).detail;
 				onPlace?.(element, cell);
 			},
+			// Edit mode: the settings panel of an element (remove, hide…).
+			'eria-settings': (e) => onSettings?.((e as CustomEvent<{ element: string }>).detail.element),
 			// The theme showed these notifications to the person.
 			'eria-notices-read': (e) => markRead((e as CustomEvent<{ ids: string[] }>).detail.ids),
 			// Edit mode: an empty cell asks for a new element there.
