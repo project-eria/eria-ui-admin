@@ -32,7 +32,7 @@ struct Seen {
 }
 
 /// Every Thing of the network (the coordinator's), announced or added by hand.
-pub async fn list(http: &reqwest::Client, ty: String, manual: Vec<String>) -> Vec<ThingInfo> {
+pub async fn list(http: &reqwest::Client, token: Option<&str>, ty: String, manual: Vec<String>) -> Vec<ThingInfo> {
     let seen = tokio::task::spawn_blocking(move || scan(&ty))
         .await
         .unwrap_or_default();
@@ -46,7 +46,7 @@ pub async fn list(http: &reqwest::Client, ty: String, manual: Vec<String>) -> Ve
         }
     }
     let reads = todo.into_iter().map(|(url, id, node, manual)| async move {
-        let td = fetch_td(http, &url).await.ok();
+        let td = fetch_td(http, token, &url).await.ok();
         ThingInfo {
             id: td
                 .as_ref()
@@ -68,10 +68,18 @@ pub async fn list(http: &reqwest::Client, ty: String, manual: Vec<String>) -> Ve
     things
 }
 
+/// A request to a Thing, with the token when there is one: since auth's
+/// activation, a Thing answers nothing, not even its TD, without one.
+fn with_token(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBuilder {
+    match token {
+        Some(t) => req.bearer_auth(t),
+        None => req,
+    }
+}
+
 /// The TD at `url`.
-pub async fn fetch_td(http: &reqwest::Client, url: &str) -> Result<Value, String> {
-    let reply = http
-        .get(url)
+pub async fn fetch_td(http: &reqwest::Client, token: Option<&str>, url: &str) -> Result<Value, String> {
+    let reply = with_token(http.get(url), token)
         .timeout(TIMEOUT)
         .send()
         .await
@@ -84,18 +92,18 @@ pub async fn fetch_td(http: &reqwest::Client, url: &str) -> Result<Value, String
 
 /// The TD of an address typed by hand: a TD's URL, else a host whose
 /// `/.well-known/wot` gives it. Answers the TD's URL.
-pub async fn find_td(http: &reqwest::Client, address: &str) -> Result<String, String> {
+pub async fn find_td(http: &reqwest::Client, token: Option<&str>, address: &str) -> Result<String, String> {
     let address = address.trim();
     let url = if address.contains("://") { address.to_string() } else { format!("http://{address}") };
     let parsed = url::Url::parse(&url).map_err(|_| "invalid address".to_string())?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err("the address must start with http:// or https://".into());
     }
-    if fetch_td(http, parsed.as_str()).await.is_ok_and(|td| td["id"].is_string()) {
+    if fetch_td(http, token, parsed.as_str()).await.is_ok_and(|td| td["id"].is_string()) {
         return Ok(parsed.to_string());
     }
     let known = parsed.join("/.well-known/wot").map_err(|e| e.to_string())?;
-    match fetch_td(http, known.as_str()).await {
+    match fetch_td(http, token, known.as_str()).await {
         Ok(td) if td["id"].is_string() => Ok(known.to_string()),
         _ => Err("no Thing Description at this address".into()),
     }
@@ -105,6 +113,7 @@ pub async fn find_td(http: &reqwest::Client, address: &str) -> Result<String, St
 /// (GET), write (PUT) or an action (POST). Answers the JSON reply, if any.
 pub async fn call(
     http: &reqwest::Client,
+    token: Option<&str>,
     method: &str,
     url: &str,
     body: Option<Value>,
@@ -118,7 +127,7 @@ pub async fn call(
     if !matches!(url::Url::parse(url).map(|u| u.scheme().to_string()).as_deref(), Ok("http" | "https")) {
         return Err("the address must start with http:// or https://".into());
     }
-    let mut request = http.request(method, url).timeout(TIMEOUT);
+    let mut request = with_token(http.request(method, url), token).timeout(TIMEOUT);
     if let Some(body) = body {
         request = request.json(&body);
     }

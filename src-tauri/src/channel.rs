@@ -78,6 +78,10 @@ pub struct Channel {
     /// free one instead of being refused, the admin's pages ask in parallel.
     tunnel_slots: Arc<Semaphore>,
     session: Mutex<Option<Session>>,
+    /// The token last given to the relay (the person's, else the
+    /// terminal's): eria-ui-admin's Devices shows it to the Things it reads
+    /// directly on the LAN. Never the admin session's.
+    token: Mutex<Option<String>>,
     admin: Mutex<Option<AdminSession>>,
     gesture: AtomicBool,
     // A gesture not yet told to auth for the admin session: kept apart from
@@ -110,6 +114,7 @@ impl Channel {
             tunnels: Mutex::new(HashMap::new()),
             tunnel_slots: Arc::new(Semaphore::new(4)),
             session: Mutex::new(None),
+            token: Mutex::new(None),
             admin: Mutex::new(None),
             gesture: AtomicBool::new(false),
             admin_gesture: AtomicBool::new(false),
@@ -549,7 +554,7 @@ impl Channel {
         while self.generation.load(Ordering::SeqCst) == generation {
             let wait = match self.next_token().await {
                 Ok((token, every)) => {
-                    let r = self.request(json!({"op": "token", "value": token})).await;
+                    let r = self.give_token(&token).await;
                     self.emit_enrollment("enrolled");
                     if r["error"].is_null() {
                         every
@@ -760,7 +765,7 @@ impl Channel {
             profile: profile.clone(),
         }));
         let token = reply.body["token"].as_str().unwrap_or_default();
-        self.request(json!({"op": "token", "value": token})).await;
+        self.give_token(&token).await;
         self.wake.notify_one(); // renewals from now on
         Ok(profile)
     }
@@ -853,12 +858,24 @@ impl Channel {
             id: reply.body["session"].as_str().unwrap_or_default().into(),
             profile: profile.clone(),
         }));
-        self.request(json!({"op": "token", "value": token})).await;
+        self.give_token(&token).await;
         self.wake.notify_one(); // renewals from now on
         Ok(profile)
     }
 
+    /// Gives the relay a token, kept for the Things read directly.
+    async fn give_token(&self, token: &str) -> Value {
+        *self.token.lock().unwrap() = Some(token.to_string());
+        self.request(json!({"op": "token", "value": token})).await
+    }
+
+    /// The token last given to the relay, for a Thing read directly.
+    pub fn thing_token(&self) -> Option<String> {
+        self.token.lock().unwrap().clone()
+    }
+
     pub async fn logout(self: &Arc<Self>) {
+        *self.token.lock().unwrap() = None; // the terminal's comes at once
         let ended = self.session.lock().unwrap().take();
         if let Some(s) = ended {
             let ch = self.clone();
