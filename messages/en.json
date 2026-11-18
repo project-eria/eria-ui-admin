@@ -952,6 +952,8 @@
 	"rights_from_model": "Model {model}",
 	"rights_from_group": "Group « {name} »",
 	"rights_model_unset": "Model {model} not set: nobody",
+	"rights_clamped": "« {name} »: 9 lowered to 8 where the confirmation is asked.",
+	"rights_confirmed_hint": "Where the confirmation is asked: a person with their phone, never a terminal alone.",
 	"rights_own": "Own rule",
 	"rights_follow_model": "Follow the model",
 	"models_heading": "Models",

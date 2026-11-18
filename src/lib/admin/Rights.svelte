@@ -258,7 +258,8 @@
 		const rule = structuredClone($state.snapshot(g.rule ?? { l: [0, 0, 0] })) as Rule;
 		change(rule);
 		if (groupCommand(g) && !rule.c) rule.c = 'never';
-		void act(() => client.setGroupRule(t.id, g.id, rule), m.rights_group_saved({ name: g.title }));
+		const lowered = clamp(rule);
+		void act(() => client.setGroupRule(t.id, g.id, rule), lowered ? m.rights_clamped({ name: g.title }) : m.rights_group_saved({ name: g.title }));
 	}
 
 	// Back to a group: the most common rule, the others named before they change.
@@ -287,10 +288,24 @@
 		void act(() => client.setGroupRule(r.t.id, r.g.id, r.rule), m.rights_group_saved({ name: r.g.title }));
 	}
 
+	// Where a confirmation is asked (auth's checkRule, §2.8: outside for
+	// « outside », out of the room for « remote », everywhere for « always »),
+	// only a person with their phone confirms, never a terminal alone: those
+	// lists offer no 9, and choosing a confirmation lowers a 9 to 8.
+	const confirmFrom: Record<string, number> = { outside: 2, remote: 1, always: 0 };
+	const capped = (r: Rule, i: number) => !!r.c && r.c in confirmFrom && i >= confirmFrom[r.c];
+	const confirmed = (r: Rule) => !!r.c && r.c in confirmFrom;
+	function clamp(r: Rule): boolean {
+		const l = r.l.map((v, i) => (capped(r, i) ? Math.min(v, 8) : v)) as Rule['l'];
+		if (l.every((v, i) => v === r.l[i])) return false;
+		r.l = l;
+		return true;
+	}
 	function setConfirm(t: ThingRights, key: string, c: Rule['c']) {
 		const rule = structuredClone($state.snapshot(ruleOf(t, key).rule)) as Rule;
 		rule.c = c;
-		void act(() => client.setRule(t.id, key, rule), m.rights_saved({ name: functionLabel(key) }));
+		const lowered = clamp(rule);
+		void act(() => client.setRule(t.id, key, rule), lowered ? m.rights_clamped({ name: functionLabel(key) }) : m.rights_saved({ name: functionLabel(key) }));
 	}
 
 </script>
@@ -439,12 +454,13 @@
 				<span class="text-sm text-muted-foreground">
 					{originLabel(t, key, r.source)}
 				</span>
+				{#if confirmed(r.rule)}<span class="text-sm text-muted-foreground">{m.rights_confirmed_hint()}</span>{/if}
 			</span>
 		</Table.Head>
 		{#each places as p, i (p)}
 			<Table.Cell>
 				<NativeSelect.Root aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, Number(e.currentTarget.value))}>
-					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
+					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(r.rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
 				</NativeSelect.Root>
 			</Table.Cell>
 		{/each}
@@ -533,7 +549,7 @@
 											{#each places as p, i (p)}
 												<Table.Cell>
 													<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
-														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)}>{levelOption(l)}</NativeSelect.Option>{/each}
+														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
 													</NativeSelect.Root>
 												</Table.Cell>
 											{/each}
