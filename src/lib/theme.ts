@@ -12,6 +12,8 @@ export interface ThemeManifest {
 	id: string;
 	name: string;
 	entry?: string;
+	/** theme.json `version` (« 0.3.0 »). */
+	version?: string;
 	/** Set by the app (Rust side): the theme ships its REPORT.md. */
 	verified?: boolean;
 	aspects?: { id: string; name: string; css: string; scheme?: string }[];
@@ -135,7 +137,8 @@ export const themeBase = () => convertFileSrc('', 'theme');
 /** Imports a checked theme once; rejects when its module fails. */
 const imported = new Map<string, Promise<unknown>>();
 export function importTheme(manifest: ThemeManifest): Promise<unknown> {
-	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}`;
+	// The version in the URL: a new version of the theme is a new module, never the webview's cached one.
+	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}?v=${manifest.version}`;
 	let done = imported.get(url);
 	if (!done) {
 		done = import(/* @vite-ignore */ url);
@@ -158,7 +161,7 @@ export function applyThemeAspect(manifest: ThemeManifest | null, aspect: string)
 		link.rel = 'stylesheet';
 		document.head.append(link);
 	}
-	link.href = `${themeBase()}${manifest.id}/${chosen.css}`;
+	link.href = `${themeBase()}${manifest.id}/${chosen.css}?v=${manifest.version}`;
 }
 
 export type { Page };

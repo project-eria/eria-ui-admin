@@ -35,7 +35,7 @@ test("Base's settings live under options.base; others' are kept", () => {
 
 test('names: own label, else the service, else the target', () => {
 	expect(elementName({ id: 'a', type: 'service', thing: 'urn:lamp', capability: 'LightDimmer', label: 'Plafonnier' }, services)).toBe('Plafonnier');
-	expect(elementName({ id: 'b', type: 'property', thing: 'urn:meter', name: 'liters' }, services)).toBe('meter – liters');
+	expect(elementName({ id: 'b', type: 'property', thing: 'urn:meter', name: 'liters' }, services)).toBe('meter – Liters');
 	const titled = service('urn:bell', 'generic', { properties: { volume: { title: 'Volume', readOnly: false, observable: true } }, actions: {} });
 	expect(elementName({ id: 'd', type: 'property', thing: 'urn:bell', name: 'volume' }, [titled])).toBe('bell – Volume'); // title over id
 	expect(elementName({ id: 'c', type: 'service', thing: 'urn:gone', capability: 'LightBasic' }, services)).toBe('urn:gone');

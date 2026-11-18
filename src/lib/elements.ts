@@ -3,6 +3,7 @@
 import type { Element, Service } from './client/eria';
 import type { Variant } from '../widgets/base';
 import { actionSpec, editChoices, eventSpec, propertySpec, resolve, widgetFor, type Choice, type ChoiceEdit, type Size, type Sizes, type WidgetSpec } from '../widgets';
+import { readable } from './add/addable';
 
 /** Base's settings of an element. */
 export interface BaseOptions {
@@ -88,7 +89,7 @@ export function elementName(e: Element, services: Service[]): string {
 	if (e.type === 'app') return e.name;
 	const title =
 		e.type === 'property' ? service?.properties[e.name]?.title : e.type === 'action' ? service?.actions[e.name]?.title : service?.events?.[e.name]?.title;
-	return `${service?.label ?? e.thing} – ${title ?? e.name}`;
+	return `${service?.label ?? e.thing} – ${readable(e.name, title).name}`;
 }
 
 /** Capabilities whose widget sends commands (a confirmation makes sense). */

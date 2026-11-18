@@ -42,7 +42,9 @@
 		}
 	}
 	const known = (id: string) => available.find((t) => t.id === id);
-	const themeName = (id: string) => (id ? (app.themes[id]?.name ?? known(id)?.name ?? id) : 'Base');
+	// With the installed version (« Hex 0.3.0 »), to tell which one the house serves.
+	const themeName = (id: string) =>
+		id ? [app.themes[id]?.name ?? known(id)?.name ?? id, app.themes[id]?.version].filter(Boolean).join(' ') : 'Base';
 	const aspectName = (p: Page) =>
 		p.theme
 			? ((app.themes[p.theme]?.aspects ?? known(p.theme)?.aspects)?.find((a) => a.id === p.aspect)?.name ?? p.aspect)

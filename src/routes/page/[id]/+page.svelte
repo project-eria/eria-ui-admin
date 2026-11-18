@@ -3,7 +3,7 @@
 	// or by Base on a grid or in columns; and its edit mode (level 0). Editing
 	// works on a draft saved in one go; widgets are inert meanwhile. Theme,
 	// aspect and layout are fixed at creation: shown, never edited here.
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
@@ -13,7 +13,6 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-	import * as Command from '#lib/components/ui/command/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
@@ -37,11 +36,15 @@
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
-	import { accepts } from '#lib/theme.ts';
+	import { accepts, themeElement } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ThemePage from '#lib/ThemePage.svelte';
+	import AddDialog from '#lib/add/AddDialog.svelte';
+	import { addable, families, type AddDevice, type AddFunction } from '#lib/add/addable.ts';
+	import { followStates } from '#lib/add/states.svelte.ts';
+	import type { Addable } from '../../../sdk/index';
 	import { choicesOf, widgetFor, type ChoiceEdit } from '../../../widgets';
 	import type { Variant } from '../../../widgets/base';
 
@@ -211,61 +214,92 @@
 
 	let adding = $state(false);
 	// Cell asked for by the theme's preview (an empty cell): the new element goes there.
-	let addCell: unknown = null;
-	const addAt = (cell: unknown) => {
+	let addCell = $state<unknown>(null);
+	const addAt = (cell: unknown, device?: string, fn?: string) => {
 		addCell = cell;
-		adding = true;
+		// Chosen in the theme's own panel: added at once.
+		const d = catalogue.devices.find((x) => x.id === device);
+		const f = d?.functions.find((x) => x.id === fn);
+		if (d && f) void addElement(f, d);
+		else adding = true;
 	};
 	$effect(() => {
 		if (!adding) addCell = null;
 	});
-	// bits-ui marks the highlighted option aria-selected but never points the
-	// input at it: screen readers would not announce it (aria-activedescendant).
-	let highlighted = $state('');
-	let activeOption = $state('');
-	$effect(() => {
-		void highlighted;
-		void tick().then(() => (activeOption = document.querySelector('#add-list [role=option][aria-selected=true]')?.id ?? ''));
-	});
 
 	/** Whether the page can draw this element: a Base widget, or one of its theme's. */
-	function drawable(e: Element, service: Service) {
-		if (!draft?.theme) return e.type === 'service' ? widgetFor(service) !== undefined : elementSpec(e, service) !== undefined;
+	function drawable(e: Element, service: Service | undefined) {
+		if (!draft?.theme) return service ? (e.type === 'service' ? widgetFor(service) !== undefined : elementSpec(e, service) !== undefined) : false;
 		return (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, e, service)));
 	}
 
-	type Choice = { key: string; label: string; hint: string; element: Element };
-	const choices = $derived.by(() => {
-		if (!adding) return [];
-		const groups = app.services
-			.map((s) => {
-				const options: Choice[] = [];
-				const add = (element: Element, label: string, hint = '') =>
-					drawable(element, s) && options.push({ key: `${s.id}/${options.length}`, label, hint, element });
-				add({ id: '', type: 'service', thing: s.thing, capability: s.capability }, m.add_whole(), capabilityName(s.capability));
-				for (const [p, schema] of Object.entries(s.properties)) add({ id: '', type: 'property', thing: s.thing, name: p }, m.add_property({ name: schema.title ?? p }), schema.unit ?? '');
-				for (const [a, action] of Object.entries(s.actions)) add({ id: '', type: 'action', thing: s.thing, name: a }, m.add_action({ name: action.title ?? a }));
-				for (const [ev, event] of Object.entries(s.events ?? {})) add({ id: '', type: 'event', thing: s.thing, name: ev }, m.add_event({ name: event.title ?? ev }), m.add_journal());
-				return { id: s.id, heading: s.label, service: s as Service | undefined, options };
-			})
-			.filter((g) => g.options.length > 0);
-		// A theme that draws links to pages (accepts {app: "navigation"}): one per other page.
+	/** Devices and their functions, plus the links to pages when the theme draws them. */
+	const catalogue = $derived.by(() => {
+		if (!adding && !preview) return { devices: [], hidden: 0 };
+		const all = addable(app.services, drawable, list(), capabilityName);
 		const theme = draft?.theme;
-		const nav = (page: { id: string; title: string }): Element => ({ id: '', type: 'app', name: 'navigation', label: page.title, options: { [theme!]: { page: page.id } } });
-		if (theme && (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, nav({ id: '', title: '' }), undefined)))) {
-			const options = app.pages.filter((p) => p.id !== draft!.id).map((p, i) => ({ key: `nav/${i}`, label: m.add_link({ title: p.title }), hint: '', element: nav(p) }));
-			if (options.length) groups.push({ id: 'nav', heading: m.add_pages(), service: undefined, options });
-		}
+		if (!theme) return all;
+		const links: AddFunction[] = [];
 		// A group of links (accepts {app: "navigation-group"}): its pages are chosen in its settings.
-		const group: Element = { id: '', type: 'app', name: 'navigation-group', label: m.group_default(), options: theme ? { [theme]: { pages: [] } } : {} };
-		if (theme && (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, group, undefined)))) {
-			const option = { key: 'nav/group', label: m.add_group(), hint: m.add_group_hint(), element: group };
-			const nav = groups.find((g) => g.id === 'nav');
-			if (nav) nav.options.unshift(option);
-			else groups.push({ id: 'nav', heading: m.add_pages(), service: undefined, options: [option] });
+		const group: Element = { id: '', type: 'app', name: 'navigation-group', label: m.group_default(), options: { [theme]: { pages: [] } } };
+		if (drawable(group, undefined)) links.push({ id: 'group', name: m.add_group(), hint: m.add_group_hint(), element: group });
+		// A link to one page (accepts {app: "navigation"}): one per other page.
+		for (const p of app.pages.filter((p) => p.id !== draft!.id)) {
+			const nav: Element = { id: '', type: 'app', name: 'navigation', label: p.title, options: { [theme]: { page: p.id } } };
+			if (drawable(nav, undefined)) links.push({ id: `page:${p.id}`, name: m.add_link({ title: p.title }), hint: '', element: nav });
 		}
-		return groups;
+		if (links.length) all.devices.push({ id: 'pages', name: m.add_links(), family: 'pages', kind: m.add_pages_kind(), online: true, onPage: false, functions: links });
+		return all;
 	});
+
+	/** The element a function gives, with Base's defaults for a whole device. */
+	function newElement(fn: AddFunction, service: Service | undefined): Element {
+		let element: Element = { ...fn.element, id: newId() };
+		if (addCell !== null && draft!.theme) element.options = { ...element.options, [draft!.theme]: { ...element.options?.[draft!.theme], cell: addCell } };
+		if (service && element.type === 'service' && !draft!.theme) {
+			const variant = widgetFor(service)!.props.variant as Variant;
+			element = withBase(element, { variant, size: variantsOf(service)[variant]![0] });
+		}
+		return element;
+	}
+	// The theme's own panel (preview): the list, with each device's state of the moment.
+	let previewStates = $state<ReturnType<typeof followStates>>();
+	$effect(() => {
+		if (!preview || !draft?.theme) return;
+		const f = untrack(() => followStates(catalogue.devices.flatMap((d) => (d.service ? [d.service] : []))));
+		previewStates = f;
+		return () => {
+			f.stop();
+			previewStates = undefined;
+		};
+	});
+	const themeAddable = $derived.by((): Addable | undefined => {
+		if (!preview || !manifest || !draft?.theme) return undefined;
+		return {
+			devices: catalogue.devices.map((d) => ({
+				id: d.id,
+				name: d.name,
+				family: d.family,
+				kind: d.kind,
+				online: d.online,
+				onPage: d.onPage,
+				state: d.service ? (previewStates?.text(d.service) ?? '') : '',
+				active: d.service ? (previewStates?.active(d.service) ?? false) : false,
+				functions: d.functions.map((f) => ({
+					id: f.id,
+					name: f.name,
+					original: f.original,
+					hint: f.hint,
+					element: themeElement(manifest!, { ...f.element, id: `add:${d.id}:${f.id}` }, app.services, app.pages)
+				}))
+			})),
+			families: families(catalogue.devices),
+			hidden: catalogue.hidden
+		};
+	});
+
+	/** Base's widget for the function, for the window's preview. */
+	const addPreview = (fn: AddFunction, d: AddDevice) => (!draft?.theme && d.service ? elementSpec(newElement(fn, d.service), d.service) : undefined);
 
 	// --- Group of links: checked pages, in the chosen order ---
 
@@ -335,13 +369,8 @@
 		document.getElementById(`ch-${by < 0 ? 'up' : 'down'}-${j}`)?.focus();
 	}
 
-	async function addElement(c: Choice, service: Service | undefined) {
-		let element: Element = { ...c.element, id: newId() };
-		if (addCell !== null && draft!.theme) element.options = { ...element.options, [draft!.theme]: { ...element.options?.[draft!.theme], cell: addCell } };
-		if (service && element.type === 'service' && !draft!.theme) {
-			const variant = widgetFor(service)!.props.variant as Variant;
-			element = withBase(element, { variant, size: variantsOf(service)[variant]![0] });
-		}
+	async function addElement(fn: AddFunction, d: AddDevice) {
+		const element = newElement(fn, d.service);
 		list().push(element);
 		adding = false;
 		announce = m.card_added({ name: name(element) });
@@ -371,7 +400,7 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} />
+	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} addable={themeAddable} />
 	{#if preview}
 		<Button class="fixed bottom-4 left-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
 	{/if}
@@ -410,7 +439,7 @@
 					<Input id="page-title" bind:value={draft.title} required autocomplete="off" />
 				</Field.Field>
 				<ul class="flex flex-wrap gap-1.5 pb-2" aria-label={m.page_fixed()}>
-					<li><Badge variant="secondary">{manifest?.name ?? (draft.theme || 'Base')}</Badge></li>
+					<li><Badge variant="secondary">{manifest ? [manifest.name, manifest.version].filter(Boolean).join(' ') : draft.theme || 'Base'}</Badge></li>
 					<li><Badge variant="secondary">{aspectName(draft)}</Badge></li>
 					<li><Badge variant="secondary">{layoutName(draft)}</Badge></li>
 				</ul>
@@ -496,23 +525,15 @@
 	{/if}
 {/if}
 
-<!-- The dialog scrolls, not the list: no scroll box out of keyboard reach. -->
-<Command.Dialog bind:open={adding} bind:value={highlighted} title={m.card_add()} description={m.add_help()} class="max-h-[80svh] overflow-y-auto">
-	<Command.Input placeholder={m.add_search()} aria-controls="add-list" aria-activedescendant={activeOption || undefined} />
-	<Command.List id="add-list" class="max-h-none overflow-visible">
-		<Command.Empty>{m.add_none()}</Command.Empty>
-		{#each choices as group (group.id)}
-			<Command.Group heading={group.heading}>
-				{#each group.options as c (c.key)}
-					<Command.Item value={`${group.heading} ${c.label} ${c.key}`} onSelect={() => addElement(c, group.service)}>
-						{c.label}
-						{#if c.hint}<span class="ms-auto text-muted-foreground">{c.hint}</span>{/if}
-					</Command.Item>
-				{/each}
-			</Command.Group>
-		{/each}
-	</Command.List>
-</Command.Dialog>
+<AddDialog
+	bind:open={adding}
+	title={addCell !== null ? m.add_title_cell({ page: draft?.title ?? '' }) : m.add_title({ page: draft?.title ?? '' })}
+	devices={catalogue.devices}
+	hidden={catalogue.hidden}
+	theme={manifest?.name ?? 'Base'}
+	preview={addPreview}
+	onadd={addElement}
+/>
 
 <Sheet.Root open={target !== null} onOpenChange={(o) => !o && closeSettings()}>
 	<Sheet.Content side="right" class="overflow-y-auto">

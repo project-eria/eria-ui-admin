@@ -6,6 +6,7 @@
 	import { goto } from '$app/navigation';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import type { Page } from './client/eria';
+	import type { Addable } from '../sdk/index';
 	import { app, signOut, terminalType } from './state.svelte.ts';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
@@ -15,8 +16,17 @@
 		page,
 		manifest,
 		onPlace,
-		onAdd
-	}: { page: Page; manifest: ThemeManifest; onPlace?: (element: string, cell: unknown) => void; onAdd?: (cell: unknown) => void } = $props();
+		onAdd,
+		addable
+	}: {
+		page: Page;
+		manifest: ThemeManifest;
+		onPlace?: (element: string, cell: unknown) => void;
+		/** A new element in `cell`: the device and function chosen in the theme's own panel, else the app's window. */
+		onAdd?: (cell: unknown, device?: string, fn?: string) => void;
+		/** What can be added (edit mode), for a theme that draws its own « Ajouter » panel. */
+		addable?: Addable;
+	} = $props();
 	let box = $state<HTMLDivElement>();
 	let leaving = $state(false);
 
@@ -30,7 +40,8 @@
 		session: { signedIn: app.me != null && (app.me.level ?? 9) < 9, name: app.me?.name ?? '', level: app.me?.level ?? 9 },
 		pages: app.pages.map((p) => ({ id: p.id, title: p.title })),
 		editing: onPlace !== undefined,
-		notices: visibleNotices()
+		notices: visibleNotices(),
+		addable: onPlace ? addable : undefined
 	});
 
 	// The theme draws the whole window.
@@ -55,7 +66,10 @@
 			// The theme showed these notifications to the person.
 			'eria-notices-read': (e) => markRead((e as CustomEvent<{ ids: string[] }>).detail.ids),
 			// Edit mode: an empty cell asks for a new element there.
-			'eria-add': (e) => onAdd?.((e as CustomEvent<{ cell: unknown }>).detail.cell)
+			'eria-add': (e) => {
+				const { cell, device, function: fn } = (e as CustomEvent<{ cell: unknown; device?: string; function?: string }>).detail;
+				onAdd?.(cell, device, fn);
+			}
 		};
 		for (const [name, handler] of Object.entries(handlers)) el.addEventListener(name, handler);
 		return () => {

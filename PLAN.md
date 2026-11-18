@@ -1323,7 +1323,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
 - Reste pour plus tard : aspect Jour, VMC (`hex-fan`, en attente d'une capacité), capteurs
   (pas de widget Hex de valeur), satellites et indicateurs du nid (§5.6).
 
-### Lot 23 — design validé (2026-10-19), à coder
+### Lot 23 — codé (2026-11-18), à essayer par Cédric
 
 **Fenêtre « Ajouter un élément » de l'éditeur de page** (remplace la palette Command du
 lot 21, design décision 5). Maquettes : artefact « Fenêtre « Ajouter » ERIA »
@@ -1382,6 +1382,28 @@ https://claude.ai/artifact/WHQG38vWMUArDGoZtS4ME8 (écrans « Colonne à gauche 
   en choix unique (« L'appareil entier » d'office) et « Ajouter ».
 - En pied : nombre d'appareils et appareils masqués, comme au lot 23. Le reste du lot 23
   (recherche, libellés, un seul ajout, focus et annonce après l'ajout) vaut aussi ici.
+
+**Fait (2026-11-18)** :
+- **Catalogue commun** `src/lib/add/addable.ts` (pur, testé) : appareils rangés par famille
+  puis par nom, fonctions que le thème sait dessiner (« L'appareil entier » en tête), noms
+  lisibles (titre de la TD, nom connu, sinon identifiant découpé, montré en petit), aide
+  (« Un bouton », « Valeur seule, en % »…), état du moment en mots et « allumé », recherche
+  sans accents. Familles : **table capacité → famille dans l'app** (`ponytail:` à déplacer
+  si un appareil tombe dans la mauvaise famille). L'état n'est suivi que fenêtre ouverte
+  (`states.svelte.ts`).
+- **Fenêtre de Base** `AddDialog.svelte` à la place de la palette Command, liens et groupe
+  de liens rangés dans la famille « Pages ». `elementName` donne aussi le nom lisible.
+- **Contrat** (THEMES.md, SDK `Addable`) : en mode édition l'app donne `addable` au type de
+  page ; un thème qui dessine son panneau renvoie `eria-add {cell, device, function}`, l'app
+  ajoute aussitôt et annonce ; `eria-add {cell}` seul ouvre la fenêtre de l'app. Pas de
+  drapeau dans le manifeste : c'est le type de page qui choisit.
+- **Hex 0.3.0** : `hex-add` (dialog natif plein écran, fondu coupé si mouvement réduit),
+  ouvert par une case libre du nid ; focus sur le titre à l'ouverture, sur « Déplacer » du
+  nouvel élément après l'ajout ; clavier : Entrée sur une carte va aux fonctions.
+- Vérifié : svelte-check, vitest (app 44, thèmes 8), Storybook « Hex/Pages/Ajouter » (axe 0
+  violation, parcours case libre → recherche → ajout), fenêtre de Base dans la maison
+  simulée (focus, annonce, présélection par la recherche). **Non vérifié** : Hex dans la
+  fenêtre Tauri sur eria-dummy (la maison simulée ne charge pas les thèmes).
 
 ### Pages d'accueil — fait (2026-10-26)
 
