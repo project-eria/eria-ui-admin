@@ -26,6 +26,11 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(20);
 const RETRY_MAX: Duration = Duration::from_secs(30);
 /// An eria-ui-server out of reach (the inner one, from the VPN) is given up after this.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
+/// The inner eria-ui-server out of reach this long: the terminal is out of
+/// the house, the outer one is tried (a restart of the inner one is shorter).
+const OUTSIDE_AFTER: Duration = Duration::from_secs(60);
+/// While on the outer eria-ui-server, how often the inner one is looked for.
+const INSIDE_PROBE: Duration = Duration::from_secs(30);
 /// A person's token lives 5 min: renewed every minute, which also carries the
 /// gestures that keep the session open (§3.2).
 const SESSION_RENEW: Duration = Duration::from_secs(60);
@@ -65,8 +70,8 @@ pub struct Channel {
     pending: Mutex<HashMap<u64, oneshot::Sender<Value>>>,
     next_id: AtomicU64,
     connected: AtomicBool,
-    /// The outer eria-ui-server answered last: tried first next time.
-    outside: AtomicBool,
+    /// Since when the inner eria-ui-server has been out of reach (none: it answers).
+    inner_down_since: Mutex<Option<std::time::Instant>>,
     /// Reconnect now: the server address changed.
     restart: Notify,
     /// Bumped at each connection: the token loop of an old one stops.
@@ -107,7 +112,7 @@ impl Channel {
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             connected: AtomicBool::new(false),
-            outside: AtomicBool::new(false),
+            inner_down_since: Mutex::new(None),
             restart: Notify::new(),
             generation: AtomicU64::new(0),
             wake: Notify::new(),
@@ -234,21 +239,29 @@ impl Channel {
         }
     }
 
-    /// One connection to the inner eria-ui-server or the outer one (from the
-    /// VPN, AUTH-DESIGN §2.3), the one that answered last first.
+    /// One connection to the inner eria-ui-server, or to the outer one (from
+    /// the VPN, AUTH-DESIGN §2.3) only once the inner one has been out of reach
+    /// for OUTSIDE_AFTER; on the outer one, back to the inner one as soon as it
+    /// answers.
     async fn connect_either(self: &Arc<Self>, inner: &str) -> Result<bool, String> {
         let Some(outer) = self.store.outer().filter(|o| o != inner) else {
             return self.connect(inner).await;
         };
-        let outside = self.outside.load(Ordering::SeqCst);
-        let (first, second) = if outside { (outer.as_str(), inner) } else { (inner, outer.as_str()) };
-        match self.connect(first).await {
-            Err(e) => {
-                log::info!("channel to {first}: {e}; trying {second}");
-                self.outside.store(!outside, Ordering::SeqCst);
-                self.connect(second).await
+        let since = *self.inner_down_since.lock().unwrap();
+        if since.is_none_or(|t| t.elapsed() < OUTSIDE_AFTER) {
+            let done = self.connect(inner).await;
+            // Connected (then dropped or restarted): the inner one is reachable.
+            *self.inner_down_since.lock().unwrap() = if self.connected() { None } else { Some(since.unwrap_or_else(std::time::Instant::now)) };
+            return done;
+        }
+        log::info!("channel: {inner} out of reach for {}s, trying {outer}", OUTSIDE_AFTER.as_secs());
+        tokio::select! {
+            done = self.connect(&outer) => done,
+            _ = reachable(inner) => {
+                log::info!("channel: {inner} answers again, leaving {outer}");
+                *self.inner_down_since.lock().unwrap() = None;
+                Ok(true) // reconnect at once, to the inner one
             }
-            done => done,
         }
     }
 
@@ -1159,6 +1172,19 @@ fn error(kind: &str, message: &str) -> Value {
 
 /// The channel's address: always TLS, with the relay's role certificate
 /// (AUTH-DESIGN §3.6); an address typed in http:// is reached in wss:// too.
+/// Returns once the server's port takes a TCP connection (checked every INSIDE_PROBE).
+async fn reachable(server: &str) {
+    let Some(addr) = ws_url(server).ok().and_then(|u| Some(format!("{}:{}", u.host_str()?, u.port_or_known_default()?))) else {
+        return std::future::pending().await;
+    };
+    loop {
+        tokio::time::sleep(INSIDE_PROBE).await;
+        if let Ok(Ok(_)) = tokio::time::timeout(CONNECT_WAIT, tokio::net::TcpStream::connect(&addr)).await {
+            return;
+        }
+    }
+}
+
 pub fn ws_url(server: &str) -> Result<url::Url, String> {
     let mut url =
         url::Url::parse(server.trim()).map_err(|_| "invalid server address".to_string())?;

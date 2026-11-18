@@ -11,6 +11,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import HouseIcon from '@lucide/svelte/icons/house';
+	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
@@ -485,6 +486,8 @@
 					<Notices />
 					<Badge role="status" variant="outline" class="gap-1.5">
 						<span class={['size-2 rounded-full', app.connected ? 'bg-success' : 'bg-warning']} aria-hidden="true"></span>
+						<!-- Which eria-ui-server: the inner one (house) or the outer one (VPN); the text says it too. -->
+						{#if app.connected}{#if app.outside}<GlobeIcon aria-hidden="true" />{:else}<HouseIcon aria-hidden="true" />{/if}{/if}
 						{app.connected ? (app.outside ? m.connected_outside() : m.connected()) : m.reconnecting_short()}
 					</Badge>
 				</div>
