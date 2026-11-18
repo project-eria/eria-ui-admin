@@ -952,8 +952,6 @@
 	"rights_from_model": "Model {model}",
 	"rights_from_group": "Group « {name} »",
 	"rights_model_unset": "Model {model} not set: nobody",
-	"rights_clamped": "« {name} »: level lowered to 1 where the confirmation is asked.",
-	"rights_confirmed_hint": "Level 1 at most where the confirmation is asked.",
 	"rights_own": "Own rule",
 	"rights_follow_model": "Follow the model",
 	"models_heading": "Models",
