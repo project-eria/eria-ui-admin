@@ -27,9 +27,9 @@ pub struct Coordinator {
     /// challenge: the coordinator's base and the message to sign, challenge ‖
     /// verb ‖ facts (AUTH-DESIGN §3.5).
     orders: Mutex<HashMap<String, (String, String)>>,
-    /// The TD URLs of the coordinator's inventory, read with Devices: a
-    /// Thing is sent a token only at one of them (F037, as eria-ui-server).
-    inventory: Mutex<Vec<String>>,
+    /// The coordinator's inventory, read with Devices: what it lists, and
+    /// the only TD URLs a Thing is sent a token at (F037, as eria-ui-server).
+    inventory: Mutex<Vec<crate::things::Seen>>,
 }
 
 /// An order the coordinator asks to validate, as the interface shows it.
@@ -175,23 +175,36 @@ impl Coordinator {
         &self.http
     }
 
-    /// Reads the coordinator's inventory again; on failure the last one stays.
-    pub async fn refresh_inventory(&self, base: &str, token: Option<&str>) {
+    /// Reads the coordinator's inventory again, and gives it; on failure the
+    /// last one stays.
+    pub async fn refresh_inventory(&self, base: &str, token: Option<&str>) -> Vec<crate::things::Seen> {
         match self.read(base, "inventory", token).await {
             Ok(list) => {
-                let urls = list.as_array().into_iter().flatten().filter_map(|e| e["url"].as_str().map(String::from)).collect();
-                *self.inventory.lock().unwrap() = urls;
+                let seen = list
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| {
+                        Some(crate::things::Seen {
+                            id: format!("urn:{}", e["id"].as_str()?), // the DNS-SD instance: the TD id without `urn:`
+                            url: e["url"].as_str()?.to_string(),
+                            node: e["node"].as_str().filter(|n| !n.is_empty()).map(String::from),
+                        })
+                    })
+                    .collect();
+                *self.inventory.lock().unwrap() = seen;
             }
             Err(e) => log::warn!("inventory unreadable, the last one kept: {e}"),
         }
+        self.inventory.lock().unwrap().clone()
     }
 
     /// `url` belongs to a Thing of the inventory: same origin as its TD, and
     /// under its TD path (an app serves its Things under /<ref>).
     pub fn in_inventory(&self, url: &str) -> bool {
         let Some((origin, path)) = origin_path(url) else { return false };
-        self.inventory.lock().unwrap().iter().any(|td| {
-            origin_path(td).is_some_and(|(o, p)| o == origin && (path == p || path.starts_with(&format!("{p}/"))))
+        self.inventory.lock().unwrap().iter().any(|t| {
+            origin_path(&t.url).is_some_and(|(o, p)| o == origin && (path == p || path.starts_with(&format!("{p}/"))))
         })
     }
 
@@ -402,7 +415,8 @@ mod inventory_tests {
     #[test]
     fn token_only_under_an_inventory_td() {
         let c = Coordinator::new();
-        *c.inventory.lock().unwrap() = vec!["http://192.168.1.33:20001/lampeGAR".into(), "http://192.168.1.11:8101/".into()];
+        let seen = |url: &str| crate::things::Seen { id: String::new(), url: url.into(), node: None };
+        *c.inventory.lock().unwrap() = vec![seen("http://192.168.1.33:20001/lampeGAR"), seen("http://192.168.1.11:8101/")];
         assert!(c.in_inventory("http://192.168.1.33:20001/lampeGAR"));
         assert!(c.in_inventory("http://192.168.1.33:20001/lampeGAR/properties/on"));
         assert!(c.in_inventory("ws://192.168.1.11:8101/today/sunrise"));

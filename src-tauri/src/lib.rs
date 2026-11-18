@@ -196,12 +196,13 @@ async fn admin_things(
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Vec<things::ThingInfo>, String> {
     let ty = coordinator.service_type(&store, &discovery).await?;
+    let mut inventory = vec![];
     if let Some(base) = coordinator.base(&store, &discovery).await {
         let admin = channel.inner().clone().admin_token().await.ok();
-        coordinator.refresh_inventory(&base, admin.as_deref()).await;
+        inventory = coordinator.refresh_inventory(&base, admin.as_deref()).await;
     }
     let c = coordinator.inner().clone();
-    Ok(things::list(c.http(), channel.thing_token().as_deref(), |u| c.in_inventory(u), ty, store.things()).await)
+    Ok(things::list(c.http(), channel.thing_token().as_deref(), |u| c.in_inventory(u), inventory, ty, store.things()).await)
 }
 
 #[tauri::command]

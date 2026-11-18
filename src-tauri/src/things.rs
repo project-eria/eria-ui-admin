@@ -24,26 +24,31 @@ pub struct ThingInfo {
     pub manual: bool,
 }
 
-/// A Thing announced on `ty`: its TD's address and machine.
-struct Seen {
-    id: String,
-    url: String,
-    node: Option<String>,
+/// A Thing announced on the network: its TD's address and machine.
+#[derive(Clone)]
+pub struct Seen {
+    pub id: String,
+    pub url: String,
+    pub node: Option<String>,
 }
 
-/// Every Thing of the network (the coordinator's), announced or added by hand.
-/// `token` goes only to the Things `known` accepts (the coordinator's
-/// inventory): any host may announce itself on the LAN.
+/// Every Thing of the network (the coordinator's), from its inventory, else
+/// browsed here (a few seconds, which may miss some on a busy network), and
+/// those added by hand. `token` goes only to the Things `known` accepts (the
+/// coordinator's inventory): any host may announce itself on the LAN.
 pub async fn list(
     http: &reqwest::Client,
     token: Option<&str>,
     known: impl Fn(&str) -> bool + Copy,
+    inventory: Vec<Seen>,
     ty: String,
     manual: Vec<String>,
 ) -> Vec<ThingInfo> {
-    let seen = tokio::task::spawn_blocking(move || scan(&ty))
-        .await
-        .unwrap_or_default();
+    let seen = if inventory.is_empty() {
+        tokio::task::spawn_blocking(move || scan(&ty)).await.unwrap_or_default()
+    } else {
+        inventory
+    };
     let mut todo: Vec<(String, Option<String>, Option<String>, bool)> = seen
         .into_iter()
         .map(|s| (s.url, Some(s.id), s.node, false))
