@@ -27,6 +27,9 @@ pub struct Coordinator {
     /// challenge: the coordinator's base and the message to sign, challenge ‖
     /// verb ‖ facts (AUTH-DESIGN §3.5).
     orders: Mutex<HashMap<String, (String, String)>>,
+    /// The TD URLs of the coordinator's inventory, read with Devices: a
+    /// Thing is sent a token only at one of them (F037, as eria-ui-server).
+    inventory: Mutex<Vec<String>>,
 }
 
 /// An order the coordinator asks to validate, as the interface shows it.
@@ -47,6 +50,7 @@ impl Coordinator {
                 .expect("HTTP client"),
             found: Mutex::default(),
             orders: Mutex::default(),
+            inventory: Mutex::default(),
         }
     }
 
@@ -169,6 +173,26 @@ impl Coordinator {
 impl Coordinator {
     pub fn http(&self) -> &reqwest::Client {
         &self.http
+    }
+
+    /// Reads the coordinator's inventory again; on failure the last one stays.
+    pub async fn refresh_inventory(&self, base: &str, token: Option<&str>) {
+        match self.read(base, "inventory", token).await {
+            Ok(list) => {
+                let urls = list.as_array().into_iter().flatten().filter_map(|e| e["url"].as_str().map(String::from)).collect();
+                *self.inventory.lock().unwrap() = urls;
+            }
+            Err(e) => log::warn!("inventory unreadable, the last one kept: {e}"),
+        }
+    }
+
+    /// `url` belongs to a Thing of the inventory: same origin as its TD, and
+    /// under its TD path (an app serves its Things under /<ref>).
+    pub fn in_inventory(&self, url: &str) -> bool {
+        let Some((origin, path)) = origin_path(url) else { return false };
+        self.inventory.lock().unwrap().iter().any(|td| {
+            origin_path(td).is_some_and(|(o, p)| o == origin && (path == p || path.starts_with(&format!("{p}/"))))
+        })
     }
 
     /// The mDNS service type of the coordinator's network (its `network`
@@ -354,5 +378,37 @@ mod tests {
         // Alone on its network: no need of the node.
         assert_eq!(pick_server(&found, "banc", None).as_deref(), Some("http://192.168.1.215:8090"));
         assert_eq!(pick_server(&found, "dummy", Some("x")), None);
+    }
+}
+
+/// scheme://host:port of a URL (ws as http, wss as https) and its path
+/// without a trailing /, as go-wot's inventory.Origin.
+fn origin_path(u: &str) -> Option<(String, String)> {
+    let p = url::Url::parse(u).ok()?;
+    let scheme = match p.scheme() {
+        "ws" => "http",
+        "wss" => "https",
+        s => s,
+    };
+    let port = p.port_or_known_default()?;
+    let origin = format!("{scheme}://{}:{port}", p.host_str()?.to_lowercase());
+    Some((origin, p.path().trim_end_matches('/').to_string()))
+}
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::*;
+
+    #[test]
+    fn token_only_under_an_inventory_td() {
+        let c = Coordinator::new();
+        *c.inventory.lock().unwrap() = vec!["http://192.168.1.33:20001/lampeGAR".into(), "http://192.168.1.11:8101/".into()];
+        assert!(c.in_inventory("http://192.168.1.33:20001/lampeGAR"));
+        assert!(c.in_inventory("http://192.168.1.33:20001/lampeGAR/properties/on"));
+        assert!(c.in_inventory("ws://192.168.1.11:8101/today/sunrise"));
+        assert!(!c.in_inventory("http://192.168.1.33:20001/lampeGARAGE"));
+        assert!(!c.in_inventory("http://192.168.1.33:20001/other"));
+        assert!(!c.in_inventory("http://192.168.1.99:20001/lampeGAR"));
+        assert!(!c.in_inventory("https://192.168.1.11:8101/"));
     }
 }

@@ -196,12 +196,18 @@ async fn admin_things(
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Vec<things::ThingInfo>, String> {
     let ty = coordinator.service_type(&store, &discovery).await?;
-    Ok(things::list(coordinator.http(), channel.thing_token().as_deref(), ty, store.things()).await)
+    if let Some(base) = coordinator.base(&store, &discovery).await {
+        let admin = channel.inner().clone().admin_token().await.ok();
+        coordinator.refresh_inventory(&base, admin.as_deref()).await;
+    }
+    let c = coordinator.inner().clone();
+    Ok(things::list(c.http(), channel.thing_token().as_deref(), |u| c.in_inventory(u), ty, store.things()).await)
 }
 
 #[tauri::command]
 async fn admin_td(url: String, coordinator: State<'_, Arc<Coordinator>>, channel: State<'_, Arc<Channel>>) -> Result<Value, String> {
-    things::fetch_td(coordinator.http(), channel.thing_token().as_deref(), &url).await
+    let token = channel.thing_token().filter(|_| coordinator.in_inventory(&url));
+    things::fetch_td(coordinator.http(), token.as_deref(), &url).await
 }
 
 /// Adds a Thing by its TD's address or its host; answers the TD's address.
@@ -210,9 +216,9 @@ async fn admin_add_thing(
     address: String,
     coordinator: State<'_, Arc<Coordinator>>,
     store: State<'_, Arc<Store>>,
-    channel: State<'_, Arc<Channel>>,
 ) -> Result<String, String> {
-    let url = things::find_td(coordinator.http(), channel.thing_token().as_deref(), &address).await?;
+    // A typed address is outside the inventory: no token (F037).
+    let url = things::find_td(coordinator.http(), None, &address).await?;
     store.keep_thing(&url, true);
     Ok(url)
 }
@@ -231,7 +237,8 @@ async fn thing_call(
     coordinator: State<'_, Arc<Coordinator>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Value, String> {
-    things::call(coordinator.http(), channel.thing_token().as_deref(), &method, &url, body).await
+    let token = channel.thing_token().filter(|_| coordinator.in_inventory(&url));
+    things::call(coordinator.http(), token.as_deref(), &method, &url, body).await
 }
 
 fn check_http(url: &str) -> Result<(), String> {

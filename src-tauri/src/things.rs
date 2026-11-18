@@ -32,7 +32,15 @@ struct Seen {
 }
 
 /// Every Thing of the network (the coordinator's), announced or added by hand.
-pub async fn list(http: &reqwest::Client, token: Option<&str>, ty: String, manual: Vec<String>) -> Vec<ThingInfo> {
+/// `token` goes only to the Things `known` accepts (the coordinator's
+/// inventory): any host may announce itself on the LAN.
+pub async fn list(
+    http: &reqwest::Client,
+    token: Option<&str>,
+    known: impl Fn(&str) -> bool + Copy,
+    ty: String,
+    manual: Vec<String>,
+) -> Vec<ThingInfo> {
     let seen = tokio::task::spawn_blocking(move || scan(&ty))
         .await
         .unwrap_or_default();
@@ -46,7 +54,7 @@ pub async fn list(http: &reqwest::Client, token: Option<&str>, ty: String, manua
         }
     }
     let reads = todo.into_iter().map(|(url, id, node, manual)| async move {
-        let td = fetch_td(http, token, &url).await.ok();
+        let td = fetch_td(http, token.filter(|_| known(&url)), &url).await.ok();
         ThingInfo {
             id: td
                 .as_ref()
