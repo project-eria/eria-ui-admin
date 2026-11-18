@@ -143,8 +143,9 @@ export const themeBase = () => convertFileSrc('', 'theme');
 /** Imports a checked theme once; rejects when its module fails. */
 const imported = new Map<string, Promise<unknown>>();
 export function importTheme(manifest: ThemeManifest): Promise<unknown> {
-	// The version in the URL: a new version of the theme is a new module, never the webview's cached one.
-	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}?v=${manifest.version}`;
+	// No query string (e.g. ?v=<version>): a release build's webview then fails
+	// to import the module from theme:// (« Importing a module script failed »).
+	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}`;
 	let done = imported.get(url);
 	if (!done) {
 		done = import(/* @vite-ignore */ url);
@@ -167,7 +168,7 @@ export function applyThemeAspect(manifest: ThemeManifest | null, aspect: string)
 		link.rel = 'stylesheet';
 		document.head.append(link);
 	}
-	link.href = `${themeBase()}${manifest.id}/${chosen.css}?v=${manifest.version}`;
+	link.href = `${themeBase()}${manifest.id}/${chosen.css}`;
 }
 
 export type { Page };
