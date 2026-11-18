@@ -1367,6 +1367,22 @@ lot 21, design décision 5). Maquettes : artefact « Fenêtre « Ajouter » ERIA
   **À trouver plus tard : comment établir la liste des familles** (déduite des capacités,
   déclarée ailleurs…).
 
+**Variante Hex de la fenêtre « Ajouter » (Cédric, 2026-11-18)** — remplace, pour les pages
+Hex, la fenêtre de l'app par-dessus le nid (point « Hex » ci-dessus). Planche des variantes :
+https://claude.ai/artifact/WHQG38vWMUArDGoZtS4ME8 (écrans « Colonne à gauche »).
+- **Panneau plein écran aux couleurs de l'aspect Nuit**, entrée et sortie en **fondu simple**.
+- En tête : « Ajouter dans la case libre », la page et l'anneau, recherche, fermer.
+- **Familles en colonne à gauche** : une ligne par famille (hexagone de sa couleur, nom,
+  nombre), la famille choisie allumée de sa couleur.
+- **Appareils en cartes** : hexagone de la couleur de la famille (allumé si l'appareil
+  l'est, pointillés hors ligne), nom en gras, état du moment, « Sur la page » ; carte choisie
+  cerclée de bleu.
+- **Fonctions dépliées sous la carte choisie** : un panneau s'ouvre sous sa rangée (les
+  rangées suivantes descendent) avec l'aperçu de l'hexagone final (état réel), les fonctions
+  en choix unique (« L'appareil entier » d'office) et « Ajouter ».
+- En pied : nombre d'appareils et appareils masqués, comme au lot 23. Le reste du lot 23
+  (recherche, libellés, un seul ajout, focus et annonce après l'ajout) vaut aussi ici.
+
 ### Pages d'accueil — fait (2026-10-26)
 
 Décidé par Cédric : une page d'accueil **par terminal**, avec une page d'accueil **de la maison**
