@@ -916,7 +916,7 @@
 	"rights_confirm_outside": "Hors de la maison",
 	"rights_confirm_remote": "Hors de la pièce",
 	"rights_confirm_always": "Toujours",
-	"rights_confirm_help": "Une commande à confirmer demande Face ID sur le téléphone là où la confirmation s'applique, et y est limitée au niveau 1 (les parents).",
+	"rights_confirm_help": "Une commande à confirmer demande Face ID sur le téléphone de la personne, là où la confirmation s’applique. Le niveau dit qui en a le droit ; un écran fixe ne peut pas confirmer.",
 	"rights_nobody": "Personne",
 	"rights_op_read": "lire",
 	"rights_op_event": "suivre",

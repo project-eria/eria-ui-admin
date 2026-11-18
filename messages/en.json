@@ -916,7 +916,7 @@
 	"rights_confirm_outside": "Outside the house",
 	"rights_confirm_remote": "Outside the room",
 	"rights_confirm_always": "Always",
-	"rights_confirm_help": "A command to confirm asks Face ID on the phone where the confirmation applies, and is limited there to level 1 (the parents).",
+	"rights_confirm_help": "A command to confirm asks Face ID on the person’s phone, where the confirmation applies. The level says who may run it; a fixed screen cannot confirm.",
 	"rights_nobody": "Nobody",
 	"rights_op_read": "read",
 	"rights_op_event": "follow",
