@@ -1323,7 +1323,7 @@ terminaux et profils sont déjà dans l'app) **en attendant le mode admin d'AUTH
 - Reste pour plus tard : aspect Jour, VMC (`hex-fan`, en attente d'une capacité), capteurs
   (pas de widget Hex de valeur), satellites et indicateurs du nid (§5.6).
 
-### Lot 23 — codé (2026-11-18), à essayer par Cédric
+### Lot 23 — fait (2026-11-18), essayé par Cédric
 
 **Fenêtre « Ajouter un élément » de l'éditeur de page** (remplace la palette Command du
 lot 21, design décision 5). Maquettes : artefact « Fenêtre « Ajouter » ERIA »
