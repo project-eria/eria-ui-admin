@@ -100,6 +100,9 @@ export function groupLinks(manifest: ThemeManifest, e: Element, pages: { id: str
 	});
 }
 
+/** What a theme's own settings panel may change: its own name, hidden, the theme's options. */
+export type ElementChanges = { label?: string; hidden?: boolean; options?: Record<string, unknown> };
+
 /** An element as given to the theme's page type, with its widget when one fits. */
 export function themeElement(manifest: ThemeManifest, e: Element, services: Service[], pages: { id: string; title: string }[] = []): ThemeElement {
 	const service = serviceOf(e, services);
@@ -107,6 +110,9 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 		id: e.id,
 		type: e.type,
 		name: elementName(e, services),
+		label: e.label ?? '',
+		deviceName: elementName({ ...e, label: undefined }, services),
+		hidden: e.hidden ?? false,
 		status: e.type === 'app' ? 'ok' : !service ? 'missing' : service.online ? 'ok' : 'offline',
 		options: withDefaults(manifest, 'element', e.options?.[manifest.id])
 	};

@@ -83,7 +83,7 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | Property | Content |
 |---|---|
 | `page` | `{id, title, …}` |
-| `elements` | `[{id, type, name, status (ok · offline · missing), options, spec?, reason?}]` — `spec` is the widget picked for it; without one, `reason` says why (`missing`, `unsupported`): show the element as such |
+| `elements` | `[{id, type, name, label, deviceName, hidden, status (ok · offline · missing), options, spec?, reason?}]` — `label`: its own name ('' none), `deviceName`: its name without it; in edit mode the hidden elements come too (`hidden: true`) — `spec` is the widget picked for it; without one, `reason` says why (`missing`, `unsupported`): show the element as such |
 | `options`, `themeOptions` | this page's and the terminal's options, defaults applied |
 | `terminal` | the terminal type |
 | `session` | `{signedIn, name, level}` |
@@ -96,7 +96,7 @@ It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
 `eria-signin` to open the sign-in screen, `eria-notices-read {ids}` when the person marks
 notifications as read, by an explicit gesture only, never by opening or closing a panel (the app marks them read and gives `notices` back), `eria-signout` to sign out (the app asks for
 confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
-in the element's options of the theme (`options.<id>.cell`) and gives the page back. What `cell` means is the page type's own (Hex: a cell of the nest for `hex-nest`, an anchor `[x, y]` in % of the room's image for `hex-room`). `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » window and gives the new element that `cell`. A page type that drew its own panel from `addable` sends `eria-add {cell, device, function}` (the ids chosen) instead: the app adds that element in that cell at once and announces it. `eria-settings {element}` (edit mode) opens the app's settings panel of that element (remove, hide, the theme's options); when it is removed, the page type gets the page back without it and puts the focus back where it was.
+in the element's options of the theme (`options.<id>.cell`) and gives the page back. What `cell` means is the page type's own (Hex: a cell of the nest for `hex-nest`, an anchor `[x, y]` in % of the room's image for `hex-room`). `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » window and gives the new element that `cell`. A page type that drew its own panel from `addable` sends `eria-add {cell, device, function}` (the ids chosen) instead: the app adds that element in that cell at once and announces it. A page type that draws its own settings panel sends, in edit mode, `eria-element-set {element, label?, hidden?, options?}` (applied to the page at once, `options` merged into the theme's options of the element; `label: ''` = back to `deviceName`) and `eria-element-remove {element}` (the app announces it). `eria-settings {element}` (edit mode) opens the app's settings panel of that element (remove, hide, the theme's options); when it is removed, the page type gets the page back without it and puts the focus back where it was.
 
 A link to another page is an element `{type: "app", name: "navigation", label, options:
 {<id>: {page}}}`, offered in the editor's palette when a widget of the theme accepts

@@ -58,6 +58,12 @@ export interface ThemeElement {
 	type: string;
 	/** Name to show. */
 	name: string;
+	/** Its own name, set in the editor ('' when none). */
+	label?: string;
+	/** The name it has without its own (the device's, the function's). */
+	deviceName?: string;
+	/** Hidden on the page: only given in edit mode. */
+	hidden?: boolean;
 	status: 'ok' | 'offline' | 'missing';
 	/** This theme's options of the element. */
 	options: Record<string, unknown>;

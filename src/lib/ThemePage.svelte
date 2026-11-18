@@ -9,7 +9,7 @@
 	import type { Addable } from '../sdk/index';
 	import { app, signOut, terminalType } from './state.svelte.ts';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
-	import { pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+	import { pageTag, themeElement, withDefaults, type ElementChanges, type ThemeManifest } from './theme';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -18,6 +18,8 @@
 		onPlace,
 		onAdd,
 		onSettings,
+		onSet,
+		onRemove,
 		addable
 	}: {
 		page: Page;
@@ -27,6 +29,10 @@
 		onAdd?: (cell: unknown, device?: string, fn?: string) => void;
 		/** The theme asks for an element's settings (edit mode). */
 		onSettings?: (element: string) => void;
+		/** The theme's own settings panel changed an element (edit mode). */
+		onSet?: (element: string, changes: ElementChanges) => void;
+		/** The theme's own settings panel removed an element (edit mode). */
+		onRemove?: (element: string) => void;
 		/** What can be added (edit mode), for a theme that draws its own « Ajouter » panel. */
 		addable?: Addable;
 	} = $props();
@@ -36,7 +42,8 @@
 	const tag = $derived(pageTag(manifest, terminalType(), page.layout)!);
 	const pageProps = $derived({
 		page,
-		elements: page.elements.filter((e) => !e.hidden).map((e) => themeElement(manifest, e, app.services, app.pages)),
+		// In edit mode the hidden ones too (marked `hidden`), to show and unhide them.
+		elements: page.elements.filter((e) => onPlace || !e.hidden).map((e) => themeElement(manifest, e, app.services, app.pages)),
 		options: withDefaults(manifest, 'page', page.options?.[manifest.id]),
 		themeOptions: withDefaults(manifest, 'theme', undefined),
 		terminal: terminalType(),
@@ -66,6 +73,12 @@
 				const { element, cell } = (e as CustomEvent<{ element: string; cell: unknown }>).detail;
 				onPlace?.(element, cell);
 			},
+			// Edit mode: the theme's own settings panel changed or removed an element.
+			'eria-element-set': (e) => {
+				const { element, ...changes } = (e as CustomEvent<{ element: string } & ElementChanges>).detail;
+				onSet?.(element, changes);
+			},
+			'eria-element-remove': (e) => onRemove?.((e as CustomEvent<{ element: string }>).detail.element),
 			// Edit mode: the settings panel of an element (remove, hide…).
 			'eria-settings': (e) => onSettings?.((e as CustomEvent<{ element: string }>).detail.element),
 			// The theme showed these notifications to the person.

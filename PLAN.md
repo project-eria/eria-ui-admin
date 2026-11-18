@@ -1405,6 +1405,25 @@ https://claude.ai/artifact/WHQG38vWMUArDGoZtS4ME8 (écrans « Colonne à gauche 
   simulée (focus, annonce, présélection par la recherche). **Non vérifié** : Hex dans la
   fenêtre Tauri sur eria-dummy (la maison simulée ne charge pas les thèmes).
 
+**Réglages d'un élément, variante Hex (Cédric, 2026-11-18)** — remplace, pour les pages Hex,
+le volet de réglages de l'app ouvert par « Réglages » dans le nid. Planche :
+https://claude.ai/artifact/NUevZdLDAKhp546ybaZ3wW (choisi : « Plein écran à onglets »).
+- **Panneau plein écran Nuit** : en tête « Réglages · {nom} », la page, la règle « appliqués tout
+  de suite ; Enregistrer les garde », fermer.
+- **Aperçu à gauche** : l'hexagone tel qu'il sera dans le nid, mis à jour à chaque réglage
+  (couleur, icône, nom ; masqué = pointillés).
+- **Onglets à droite** : **Apparence** (nom affiché, couleur en hexagones nommés, icône en grille
+  de pictos, « Selon l'appareil » en tête), **Affichage** (masquer sur la page), **Page Pièce**
+  (« Ce que l'image de la pièce montre quand il est allumé », « Sa place » : choix en pastilles).
+  Contenu propre à l'élément (pages d'un groupe de liens, valeurs d'un choix) : un onglet
+  **Contenu** quand il y en a (à dessiner).
+- **En pied** : « Retirer de la page » avec confirmation sur place (Annuler / Retirer), « Terminé ».
+- **Codé le 2026-11-18** (Hex 0.4.0, `hex-settings`) : contrat `eria-element-set {element, label?,
+  hidden?, options?}` et `eria-element-remove {element}`, `label`/`deviceName`/`hidden` donnés aux
+  éléments, éléments masqués passés en mode édition (atténués dans le nid). Onglet Contenu : pages
+  d'un groupe (cocher, ordonner) ; valeurs d'un choix → bouton vers la fenêtre de l'app
+  (`eria-settings`). Storybook : axe 0 violation, onglets au clavier, masquer, retirer et focus.
+
 ### Pages d'accueil — fait (2026-10-26)
 
 Décidé par Cédric : une page d'accueil **par terminal**, avec une page d'accueil **de la maison**

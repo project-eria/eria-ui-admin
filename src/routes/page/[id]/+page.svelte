@@ -36,7 +36,7 @@
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
-	import { accepts, themeElement } from '#lib/theme.ts';
+	import { accepts, themeElement, type ElementChanges } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -176,6 +176,23 @@
 		if (service) setBase({ variant, size: variantsOf(service)[variant]![0] });
 	}
 
+	/** The theme's own settings panel changed an element: applied to the draft at once. */
+	function setElement(id: string, changes: ElementChanges) {
+		const e = list().find((x) => x.id === id);
+		const theme = draft?.theme;
+		if (!e || !theme) return;
+		if (changes.label !== undefined) e.label = changes.label.trim() || undefined;
+		if (changes.hidden !== undefined) e.hidden = changes.hidden || undefined;
+		if (changes.options) e.options = { ...e.options, [theme]: { ...e.options?.[theme], ...changes.options } };
+	}
+	/** The theme's own settings panel removed an element (the theme puts the focus back). */
+	function removeElement(id: string) {
+		const all = list();
+		const i = all.findIndex((x) => x.id === id);
+		if (i < 0) return;
+		const [removed] = all.splice(i, 1);
+		announce = m.card_removed({ name: name(removed) });
+	}
 	/** The theme's preview asked for an element's settings. */
 	const openSettings = (id: string) => {
 		const i = list().findIndex((e) => e.id === id);
@@ -405,7 +422,11 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} addable={themeAddable} />
+	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined}
+		onSet={preview ? setElement : undefined}
+		onRemove={preview ? removeElement : undefined}
+		addable={themeAddable}
+	/>
 	{#if preview}
 		<Button class="fixed bottom-4 left-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
 	{/if}
