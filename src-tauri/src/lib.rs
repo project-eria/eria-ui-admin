@@ -163,7 +163,11 @@ async fn locate_server(
     discovery: State<'_, Arc<Discovery>>,
     channel: State<'_, Arc<Channel>>,
 ) -> Result<Option<String>, ()> {
-    if let Some(base) = coordinator.base(&store, &discovery).await
+    // An address already known is changed only by a coordinator given
+    // explicitly: one found on a guessed network (a server typed by address,
+    // e.g. a test house in Docker) may be another house's.
+    if (store.server().is_none() || store.coordinator_url().is_some())
+        && let Some(base) = coordinator.base(&store, &discovery).await
         && let Some(url) = coordinator.server_of(&base, &discovery).await
         && store.set_server_url(&url)
     {
@@ -197,7 +201,11 @@ async fn admin_things(
 ) -> Result<Vec<things::ThingInfo>, String> {
     let ty = coordinator.service_type(&store, &discovery).await?;
     let mut inventory = vec![];
-    if let Some(base) = coordinator.base(&store, &discovery).await {
+    // An address already known is changed only by a coordinator given
+    // explicitly: one found on a guessed network (a server typed by address,
+    // e.g. a test house in Docker) may be another house's.
+    if (store.server().is_none() || store.coordinator_url().is_some())
+        && let Some(base) = coordinator.base(&store, &discovery).await {
         let admin = channel.inner().clone().admin_token().await.ok();
         inventory = coordinator.refresh_inventory(&base, admin.as_deref()).await;
     }
@@ -578,7 +586,10 @@ pub fn run() {
         .setup(|app| {
             #[cfg(desktop)]
             app.manage(Arc::new(update::Updates::default()));
+            // A development build keeps its own servers and caches (the test
+            // houses), apart from the installed app's (the real house).
             let data = app.path().app_data_dir()?;
+            let data = if cfg!(debug_assertions) { data.join("dev") } else { data };
             let store = Arc::new(Store::open(data.clone()));
             let themes = Arc::new(Themes::new(data.join("cache")));
             // The themes of the last session, checked again, so pages show at once.

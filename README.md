@@ -29,6 +29,11 @@ cd src-tauri && cargo test && cargo clippy --all-targets
 Plain `http://` server addresses are accepted by development builds only; release builds
 require `https://` (PLAN §10).
 
+A development build keeps its servers, secrets and caches in a `dev` folder of the app's data
+folder (`~/Library/Application Support/com.eria.app/dev` on macOS), apart from the installed
+app's: the installed apps stay on the real house, `pnpm tauri dev` / `pnpm admin` on the test
+houses (eria-dummy, the bench). Only development builds trust the test root anyway.
+
 ## Build
 
 ```sh
