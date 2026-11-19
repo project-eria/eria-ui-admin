@@ -1588,5 +1588,6 @@
 	"add_preview": "Preview",
 	"add_no_preview": "No preview for this function.",
 	"add_links": "Links to pages",
-	"add_pages_kind": "Navigation"
+	"add_pages_kind": "Navigation",
+	"confirm_phone_only": "This command needs a confirmation with Face ID: not possible from this computer. Do it from your phone."
 }

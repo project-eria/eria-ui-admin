@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { LevelName } from '#lib/levels.svelte.ts';
 import { listen } from '@tauri-apps/api/event';
 import type { Notice } from '../../sdk';
+import { m } from '../paraglide/messages.js';
 // Client of eria-ui-server. Everything goes through the single channel held
 // by the Rust side of the app (PLAN §2.2), which keeps the session token: the
 // interface sends requests and receives pushes, never touches the network.
@@ -507,7 +508,13 @@ export class EriaClient {
 	async #command(op: 'write' | 'invoke', thing: string, name: string, value: unknown) {
 		const kind = op === 'write' ? 'property' : 'action';
 		const confirm = this.#confirms.has(`${thing}/${kind}/${name}`)
-			? await this.transport.call<string>('confirm', { thing, kind, name, input: value ?? null })
+			? await this.transport.call<string>('confirm', { thing, kind, name, input: value ?? null }).catch((e: unknown) => {
+					// Only a phone has a bio key: say so on a computer rather than « Face ID changed ».
+					if (!/iPhone|iPad/.test(navigator.userAgent) && String(e instanceof Error ? e.message : e).startsWith('no bio key')) {
+						throw new Error(m.confirm_phone_only());
+					}
+					throw e;
+				})
 			: undefined;
 		return this.#request(op, { thing, name, value, ...(confirm ? { confirm } : {}) });
 	}
