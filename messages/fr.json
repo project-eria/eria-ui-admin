@@ -1589,5 +1589,6 @@
 	"add_no_preview": "Pas d'aperçu pour cette fonction.",
 	"add_links": "Liens vers les pages",
 	"add_pages_kind": "Navigation",
-	"confirm_phone_only": "Cette commande demande une confirmation par Face ID : impossible depuis cet ordinateur. Faites-la depuis votre téléphone."
+	"confirm_phone_only": "Cette commande demande une confirmation par Face ID : impossible depuis cet ordinateur. Faites-la depuis votre téléphone.",
+	"app_build": "Version {version} · {commit}"
 }

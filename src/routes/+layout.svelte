@@ -52,6 +52,7 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import { colorVar } from '#lib/servers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { build } from '#lib/build.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { initials, levelLabel } from '#lib/time.ts';
 	import { ADMIN } from '#lib/mode.ts';
@@ -449,6 +450,9 @@
 						{m.this_terminal({ code: app.terminal.name })}
 					</p>
 				{/if}
+				<p class="truncate px-2 font-mono text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+					{m.app_build({ version: build.version, commit: build.commit })}{build.dev ? ' · dev' : ''}
+				</p>
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
 						<Sidebar.MenuButton onclick={() => (displayOpen = true)} tooltipContent={m.display_options()}>
