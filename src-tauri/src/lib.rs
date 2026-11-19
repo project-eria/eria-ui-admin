@@ -201,11 +201,7 @@ async fn admin_things(
 ) -> Result<Vec<things::ThingInfo>, String> {
     let ty = coordinator.service_type(&store, &discovery).await?;
     let mut inventory = vec![];
-    // An address already known is changed only by a coordinator given
-    // explicitly: one found on a guessed network (a server typed by address,
-    // e.g. a test house in Docker) may be another house's.
-    if (store.server().is_none() || store.coordinator_url().is_some())
-        && let Some(base) = coordinator.base(&store, &discovery).await {
+    if let Some(base) = coordinator.base(&store, &discovery).await {
         let admin = channel.inner().clone().admin_token().await.ok();
         inventory = coordinator.refresh_inventory(&base, admin.as_deref()).await;
     }
