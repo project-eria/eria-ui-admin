@@ -92,3 +92,21 @@ test('a group of links gets its pages in order, without the deleted ones', () =>
 	expect(groupLinks(manifest, { ...group, options: {} }, pages)).toEqual([]);
 	expect(themeElement(manifest, group, [], pages)).toMatchObject({ name: 'Pièces', spec: { tag: 'hex-nav-group', props: { links: [{ page: 'p2' }, { page: 'p1' }] } } });
 });
+
+test("a choice's edited icon reaches the theme's widget", () => {
+	const contexts: Service = {
+		id: 'urn:c#generic',
+		thing: 'urn:c',
+		capability: 'generic',
+		label: 'Contextes',
+		online: true,
+		properties: { chosen: { type: 'array', items: { type: 'string', oneOf: [{ const: 'away', title: 'Absents' }, { const: 'party', title: 'Soirée' }] }, readOnly: false, observable: true } },
+		actions: {}
+	};
+	const withChoice: ThemeManifest = { ...manifest, widgets: [...(manifest.widgets ?? []), { tag: 'hex-choice', accepts: [{ choice: true }] }] };
+	const e = themeElement(withChoice, { id: 'c', type: 'property', thing: 'urn:c', name: 'chosen', options: { hex: { choices: [{ value: 'away' }, { value: 'party', icon: 'party-popper' }] } } }, [contexts]);
+	expect(e.spec?.props.choices).toEqual([
+		{ value: 'away', label: 'Absents' },
+		{ value: 'party', label: 'Soirée', icon: 'party-popper' }
+	]);
+});
