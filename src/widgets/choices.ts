@@ -5,6 +5,8 @@ import type { Property } from '../lib/client/eria';
 export interface Choice {
 	value: unknown;
 	label: string;
+	/** An icon a theme draws with it (Hex: its own names, or Lucide's). */
+	icon?: string;
 }
 
 /** How an element changes its choices (page editor): order, label, hidden. */
@@ -12,6 +14,8 @@ export interface ChoiceEdit {
 	value: unknown;
 	label?: string;
 	hidden?: boolean;
+	/** An icon a theme draws with it. */
+	icon?: string;
 }
 
 type OneOf = { const?: unknown; title?: string }[];
@@ -39,7 +43,9 @@ export function editChoices(choices: Choice[], edits: ChoiceEdit[] | undefined):
 	const known = edits.filter((e) => choices.some((c) => same(c.value, e.value)));
 	const rest = choices.filter((c) => !known.some((e) => same(e.value, c.value)));
 	return [
-		...known.filter((e) => !e.hidden).map((e) => ({ value: e.value, label: e.label || choices.find((c) => same(c.value, e.value))!.label })),
+		...known
+			.filter((e) => !e.hidden)
+			.map((e) => ({ value: e.value, label: e.label || choices.find((c) => same(c.value, e.value))!.label, ...(e.icon ? { icon: e.icon } : {}) })),
 		...rest
 	];
 }

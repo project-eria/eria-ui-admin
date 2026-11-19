@@ -377,7 +377,7 @@
 	function setChoices(rows: ChoiceEdit[]) {
 		const e = list()[target!];
 		const key = editKey();
-		e.options = { ...e.options, [key]: { ...e.options?.[key], choices: rows.map(({ value, label, hidden }) => ({ value, ...(label ? { label } : {}), ...(hidden ? { hidden } : {}) })) } };
+		e.options = { ...e.options, [key]: { ...e.options?.[key], choices: rows.map(({ value, label, hidden, icon }) => ({ value, ...(label ? { label } : {}), ...(hidden ? { hidden } : {}), ...(icon ? { icon } : {}) })) } };
 	}
 	async function moveChoice(rows: ChoiceEdit[], i: number, by: -1 | 1) {
 		const j = i + by;

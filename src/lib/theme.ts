@@ -2,7 +2,7 @@
 // its files at theme://; here the app imports it, applies its aspect, picks
 // the page type for the terminal and the widget of each element.
 import { convertFileSrc } from '@tauri-apps/api/core';
-import type { Element, Page, Service } from './client/eria';
+import type { Can, Element, Page, Service } from './client/eria';
 import type { ThemeElement } from '../sdk';
 import { actionSpec, choicesOf, editChoices, eventSpec, propertySpec, widgetFor, type Choice, type ChoiceEdit } from '../widgets';
 import { elementName, serviceOf } from './elements';
@@ -103,6 +103,15 @@ export function groupLinks(manifest: ThemeManifest, e: Element, pages: { id: str
 /** What a theme's own settings panel may change: its own name, hidden, the theme's options. */
 export type ElementChanges = { label?: string; hidden?: boolean; options?: Record<string, unknown> };
 
+/** The person's rights on the whole Thing: one Thing may be several services
+ * (manager-contexts: the « chosen » choice, and its `actives` elsewhere). */
+function canOf(service: Service | undefined, services: Service[]): Can | undefined {
+	if (!service?.can) return undefined;
+	const all = services.filter((s) => s.thing === service.thing && s.can).map((s) => s.can!);
+	const merge = (k: keyof Can) => [...new Set(all.flatMap((c) => c[k] ?? []))];
+	return { read: merge('read'), write: merge('write'), invoke: merge('invoke'), confirm: merge('confirm') };
+}
+
 /** An element as given to the theme's page type, with its widget when one fits. */
 export function themeElement(manifest: ThemeManifest, e: Element, services: Service[], pages: { id: string; title: string }[] = []): ThemeElement {
 	const service = serviceOf(e, services);
@@ -134,7 +143,7 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 						: undefined) ?? {};
 	const links = e.type === 'app' && e.name === 'navigation-group' ? { links: groupLinks(manifest, e, pages) } : {};
 	const choices = Array.isArray(props.choices) ? { choices: editChoices(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined) } : {};
-	return { ...base, spec: { tag, props: { ...props, label: base.name, can: service?.can, options: base.options, ...links, ...choices } } };
+	return { ...base, spec: { tag, props: { ...props, label: base.name, can: canOf(service, services), options: base.options, ...links, ...choices } } };
 }
 
 /** Base URL of the theme protocol (differs per platform). */

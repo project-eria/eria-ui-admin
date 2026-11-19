@@ -39,3 +39,8 @@ test('a click changes only its value: hidden chosen values are kept', () => {
 	expect(toggle(['away', 'guests'], 'guests', true)).toEqual(['away']);
 	expect(toggle(['away'], 'guests', false)).toEqual(['away', 'guests']);
 });
+
+test('an edit keeps its icon', () => {
+	const out = editChoices([{ value: 'away', label: 'Absents' }], [{ value: 'away', icon: 'plane' }]);
+	expect(out).toEqual([{ value: 'away', label: 'Absents', icon: 'plane' }]);
+});
