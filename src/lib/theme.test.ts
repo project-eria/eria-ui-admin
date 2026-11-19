@@ -110,3 +110,42 @@ test("a choice's edited icon reaches the theme's widget", () => {
 		{ value: 'party', label: 'Soirée', icon: 'party-popper' }
 	]);
 });
+
+test('choiceRows: every value with its edits, hidden ones included, in the edited order', () => {
+	const contexts: Service = {
+		id: 'urn:c#generic',
+		thing: 'urn:c',
+		capability: 'generic',
+		label: 'Contextes',
+		online: true,
+		properties: { chosen: { type: 'array', items: { type: 'string', oneOf: [{ const: 'away', title: 'Absents' }, { const: 'guests', title: 'Invités' }, { const: 'party', title: 'Soirée' }] }, readOnly: false, observable: true } },
+		actions: {}
+	};
+	const withChoice: ThemeManifest = { ...manifest, widgets: [...(manifest.widgets ?? []), { tag: 'hex-choice', accepts: [{ choice: true }] }] };
+	const edits = [{ value: 'party', label: 'Fête', icon: 'party-popper' }, { value: 'away', hidden: true }];
+	const e = themeElement(withChoice, { id: 'c', type: 'property', thing: 'urn:c', name: 'chosen', options: { hex: { choices: edits } } }, [contexts]);
+	expect(e.spec?.props.choiceRows).toEqual([
+		{ value: 'party', label: 'Soirée', name: 'Fête', hidden: false, icon: 'party-popper' },
+		{ value: 'away', label: 'Absents', name: '', hidden: true, icon: '' },
+		{ value: 'guests', label: 'Invités', name: '', hidden: false, icon: '' }
+	]);
+});
+
+test('choiceRows with no edits yet (the theme default null)', () => {
+	const contexts: Service = {
+		id: 'urn:c#generic',
+		thing: 'urn:c',
+		capability: 'generic',
+		label: 'Contextes',
+		online: true,
+		properties: { chosen: { type: 'array', items: { type: 'string', oneOf: [{ const: 'away', title: 'Absents' }] }, readOnly: false, observable: true } },
+		actions: {}
+	};
+	const withChoice: ThemeManifest = {
+		...manifest,
+		widgets: [...(manifest.widgets ?? []), { tag: 'hex-choice', accepts: [{ choice: true }] }],
+		options: { theme: {}, page: {}, element: { choices: { default: null } } }
+	};
+	const e = themeElement(withChoice, { id: 'c', type: 'property', thing: 'urn:c', name: 'chosen' }, [contexts]);
+	expect(e.spec?.props.choiceRows).toEqual([{ value: 'away', label: 'Absents', name: '', hidden: false, icon: '' }]);
+});

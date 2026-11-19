@@ -104,9 +104,9 @@ A link to another page is an element `{type: "app", name: "navigation", label, o
 element `{type: "app", name: "navigation-group", label, options: {<id>: {pages: [<page id>…]}}}`,
 offered once in the palette when a widget accepts `{app: "navigation-group"}`; its settings list the
 other pages to check and order. Its widget gets `links: [{page, title}]` in that order (pages deleted
-since are left out) and opens a page with `eria-navigate`. A **choice** widget gets `choices: [{value, label}]` (from the schema, after the element's edits in
+since are left out) and opens a page with `eria-navigate`. A **choice** widget gets `choices: [{value, label, icon?}]` (from the schema, after the element's edits in
 the editor: order, labels, hidden values, kept in `options.<id>.choices`) and `multiple` (an array
-property: several values at once); it writes the property at once (the value, or the array). The sign-in screen, the administration and the
+property: several values at once); it writes the property at once (the value, or the array). For a theme's own settings panel it also gets `choiceRows: [{value, label, name, hidden, icon}]`: every value, hidden ones included, in the element's order (`label` the schema's, `name`/`hidden`/`icon` the edits); the panel writes the edits back as `options.<id>.choices: [{value, label?, hidden?, icon?}]` with `eria-element-set`. The sign-in screen, the administration and the
 native confirmations always belong to the app: a theme is never loaded there.
 Over a theme page, a signed-in person always gets the app's own **App menu** button (pages,
 administration, sign-out): a theme can never lock anyone out of the app.

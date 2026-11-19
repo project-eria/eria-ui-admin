@@ -100,6 +100,23 @@ export function groupLinks(manifest: ThemeManifest, e: Element, pages: { id: str
 	});
 }
 
+/** Every value of a choice with its edits, in the element's order, hidden ones
+ * included: what a theme's settings panel edits (`choiceRows`). */
+export type ChoiceRow = { value: unknown; label: string; name: string; hidden: boolean; icon: string };
+function choiceRows(all: Choice[], edits: ChoiceEdit[] | null | undefined): ChoiceRow[] {
+	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+	// The theme's default is null (Hex: `choices: {default: null}`).
+	const known = (edits ?? []).filter((e) => all.some((c) => same(c.value, e.value)));
+	const rest = all.filter((c) => !known.some((e) => same(e.value, c.value))).map((c): ChoiceEdit => ({ value: c.value }));
+	return [...known, ...rest].map((e) => ({
+		value: e.value,
+		label: all.find((c) => same(c.value, e.value))!.label,
+		name: e.label ?? '',
+		hidden: !!e.hidden,
+		icon: e.icon ?? ''
+	}));
+}
+
 /** What a theme's own settings panel may change: its own name, hidden, the theme's options. */
 export type ElementChanges = { label?: string; hidden?: boolean; options?: Record<string, unknown> };
 
@@ -142,7 +159,12 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 						? eventSpec(service, e.name)?.props
 						: undefined) ?? {};
 	const links = e.type === 'app' && e.name === 'navigation-group' ? { links: groupLinks(manifest, e, pages) } : {};
-	const choices = Array.isArray(props.choices) ? { choices: editChoices(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined) } : {};
+	const choices = Array.isArray(props.choices)
+		? {
+				choices: editChoices(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined),
+				choiceRows: choiceRows(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined)
+			}
+		: {};
 	return { ...base, spec: { tag, props: { ...props, label: base.name, can: canOf(service, services), options: base.options, ...links, ...choices } } };
 }
 
