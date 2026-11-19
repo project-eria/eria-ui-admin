@@ -629,8 +629,11 @@ pub fn run() {
         .register_uri_scheme_protocol("theme", |ctx, request| {
             let path = request.uri().path().to_string();
             let themes = ctx.app_handle().state::<Arc<Themes>>();
-            let builder =
-                tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+            // No cache: a new version of a theme keeps the same URLs, and the
+            // webview would otherwise serve the old module again, even on reload.
+            let builder = tauri::http::Response::builder()
+                .header("Access-Control-Allow-Origin", "*")
+                .header("Cache-Control", "no-store");
             match themes.file(&path) {
                 Some(body) => builder
                     .header("Content-Type", themes::mime(&path))
