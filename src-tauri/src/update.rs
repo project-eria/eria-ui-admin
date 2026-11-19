@@ -103,6 +103,11 @@ pub async fn consider(app: AppHandle, server: String, release: Value) {
     if tauri::is_dev() {
         return log::info!("update {} ignored in tauri dev", release["version"]);
     }
+    // The published releases are eria-ui-app's: eria-ui-admin (same code,
+    // another bundle) would install the user app over itself.
+    if app.config().identifier != "com.eria.app" {
+        return log::info!("update {} is for eria-ui-app, ignored here", release["version"]);
+    }
     let updates = app.state::<std::sync::Arc<Updates>>();
     let current = app.package_info().version.to_string();
     let r = match allowed(&release, &target(), &current, &pki::deployment_keys()) {
