@@ -143,8 +143,8 @@ export const themeBase = () => convertFileSrc('', 'theme');
 /** Imports a checked theme once; rejects when its module fails. */
 const imported = new Map<string, Promise<unknown>>();
 export function importTheme(manifest: ThemeManifest): Promise<unknown> {
-	// No query string (e.g. ?v=<version>): a release build's webview then fails
-	// to import the module from theme:// (« Importing a module script failed »).
+	// Only once the app has installed the theme (Rust gives no other one): a
+	// failed import (404) is kept by the webview for the whole session.
 	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}`;
 	let done = imported.get(url);
 	if (!done) {

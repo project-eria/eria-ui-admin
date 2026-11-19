@@ -262,10 +262,23 @@ fn servers(discovery: State<'_, Arc<Discovery>>) -> Vec<Found> {
 /// The local copy, shown at start before the server answers: services,
 /// resources, the profile last signed in (null: nobody) and this terminal.
 #[tauri::command]
-fn cached(store: State<'_, Arc<Store>>) -> Value {
+fn cached(store: State<'_, Arc<Store>>, themes: State<'_, Arc<Themes>>) -> Value {
+    // Only the themes loaded again from their local copy: the interface would
+    // ask for another one's module before it is installed (a 404 the webview
+    // keeps for the session); it comes with the server's resources instead.
+    let mut resources = store.read_cache("resources");
+    if let Some(r) = resources.as_mut() {
+        let refs = r["themeRefs"].as_array().cloned().unwrap_or_default();
+        if let Some(list) = r["themes"].as_object_mut() {
+            list.retain(|id, _| {
+                refs.iter()
+                    .any(|t| t["id"] == id.as_str() && t["hash"].as_str().is_some_and(|h| themes.manifest(id, h).is_some()))
+            });
+        }
+    }
     json!({
         "services": store.read_cache("services"),
-        "resources": store.read_cache("resources"),
+        "resources": resources,
         "profile": store.read_cache("profile"),
         "terminal": store.read_cache("terminal"),
     })
