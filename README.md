@@ -41,6 +41,12 @@ pnpm tauri build                   # desktop bundle (Android: `pnpm tauri androi
 pnpm admin:build                   # eria-ui-admin bundle
 ```
 
+On macOS the bundles are signed with the Developer ID: `bundle.macOS.signingIdentity` in
+`tauri.conf.json` is « Developer ID Application », without the accented name (nix-shell mangles
+it), so it must stay the only certificate of that kind in the keychain. A stable identity keeps
+macOS's « Réseau local » permission and the keychain access from one build to the next; an ad hoc
+signature changes at each build, and macOS then blocks the app's local network silently.
+
 ## Distribute (AUTH-DESIGN §1.2, §3.4)
 
 Release builds need the update key's public half in `src-tauri/keys/themes.key.pub` and the
