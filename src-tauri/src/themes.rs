@@ -168,6 +168,12 @@ fn check(id: &str, hash: &str, archive: &[u8], sig: &str) -> Result<Theme, Strin
             return Err(format!("aspect {} without its CSS file", aspect["id"]));
         }
     }
+    // The sign-in page's stylesheet (THEMES.md, Sign-in): CSS only, the page is the app's.
+    if let Some(login) = manifest.get("login") {
+        if !login.as_str().is_some_and(|css| css.ends_with(".css") && files.contains_key(css)) {
+            return Err("login must name a CSS file of the theme".into());
+        }
+    }
     // Set by the app, never by the theme: covered by its own accessibility
     // report or not (THEMES.md, Accessibility).
     let mut manifest = manifest;

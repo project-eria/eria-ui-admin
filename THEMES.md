@@ -58,6 +58,7 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `id` | = archive name; `a-z`, digits, `-`; `base` reserved. **Every tag starts with `<id>-`** |
 | `sdk` | `2`; any other value is refused |
 | `aspects` | `css` must exist in the archive; the first one is the default |
+| `login` | optional: a CSS file of the archive that dresses the app's sign-in page (see Sign-in) |
 | `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
 | `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
 | `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the page editor's settings, as a list when it has `choices` (`[{value, label: {fr, en}}]`) |
@@ -125,6 +126,36 @@ composed; `type: "refused"` when the Thing refused this profile). The app shows 
 at the top centre, kept until closed. A theme that draws its own messages catches the event in
 its page type's shadow root and calls `stopPropagation()`; it must then announce them itself
 (`role="alert"`) and keep them above its own modal dialogs (Hex: `hex-toasts`).
+
+### Sign-in
+
+The sign-in page is always the app's: no theme code runs where a PIN is typed. A theme may
+only **dress** it with CSS: `login` in `theme.json`, used when the terminal's start page has
+this theme (with that page's aspect). Without it, the Base page shows.
+
+The app then writes plain markup, in two steps, the whole window:
+
+```html
+<div class="eria-login" data-step="profile | pin | bio" data-aspect="<aspect id>" style="--count:<profiles>">
+  <!-- profile -->
+  <span class="eria-login-logo"></span> <h1 class="eria-login-title">
+  <ul class="eria-login-profiles"><li style="--i:<n>"><button class="eria-login-profile" id="profile-<id>">
+    <span class="eria-login-initials"> <span class="eria-login-name">
+  <p class="eria-login-error">
+  <!-- pin (straight here with one profile) -->
+  <form class="eria-login-pin">
+    <span class="eria-login-chosen" style="--i:<n>"> <h1 class="eria-login-title"> <label class="eria-login-label">
+    <span class="eria-login-code"><input class="eria-login-input"> <span class="eria-login-dots"><span class="eria-login-dot" data-on>…
+    <p class="eria-login-help"> <p class="eria-login-error">
+    <div class="eria-login-keypad"><button class="eria-login-key" style="--k:<0-11>" [data-key="erase|submit"]>
+    <button class="eria-login-back">
+  <!-- bio (a phone: Face ID) -->
+  <button class="eria-login-bio"> <p class="eria-login-help"> <p class="eria-login-error">
+```
+
+`--k` 0–9 are the digits, in an order the app shuffles at each display and after a wrong
+code; 10 is « Effacer », 11 « Valider ». The input's value is never in an attribute. CSS loads
+images and fonts from the theme only (CSP).
 
 ## Accessibility
 

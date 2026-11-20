@@ -99,6 +99,7 @@
 	"login_pin": "Code PIN",
 	"login_pin_help": "4 chiffres.",
 	"login_submit": "Se connecter",
+	"login_change_profile": "Changer de profil",
 	"login_choose_profile": "Choisissez d'abord votre profil.",
 	"login_wrong_pin": "Code PIN incorrect.",
 	"login_locked": "Trop de codes incorrects sur ce terminal. Réessayez dans {minutes} min.",

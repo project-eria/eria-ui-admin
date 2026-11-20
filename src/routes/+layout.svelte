@@ -46,7 +46,7 @@
 	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import { app, canManagePages, changeServer, currentServer, locate, showAspect, signOut, start, switchServer } from '#lib/state.svelte.ts';
+	import { app, canManagePages, changeServer, currentServer, locate, showAspect, signOut, start, startPage, switchServer } from '#lib/state.svelte.ts';
 	import Enroll from '#lib/Enroll.svelte';
 	import { client } from '#lib/client/eria.ts';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -124,7 +124,8 @@
 	// The look follows the page shown; the rest of the app is Ardoise, automatic.
 	$effect(() => {
 		const id = path.match(/^\/page\/([^/]+)/)?.[1];
-		showAspect(id ? app.pages.find((p) => p.id === id) : undefined);
+		// The sign-in page wears the aspect of the terminal's start page (its theme may dress it).
+		showAspect(id ? app.pages.find((p) => p.id === id) : path === '/login' && !ADMIN ? startPage() : undefined);
 	});
 	$effect(() => {
 		if (elsewhere.some((l) => path === l.href || path.startsWith(`${l.href}/`))) void goto('/', { replace: true });

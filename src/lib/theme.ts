@@ -17,6 +17,8 @@ export interface ThemeManifest {
 	/** Set by the app (Rust side): the theme ships its REPORT.md. */
 	verified?: boolean;
 	aspects?: { id: string; name: string; css: string; scheme?: string }[];
+	/** Stylesheet dressing the app's sign-in page (THEMES.md, Sign-in): CSS only. */
+	login?: string;
 	/** Page types; the versions of one layout share its `layout` id (default: their tag). */
 	pages?: { tag: string; layout?: string; terminals?: string[] }[];
 	widgets?: { tag: string; accepts: Accept[] }[];
