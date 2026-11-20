@@ -1,6 +1,6 @@
 {
   "name": "eria-ui-app",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "description": "ERIA app: controls the Web of Things services of the house, through eria-ui-server",
   "type": "module",
