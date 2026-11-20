@@ -12,6 +12,7 @@
 	import { goto } from '$app/navigation';
 	import HouseIcon from '@lucide/svelte/icons/house';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import LayoutGridIcon from '@lucide/svelte/icons/layout-grid';
 	import FilesIcon from '@lucide/svelte/icons/files';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
@@ -498,10 +499,12 @@
 			</header>
 			{/if}
 			<main id="content" tabindex="-1" class={app.fullscreen ? 'block' : 'flex flex-1 flex-col gap-4 p-4 pb-24 md:pb-4'}>
-				<!-- Always in the DOM so screen readers pick up what gets added. -->
-				<div role="alert" class="flex flex-col gap-2 empty:hidden">
+				<!-- Always in the DOM so screen readers pick up what gets added. Toasts at the top
+				     centre, over the page and its dialogs, so nothing moves (a theme may draw its own: THEMES.md). -->
+				<div role="alert" class="pointer-events-none fixed inset-x-0 top-4 z-[60] mx-auto flex w-[min(30rem,calc(100%-2rem))] flex-col gap-2 empty:hidden *:pointer-events-auto *:shadow-lg">
 					{#each errors as error (error.id)}
-						<Alert.Root variant="destructive">
+						<Alert.Root variant="destructive" class="border-destructive/50">
+							<CircleAlertIcon />
 							<Alert.Title>{m.command_failed_title({ label: error.label })}</Alert.Title>
 							<Alert.Description>{error.detail}</Alert.Description>
 							<Alert.Action>

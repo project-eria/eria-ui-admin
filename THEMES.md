@@ -118,6 +118,14 @@ The props of the matching Base widget (`thing`, `schemas`, `label`, `online`, `v
 (its element options). Commands go through `this.act()` / the `thing` handle only: a theme
 has no network access (the app's CSP allows `connect-src ipc:` only).
 
+### Errors
+
+A failed command makes its widget dispatch `eria-error {label, message, type}` (bubbling,
+composed; `type: "refused"` when the Thing refused this profile). The app shows it as a toast
+at the top centre, kept until closed. A theme that draws its own messages catches the event in
+its page type's shadow root and calls `stopPropagation()`; it must then announce them itself
+(`role="alert"`) and keep them above its own modal dialogs (Hex: `hex-toasts`).
+
 ## Accessibility
 
 Base is the accessible theme: a terminal that must be accessible shows Base. Another theme
