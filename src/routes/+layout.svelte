@@ -46,7 +46,7 @@
 	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import { app, canManagePages, changeServer, currentServer, locate, showAspect, signOut, start, startPage, switchServer } from '#lib/state.svelte.ts';
+	import { app, canManagePages, changeServer, currentServer, locate, openThemePanel, showAspect, signOut, start, startPage, switchServer, themeOf } from '#lib/state.svelte.ts';
 	import Enroll from '#lib/Enroll.svelte';
 	import { client } from '#lib/client/eria.ts';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -69,6 +69,11 @@
 	const signedIn = $derived(ADMIN ? app.admin : app.me != null && (app.me.level ?? 9) < 9);
 	// eria-ui-admin: the admin session; eria-ui-app: the parents, who manage the pages.
 	const isAdmin = $derived(ADMIN ? app.admin : canManagePages());
+	// The theme page shown draws its own page panels (new page, plan, delete).
+	const pagePanels = $derived.by(() => {
+		const shown = page.params.id && path.startsWith('/page/') ? app.pages.find((p) => p.id === page.params.id) : undefined;
+		return !!(shown && themeOf(shown)?.pagePanels);
+	});
 	// Who may change the server: the admin; in eria-ui-app, a terminal not
 	// enrolled yet (it reaches nothing) or a signed-in parent (level 1). A
 	// screen in a hallway, with nobody or a child signed in, keeps its server.
@@ -371,6 +376,11 @@
 					{#if isAdmin && page.params.id && path.startsWith('/page/')}
 						<!-- A theme page has no frame, hence no "Edit" button of its own. -->
 						<DropdownMenu.Item onSelect={() => goto(`/page/${page.params.id}?edit`)}>{m.edit_page()}</DropdownMenu.Item>
+					{/if}
+					{#if isAdmin && pagePanels}
+						<!-- The theme draws these panels itself (THEMES.md « Pages »). -->
+						<DropdownMenu.Item onSelect={() => openThemePanel('new-page')}>{m.page_new()}</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => openThemePanel('plan')}>{m.pages_plan()}</DropdownMenu.Item>
 					{/if}
 					<DropdownMenu.Item onSelect={() => goto(isAdmin ? '/pages' : '/')}>{isAdmin ? m.nav_screens() : m.nav_home()}</DropdownMenu.Item>
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>

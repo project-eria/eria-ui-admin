@@ -35,6 +35,8 @@ export const app = $state({
 	themeErrors: {} as Record<string, string>,
 	/** A theme page draws the whole window: no Base frame around it. */
 	fullscreen: false,
+	/** A panel the app asks the theme page to open (THEMES.md « Pages »), until it is sent. */
+	themePanel: null as ThemePanel | null,
 	loading: true,
 	error: '',
 	connected: false,
@@ -55,6 +57,33 @@ export const app = $state({
 
 /** Who may manage the pages: the parents (level ≤ 1, AUTH-DESIGN §3.6). */
 export const canManagePages = () => (app.me?.level ?? 9) <= 1;
+
+/** A page panel drawn by the theme: a new page, the plan of the pages, deleting one. */
+export type ThemePanel = { panel: 'new-page' | 'plan' | 'delete'; page?: string };
+/** Asks the theme page shown to open one of its page panels (ThemePage sends `eria-open`). */
+export const openThemePanel = (panel: ThemePanel['panel'], page?: string) => (app.themePanel = { panel, page });
+
+/** Deletes a page and the links other pages had to it (their navigation
+ * elements, their groups of links), so no link leads nowhere. */
+export async function deletePageAndLinks(id: string) {
+	await client.deletePage(id);
+	for (const p of app.pages) {
+		if (p.id === id || !p.theme) continue;
+		const theme = p.theme;
+		let changed = false;
+		const elements = p.elements.flatMap((e) => {
+			const o = e.options?.[theme] as { page?: unknown; pages?: unknown } | undefined;
+			if (e.type !== 'app' || !o) return [e];
+			if (e.name === 'navigation' && o.page === id) return (changed = true), [];
+			if (e.name === 'navigation-group' && Array.isArray(o.pages) && o.pages.includes(id)) {
+				changed = true;
+				return [{ ...e, options: { ...e.options, [theme]: { ...o, pages: o.pages.filter((x) => x !== id) } } }];
+			}
+			return [e];
+		});
+		if (changed) await client.savePage({ ...$state.snapshot(p), elements } as Page);
+	}
+}
 
 export async function loadServices() {
 	try {

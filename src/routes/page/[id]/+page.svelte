@@ -22,7 +22,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, OpError, type Element, type Page, type Service } from '#lib/client/eria.ts';
-	import { app, themeOf, canManagePages } from '#lib/state.svelte.ts';
+	import { app, themeOf, canManagePages, openThemePanel } from '#lib/state.svelte.ts';
 	import {
 		actionable,
 		baseOf,
@@ -74,6 +74,7 @@
 	let showHidden = $state(false);
 	let editButton = $state<HTMLButtonElement | null>(null);
 	let editHeading = $state<HTMLHeadingElement>();
+	let barTitle = $state<HTMLInputElement | null>(null);
 
 	const variantName: Record<Variant, () => string> = { tile: m.variant_tile, full: m.variant_full, value: m.variant_value };
 	const capabilityName = (cap: string) => (m as unknown as Record<string, () => string>)[`cap_${cap}`]?.() ?? cap;
@@ -101,9 +102,11 @@
 		draft = structuredClone($state.snapshot(stored!)) as Page;
 		error = '';
 		conflict = false;
+		// A page of a loaded theme is edited in its theme, under the app's edit bar.
+		preview = !!(draft.theme && manifest);
 		announce = m.edit_started();
 		await tick();
-		editHeading?.focus();
+		(preview ? barTitle : editHeading)?.focus();
 	}
 
 	async function stopEdit(message: string) {
@@ -135,6 +138,9 @@
 		saved = await client.page(draft!.id);
 		await stopEdit(m.edit_reloaded());
 	}
+
+	/** The theme confirms with its own panel when it draws them (THEMES.md « Pages »), else the app's dialog. */
+	const requestDelete = () => (manifest?.pagePanels ? openThemePanel('delete', stored!.id) : (deleting = true));
 
 	async function deletePage() {
 		try {
@@ -426,9 +432,36 @@
 		onSet={preview ? setElement : undefined}
 		onRemove={preview ? removeElement : undefined}
 		addable={themeAddable}
+		onPageDeleted={() => (draft = null)}
 	/>
-	{#if preview}
-		<Button class="fixed bottom-4 left-4 z-50 shadow-lg" onclick={() => (preview = false)}>{m.preview_close()}</Button>
+	{#if preview && draft}
+		<!-- The app's edit bar over the theme (the same for every theme), beside the App menu. -->
+		<section aria-labelledby="edit-bar-heading" class="fixed right-44 bottom-4 left-4 z-50 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-card-foreground shadow-lg">
+			<h2 id="edit-bar-heading" class="sr-only">{m.edit_heading()}</h2>
+			<label for="bar-title" class="sr-only">{m.screen_title()}</label>
+			<Input id="bar-title" bind:ref={barTitle} bind:value={draft.title} required autocomplete="off" class="min-w-40 flex-1" />
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="ghost" size="icon" aria-label={m.more()}><EllipsisIcon /></Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content align="end" side="top">
+					<DropdownMenu.Item onSelect={() => (preview = false)}>{m.edit_detailed()}</DropdownMenu.Item>
+					<DropdownMenu.Item variant="destructive" onSelect={requestDelete}>{m.screen_delete()}</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+			<Button variant="outline" onclick={() => stopEdit(m.edit_cancelled())}>{m.edit_cancel()}</Button>
+			<Button onclick={save}>{m.edit_save()}</Button>
+			<div role="alert" class="w-full empty:hidden">
+				{#if error}
+					<p class="px-1 font-semibold text-destructive">
+						{error}
+						{#if conflict}<Button variant="outline" size="sm" onclick={reloadAfterConflict}>{m.edit_reload()}</Button>{/if}
+					</p>
+				{/if}
+			</div>
+		</section>
 	{/if}
 {:else if !stored}
 	{#if app.pages.length > 0}

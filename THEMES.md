@@ -59,6 +59,7 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `sdk` | `2`; any other value is refused |
 | `aspects` | `css` must exist in the archive; the first one is the default |
 | `login` | optional: a CSS file of the archive that dresses the app's sign-in page (see Sign-in) |
+| `pagePanels` | optional, `true`: the theme draws the page panels: new page, map of the pages, deleting (see Pages) |
 | `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
 | `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
 | `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the page editor's settings, as a list when it has `choices` (`[{value, label: {fr, en}}]`) |
@@ -126,6 +127,24 @@ composed; `type: "refused"` when the Thing refused this profile). The app shows 
 at the top centre, kept until closed. A theme that draws its own messages catches the event in
 its page type's shadow root and calls `stopPropagation()`; it must then announce them itself
 (`role="alert"`) and keep them above its own modal dialogs (Hex: `hex-toasts`).
+
+### Pages
+
+Editing a page of a loaded theme happens in the theme: the page type is in edit mode and the
+app lays its own edit bar over it (title, « Éditeur détaillé », delete, cancel, save).
+
+A theme with `pagePanels` draws the rest itself. For the people who may manage pages, its page
+type receives `plan`: every page as `{id, title, theme, layout, start, links}` (`links`: the
+pages its `navigation` elements and groups of links open, read from `options.<theme>.page` and
+`options.<theme>.pages`). The app sends it `eria-open {panel, page?}` (not bubbling) from its App
+menu (« Nouvelle page » → `new-page`, « Plan des pages » → `plan`) and from the edit bar's delete
+(`delete`, the page). The theme answers with, bubbling and composed:
+
+| Event | Detail | The app |
+|---|---|---|
+| `eria-page-create` | `{title, layout}` | creates the page in this theme (the current page's aspect) and opens it in edit mode |
+| `eria-page-edit` | `{page}` | opens that page in edit mode |
+| `eria-page-delete` | `{page}` | deletes it, **after the theme asked for confirmation**, and the links other pages had to it |
 
 ### Sign-in
 

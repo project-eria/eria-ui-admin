@@ -1,8 +1,8 @@
 import { expect, test, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (p: string, s: string) => `${s}://localhost/${p}`, invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
-import type { Service } from './client/eria';
-import { accepts, groupLinks, layoutsOf, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+import type { Page, Service } from './client/eria';
+import { accepts, groupLinks, layoutsOf, pagePlan, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
 
 const manifest: ThemeManifest = {
 	id: 'hex',
@@ -148,4 +148,23 @@ test('choiceRows with no edits yet (the theme default null)', () => {
 	};
 	const e = themeElement(withChoice, { id: 'c', type: 'property', thing: 'urn:c', name: 'chosen' }, [contexts]);
 	expect(e.spec?.props.choiceRows).toEqual([{ value: 'away', label: 'Absents', name: '', hidden: false, icon: '' }]);
+});
+
+test('the plan of the pages follows their navigation elements and groups of links', () => {
+	const page = (id: string, elements: Page['elements']): Page => ({ id, title: id, theme: 'hex', aspect: 'nuit', layout: 'nid', version: 1, elements, options: {} });
+	const plan = pagePlan(
+		[
+			page('home', [
+				{ id: 'a', type: 'app', name: 'navigation', options: { hex: { page: 'salon' } } },
+				{ id: 'b', type: 'app', name: 'navigation-group', options: { hex: { pages: ['etage', 7] } } },
+				{ id: 'c', type: 'app', name: 'navigation', options: { other: { page: 'x' } } }
+			]),
+			page('salon', [])
+		],
+		'home'
+	);
+	expect(plan.map((p) => [p.id, p.start, p.links])).toEqual([
+		['home', true, ['salon', 'etage']],
+		['salon', false, []]
+	]);
 });

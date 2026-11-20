@@ -7,9 +7,10 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import type { Page } from './client/eria';
 	import type { Addable } from '../sdk/index';
-	import { app, signOut, terminalType } from './state.svelte.ts';
+	import { app, canManagePages, deletePageAndLinks, signOut, startPage, terminalType } from './state.svelte.ts';
+	import { client } from './client/eria';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
-	import { pageTag, themeElement, withDefaults, type ElementChanges, type ThemeManifest } from './theme';
+	import { pagePlan, pageTag, themeElement, withDefaults, type ElementChanges, type ThemeManifest } from './theme';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -20,7 +21,8 @@
 		onSettings,
 		onSet,
 		onRemove,
-		addable
+		addable,
+		onPageDeleted
 	}: {
 		page: Page;
 		manifest: ThemeManifest;
@@ -35,6 +37,8 @@
 		onRemove?: (element: string) => void;
 		/** What can be added (edit mode), for a theme that draws its own « Ajouter » panel. */
 		addable?: Addable;
+		/** A page was deleted from the theme's panels (the editor drops its draft). */
+		onPageDeleted?: (page: string) => void;
 	} = $props();
 	let box = $state<HTMLDivElement>();
 	let leaving = $state(false);
@@ -51,8 +55,23 @@
 		pages: app.pages.map((p) => ({ id: p.id, title: p.title })),
 		editing: onPlace !== undefined,
 		notices: visibleNotices(),
-		addable: onPlace ? addable : undefined
+		addable: onPlace ? addable : undefined,
+		// For the theme's page panels (THEMES.md « Pages »): who may manage the pages only.
+		plan: manifest.pagePanels && canManagePages() ? pagePlan(app.pages, startPage()?.id) : undefined
 	});
+
+	// The app asks the theme page to open one of its page panels (App menu, edit bar).
+	$effect(() => {
+		const request = app.themePanel;
+		const el = box?.firstElementChild;
+		if (!request || !el) return;
+		app.themePanel = null;
+		el.dispatchEvent(new CustomEvent('eria-open', { detail: request }));
+	});
+
+	/** A failure of the page panels, shown as the app's error toasts. */
+	const failed = (label: string, e: unknown) =>
+		document.dispatchEvent(new CustomEvent('eria-error', { detail: { label, message: e instanceof Error ? e.message : String(e) } }));
 
 	// The theme draws the whole window.
 	$effect(() => {
@@ -83,6 +102,31 @@
 			'eria-settings': (e) => onSettings?.((e as CustomEvent<{ element: string }>).detail.element),
 			// The theme showed these notifications to the person.
 			'eria-notices-read': (e) => markRead((e as CustomEvent<{ ids: string[] }>).detail.ids),
+			// Page panels (THEMES.md « Pages »): the theme asked, confirmed where needed.
+			'eria-page-create': async (e) => {
+				const { title, layout } = (e as CustomEvent<{ title: string; layout: string }>).detail;
+				if (!canManagePages() || !title?.trim()) return;
+				try {
+					const created = await client.savePage({ title: title.trim(), theme: manifest.id, aspect: page.aspect, layout, elements: [], options: {} });
+					await goto(`/page/${created.id}?edit`);
+				} catch (err) {
+					failed(title, err);
+				}
+			},
+			'eria-page-edit': (e) => {
+				if (canManagePages()) void goto(`/page/${(e as CustomEvent<{ page: string }>).detail.page}?edit`);
+			},
+			'eria-page-delete': async (e) => {
+				const id = (e as CustomEvent<{ page: string }>).detail.page;
+				if (!canManagePages()) return;
+				try {
+					await deletePageAndLinks(id);
+					onPageDeleted?.(id);
+					if (id === page.id) await goto('/', { replace: true });
+				} catch (err) {
+					failed(app.pages.find((p) => p.id === id)?.title ?? id, err);
+				}
+			},
 			// Edit mode: an empty cell asks for a new element there.
 			'eria-add': (e) => {
 				const { cell, device, function: fn } = (e as CustomEvent<{ cell: unknown; device?: string; function?: string }>).detail;

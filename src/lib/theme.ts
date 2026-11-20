@@ -19,6 +19,8 @@ export interface ThemeManifest {
 	aspects?: { id: string; name: string; css: string; scheme?: string }[];
 	/** Stylesheet dressing the app's sign-in page (THEMES.md, Sign-in): CSS only. */
 	login?: string;
+	/** The theme draws the page panels (new page, plan, delete): THEMES.md « Pages ». */
+	pagePanels?: boolean;
 	/** Page types; the versions of one layout share its `layout` id (default: their tag). */
 	pages?: { tag: string; layout?: string; terminals?: string[] }[];
 	widgets?: { tag: string; accepts: Accept[] }[];
@@ -168,6 +170,26 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 			}
 		: {};
 	return { ...base, spec: { tag, props: { ...props, label: base.name, can: canOf(service, services), options: base.options, ...links, ...choices } } };
+}
+
+/** A page as the theme's page panels see it (THEMES.md « Pages »): `links`
+ * are the pages its navigation elements and groups of links open. */
+export type PlanPage = { id: string; title: string; theme: string; layout: string; start: boolean; links: string[] };
+export function pagePlan(pages: Page[], start = ''): PlanPage[] {
+	return pages.map((p) => ({
+		id: p.id,
+		title: p.title,
+		theme: p.theme ?? '',
+		layout: p.layout ?? '',
+		start: p.id === start,
+		links: p.elements.flatMap((e) => {
+			const o = (p.theme ? e.options?.[p.theme] : undefined) as { page?: unknown; pages?: unknown } | undefined;
+			if (e.type !== 'app' || !o) return [];
+			if (e.name === 'navigation') return typeof o.page === 'string' && o.page ? [o.page] : [];
+			if (e.name === 'navigation-group') return Array.isArray(o.pages) ? o.pages.filter((x): x is string => typeof x === 'string') : [];
+			return [];
+		})
+	}));
 }
 
 /** Base URL of the theme protocol (differs per platform). */
