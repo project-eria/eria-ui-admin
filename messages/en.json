@@ -1608,5 +1608,8 @@
 	"icon_many": "{n} icons, the first {max} shown: narrow the search.",
 	"icon_found": "{n} icons",
 	"icon_auto": "From the device",
-	"icon_none": "None"
+	"icon_none": "None",
+	"cap_Camera": "Camera",
+	"camera_image": "{name}, image of {time}",
+	"camera_waiting": "Waiting for an image"
 }

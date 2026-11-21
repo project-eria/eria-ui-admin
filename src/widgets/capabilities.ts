@@ -1,10 +1,11 @@
 // Capability widgets: one per ERIA capability (eria-core model catalog).
 // Commands always go through actions: gateway-knx's property writes only
 // change the cached value, they don't drive the device.
-import { html, nothing, type TemplateResult } from 'lit';
+import { css, html, nothing, type TemplateResult } from 'lit';
 import { EriaWidget, widgetStyles } from './base';
 import { formatParts, formatValue } from './format';
 import { m } from '../lib/paraglide/messages';
+import { getLocale } from '../lib/paraglide/runtime';
 
 /** Light, with or without dimmer. Tile: a switch, plus details when dimmable. */
 export class EriaLight extends EriaWidget {
@@ -193,6 +194,39 @@ export class EriaTrigger extends EriaWidget {
 		if (this.variant === 'value') return valueCard(this.label, state);
 		return html`<div class="readout ${triggered ? 'lit' : ''}">
 			<span class="label">${this.label}</span><span class="state">${state}</span>
+		</div>`;
+	}
+}
+
+/** Camera (Base, minimal): its latest small image, its name and the time of the image. */
+export class EriaCamera extends EriaWidget {
+	static styles = [
+		widgetStyles,
+		css`
+			.shot {
+				display: block;
+				inline-size: 100%;
+				aspect-ratio: 16 / 9;
+				object-fit: cover;
+				border-radius: calc(var(--radius, 0.625rem) - 4px);
+				background: var(--muted, Canvas);
+			}
+		`
+	];
+	#at = '';
+
+	protected watched() {
+		return ['latest'];
+	}
+
+	render() {
+		const latest = this.values.latest;
+		if (typeof latest === 'string' && latest) this.#at = new Date().toLocaleTimeString(getLocale());
+		const image = typeof latest === 'string' && latest ? `data:image/jpeg;base64,${latest}` : '';
+		return html`<div class="card">
+			${image ? html`<img class="shot" src=${image} alt=${m.camera_image({ name: this.label, time: this.#at })} />` : nothing}
+			<span class="label">${this.label}</span>
+			<span class="muted">${!this.online ? m.thing_offline() : image ? this.#at : m.camera_waiting()}</span>
 		</div>`;
 	}
 }

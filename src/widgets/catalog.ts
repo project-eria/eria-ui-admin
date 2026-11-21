@@ -39,7 +39,8 @@ export const catalog: Record<string, CapabilityWidget> = {
 	UVSensor: sensor,
 	PHSensor: sensor,
 	ORPSensor: sensor,
-	Contexts: { tag: 'eria-contexts', sizes: { full: [[4, 2]] } }
+	Contexts: { tag: 'eria-contexts', sizes: { full: [[4, 2]] } },
+	Camera: { tag: 'eria-camera', sizes: { tile: [[2, 2], [4, 3]] } }
 };
 
 /** The widget of a capability; undefined for generic services. */

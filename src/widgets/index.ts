@@ -2,7 +2,7 @@
 import { client, type Service } from '../lib/client/eria';
 import type { Variant } from './base';
 import { resolve } from './catalog';
-import { EriaGarage, EriaLight, EriaSensor, EriaShutter, EriaTrigger } from './capabilities';
+import { EriaCamera, EriaGarage, EriaLight, EriaSensor, EriaShutter, EriaTrigger } from './capabilities';
 import { EriaButton, EriaNumber, EriaSwitch, EriaValue } from './generic';
 import { EriaContexts, type Context } from './contexts';
 import { EriaChoice } from './choice';
@@ -16,6 +16,7 @@ const elements = {
 	'eria-garage': EriaGarage,
 	'eria-trigger': EriaTrigger,
 	'eria-sensor': EriaSensor,
+	'eria-camera': EriaCamera,
 	'eria-contexts': EriaContexts,
 	'eria-choice': EriaChoice,
 	'eria-switch': EriaSwitch,
