@@ -1,6 +1,6 @@
 [package]
 name = "eria-ui-app"
-version = "0.2.7"
+version = "0.3.0"
 description = "ERIA app: controls the services of the house through eria-ui-server"
 authors = ["eria"]
 edition = "2024"
