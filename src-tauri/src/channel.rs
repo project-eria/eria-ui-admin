@@ -288,8 +288,10 @@ impl Channel {
         let (mut write, mut read) = ws.split();
         let (tx, mut rx) = mpsc::unbounded_channel::<String>();
         *self.out.lock().unwrap() = Some(tx);
-        self.set_connected(true);
-        // Without a token, only the tunnel is open: get one through it.
+        // Without a token, only the tunnel is open: get one through it. The
+        // interface hears « connected » once the token is given (or none can
+        // be had): it observes everything again then, and an observation sent
+        // before the token would be refused for good.
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let ch = self.clone();
         tauri::async_runtime::spawn(async move { ch.keep_token(generation).await });
@@ -564,8 +566,10 @@ impl Channel {
     /// when someone is signed in, else the terminal's own. Stops with its
     /// connection.
     async fn keep_token(self: Arc<Self>, generation: u64) {
+        let mut first = true;
         while self.generation.load(Ordering::SeqCst) == generation {
-            let wait = match self.next_token().await {
+            let next = self.next_token().await;
+            let wait = match next {
                 Ok((token, every)) => {
                     let r = self.give_token(&token).await;
                     self.emit_enrollment("enrolled");
@@ -595,6 +599,9 @@ impl Channel {
                     Duration::from_secs(15)
                 }
             };
+            if std::mem::take(&mut first) && self.generation.load(Ordering::SeqCst) == generation {
+                self.set_connected(true);
+            }
             tokio::select! {
                 _ = tokio::time::sleep(wait) => {}
                 _ = self.wake.notified() => {}
