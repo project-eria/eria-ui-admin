@@ -41,28 +41,34 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 	"id": "minimal",
 	"name": "Minimal",
 	"version": "0.1.0",
-	"sdk": 2,
+	"sdk": 3,
 	"entry": "index.js",
 	"aspects": [{ "id": "clair", "name": "Clair", "css": "aspects/clair.css", "scheme": "light" }],
 	"pages": [{ "tag": "minimal-page", "terminals": ["desktop"] }],
 	"widgets": [
-		{ "tag": "minimal-light", "accepts": [{ "service": "LightBasic" }, { "service": "LightDimmer" }] },
+		{ "tag": "minimal-light", "accepts": [{ "service": "LightBasic" }, { "service": "LightDimmer" }], "options": ["color"] },
 		{ "tag": "minimal-value", "accepts": [{ "property": "*" }] }
 	],
-	"options": { "theme": {}, "page": { "subtitle": { "type": "string", "default": "" } }, "element": {} }
+	"options": {
+		"theme": {},
+		"page": { "subtitle": { "type": "string", "default": "" } },
+		"element": { "color": { "default": "", "label": { "fr": "Couleur", "en": "Color" }, "choices": [{ "value": "", "label": { "fr": "Selon l'appareil", "en": "From the device" } }, { "value": "warm", "label": { "fr": "Chaude", "en": "Warm" }, "swatch": "var(--minimal-warm)" }] } }
+	}
 }
 ```
 
 | Key | Rule |
 |---|---|
 | `id` | = archive name; `a-z`, digits, `-`; `base` reserved. **Every tag starts with `<id>-`** |
-| `sdk` | `2`; any other value is refused |
+| `sdk` | `3`; any other value is refused |
 | `aspects` | `css` must exist in the archive; the first one is the default |
 | `login` | optional: a CSS file of the archive that dresses the app's sign-in page (see Sign-in) |
-| `pagePanels` | optional, `true`: the theme draws the page panels: new page, map of the pages, deleting (see Pages) |
-| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie |
-| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The first widget that accepts an element renders it, unless the page forces one |
-| `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the page editor's settings, as a list when it has `choices` (`[{value, label: {fr, en}}]`) |
+| `panels` | optional: a CSS file of the archive that dresses the app's panels over the theme's pages (see Panels) |
+| `preview` | optional: tag of the element that previews a widget in its frame (see Preview) |
+| `icons` | optional: tag of the theme's icon element (see Settings) |
+| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie; `options`: the element options offered on this page type only (see Settings) |
+| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The first widget that accepts an element renders it, unless the page forces one; `options`: the element options it offers (see Settings) |
+| `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the settings of the elements whose widget or page type lists it (see Settings) |
 
 ## SDK — `/_sdk/eria-widgets.js`
 
@@ -92,13 +98,12 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | `pages` | `[{id, title}]` of every page, for the navigation |
 | `notices` | notifications for the person on the terminal, newest first (`Notice` in the SDK: `{id, source (admin · house · system), severity (info · warning · alert), title, body?, at, read, audience (all · profile), thing?, resolved?}` — `resolved`: date its cause went away, kept in the history); the app already filtered them (guests only get `audience: "all"`) |
 | `editing` | `true` when the page editor shows it (the admin's « Aperçu »): the page type may let the admin place the elements, and must not drive any device |
-| `addable` | edit mode only: what can be added (`Addable` in the SDK: `{devices: [{id, name, family, kind, online, onPage, state, active, functions: [{id, name, original?, hint, element}]}], families: [{id, name, count}], hidden}`), for a page type that draws its own « Ajouter » panel; `state` (in words) and `active` (on, open) follow the device live; `element` is a `ThemeElement` to preview with `widget()`, inert |
 
 It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
 `eria-signin` to open the sign-in screen, `eria-notices-read {ids}` when the person marks
 notifications as read, by an explicit gesture only, never by opening or closing a panel (the app marks them read and gives `notices` back), `eria-signout` to sign out (the app asks for
 confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
-in the element's options of the theme (`options.<id>.cell`) and gives the page back. What `cell` means is the page type's own (Hex: a cell of the nest for `hex-nest`, an anchor `[x, y]` in % of the room's image for `hex-room`). `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » window and gives the new element that `cell`. A page type that drew its own panel from `addable` sends `eria-add {cell, device, function}` (the ids chosen) instead: the app adds that element in that cell at once and announces it. A page type that draws its own settings panel sends, in edit mode, `eria-element-set {element, label?, hidden?, options?}` (applied to the page at once, `options` merged into the theme's options of the element; `label: ''` = back to `deviceName`) and `eria-element-remove {element}` (the app announces it). `eria-settings {element}` (edit mode) opens the app's settings panel of that element (remove, hide, the theme's options); when it is removed, the page type gets the page back without it and puts the focus back where it was.
+in the element's options of the theme (`options.<id>.cell`) and gives the page back. What `cell` means is the page type's own (Hex: a cell of the nest for `hex-nest`, an anchor `[x, y]` in % of the room's image for `hex-room`). `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » window and gives the new element that `cell`. `eria-settings {element}` (edit mode) opens the app's settings panel of that element (see Settings); when it is removed there, the page type gets the page back without it and puts the focus back where it was.
 
 A link to another page is an element `{type: "app", name: "navigation", label, options:
 {<id>: {page}}}`, offered in the editor's palette when a widget of the theme accepts
@@ -107,8 +112,8 @@ element `{type: "app", name: "navigation-group", label, options: {<id>: {pages: 
 offered once in the palette when a widget accepts `{app: "navigation-group"}`; its settings list the
 other pages to check and order. Its widget gets `links: [{page, title}]` in that order (pages deleted
 since are left out) and opens a page with `eria-navigate`. A **choice** widget gets `choices: [{value, label, icon?}]` (from the schema, after the element's edits in
-the editor: order, labels, hidden values, kept in `options.<id>.choices`) and `multiple` (an array
-property: several values at once); it writes the property at once (the value, or the array). For a theme's own settings panel it also gets `choiceRows: [{value, label, name, hidden, icon}]`: every value, hidden ones included, in the element's order (`label` the schema's, `name`/`hidden`/`icon` the edits); the panel writes the edits back as `options.<id>.choices: [{value, label?, hidden?, icon?}]` with `eria-element-set`. The sign-in screen, the administration and the
+the editor: order, labels, hidden values, icons, kept in `options.<id>.choices`) and `multiple` (an array
+property: several values at once); it writes the property at once (the value, or the array). The sign-in screen, the administration and the
 native confirmations always belong to the app: a theme is never loaded there.
 Over a theme page, a signed-in person always gets the app's own **App menu** button (pages,
 administration, sign-out): a theme can never lock anyone out of the app.
@@ -131,20 +136,42 @@ its page type's shadow root and calls `stopPropagation()`; it must then announce
 ### Pages
 
 Editing a page of a loaded theme happens in the theme: the page type is in edit mode and the
-app lays its own edit bar over it (title, « Éditeur détaillé », delete, cancel, save).
+app lays its own edit bar over it (title, « Éditeur détaillé », delete, cancel, save). Everything
+else belongs to the app, for every theme: the « Ajouter » window, the settings of an element, a
+new page, the map of the pages (its App menu), deleting a page and the links to it.
 
-A theme with `pagePanels` draws the rest itself. For the people who may manage pages, its page
-type receives `plan`: every page as `{id, title, theme, layout, start, links}` (`links`: the
-pages its `navigation` elements and groups of links open, read from `options.<theme>.page` and
-`options.<theme>.pages`). The app sends it `eria-open {panel, page?}` (not bubbling) from its App
-menu (« Nouvelle page » → `new-page`, « Plan des pages » → `plan`) and from the edit bar's delete
-(`delete`, the page). The theme answers with, bubbling and composed:
+### Settings
 
-| Event | Detail | The app |
-|---|---|---|
-| `eria-page-create` | `{title, layout}` | creates the page in this theme (the current page's aspect) and opens it in edit mode |
-| `eria-page-edit` | `{page}` | opens that page in edit mode |
-| `eria-page-delete` | `{page}` | deletes it, **after the theme asked for confirmation**, and the links other pages had to it |
+The app's settings panel of an element shows, under its own fields (name, hidden, the values of
+a choice, the pages of a group), the element options the theme offers for it: those listed by the
+`options` of its widget and of the page type, in the order of `options.element`, each with its
+`label`:
+
+| Declared | Shown as |
+|---|---|
+| `choices: [{value, label}]` | a list |
+| `choices` with a `swatch` (a CSS color, e.g. a variable of the aspect) | radio buttons, each with its swatch **and** its name |
+| `kind: "icon"` | the theme's icons, with a search (needs `icons`) |
+| neither | a text field |
+
+`icons` names the theme's icon element: the app creates it with a `name` attribute, and its class
+lists every name in a static `names` array. With `icons`, the values of a choice get an icon too.
+
+### Preview
+
+`preview` names an element the app creates, inert, to show a widget as the page type draws it:
+in the settings panel (it follows every change before saving) and in the « Ajouter » window. It
+gets `element` (the `ThemeElement` with its pending options), `terminal` and `layout` (the page's).
+Without `preview`, the app shows the widget alone.
+
+### Panels
+
+`panels` names a CSS file the app loads while a page of the theme is shown: it dresses the app's
+panels and dialogs (settings, « Ajouter », map of the pages, confirmations), by setting the app's
+CSS variables (`--background`, `--foreground`, `--card`, `--popover`, `--primary`,
+`--primary-foreground`, `--muted-foreground`, `--accent`, `--border`, `--input`, `--ring`,
+`--radius`, `font-family`). It must keep every contrast of the app's checks (text ≥ 4.5:1,
+controls and focus ≥ 3:1).
 
 ### Sign-in
 

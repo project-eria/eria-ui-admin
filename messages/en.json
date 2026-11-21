@@ -1594,5 +1594,19 @@
 	"add_links": "Links to pages",
 	"add_pages_kind": "Navigation",
 	"confirm_phone_only": "This command needs a confirmation with Face ID: not possible from this computer. Do it from your phone.",
-	"app_build": "Version {version} · {commit}"
+	"app_build": "Version {version} · {commit}",
+	"pages_plan_help": "As you navigate: each page opens the ones on its right.",
+	"pages_plan_lone": "Unlinked: no page opens them",
+	"pages_plan_from": "opened from {pages}",
+	"pages_plan_open": "Open",
+	"pages_delete_text": "The page and its layout will be deleted. The devices are not touched.",
+	"pages_delete_links": " The links to it on {pages} will be removed.",
+	"settings_preview": "Preview",
+	"settings_look": "Look",
+	"icon_choose": "choose the icon of {name}",
+	"icon_search": "Search an icon (fan, door…)",
+	"icon_many": "{n} icons, the first {max} shown: narrow the search.",
+	"icon_found": "{n} icons",
+	"icon_auto": "From the device",
+	"icon_none": "None"
 }

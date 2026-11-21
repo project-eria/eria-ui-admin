@@ -1594,5 +1594,19 @@
 	"add_links": "Liens vers les pages",
 	"add_pages_kind": "Navigation",
 	"confirm_phone_only": "Cette commande demande une confirmation par Face ID : impossible depuis cet ordinateur. Faites-la depuis votre téléphone.",
-	"app_build": "Version {version} · {commit}"
+	"app_build": "Version {version} · {commit}",
+	"pages_plan_help": "Comme on y navigue : chaque page ouvre celles qui sont à sa droite.",
+	"pages_plan_lone": "Sans lien : aucune page ne les ouvre",
+	"pages_plan_from": "ouverte depuis {pages}",
+	"pages_plan_open": "Ouvrir",
+	"pages_delete_text": "La page et sa disposition seront supprimées. Les appareils ne sont pas touchés.",
+	"pages_delete_links": " Les liens vers cette page sur {pages} seront retirés.",
+	"settings_preview": "Aperçu",
+	"settings_look": "Apparence",
+	"icon_choose": "choisir l'icône de {name}",
+	"icon_search": "Rechercher une icône (en anglais : fan, door…)",
+	"icon_many": "{n} icônes, les {max} premières affichées : précisez la recherche.",
+	"icon_found": "{n} icônes",
+	"icon_auto": "Selon l'appareil",
+	"icon_none": "Aucune"
 }

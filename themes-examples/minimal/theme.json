@@ -2,7 +2,7 @@
 	"id": "minimal",
 	"name": "Minimal (test technique)",
 	"version": "0.1.0",
-	"sdk": 2,
+	"sdk": 3,
 	"entry": "index.js",
 	"aspects": [{ "id": "clair", "name": "Clair", "css": "aspects/clair.css", "scheme": "light" }],
 	"pages": [{ "tag": "minimal-page", "terminals": ["desktop"] }],

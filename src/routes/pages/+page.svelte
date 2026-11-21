@@ -4,6 +4,7 @@
 	// aspect and layout are chosen here once and never change afterwards.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -29,6 +30,16 @@
 			available = await client.themes();
 		} catch {
 			// cards fall back on the themes the app loaded
+		}
+		// « Nouvelle page » from the App menu of a theme page: the wizard, in that theme and aspect.
+		const asked = page.url.searchParams.get('new');
+		if (asked === null) return;
+		void goto('/pages', { replace: true });
+		start();
+		if (asked && known(asked)) {
+			chooseTheme(asked);
+			themeAspect = page.url.searchParams.get('aspect') || themeAspect;
+			void go(2);
 		}
 	});
 	// The house's start page, for terminals that have none of their own.
@@ -130,6 +141,7 @@
 		<h1 class="text-2xl font-bold">{m.nav_screens()}</h1>
 		<p class="text-muted-foreground">{m.pages_intro()}</p>
 	</div>
+	<Button variant="outline" onclick={() => (app.pagesPlan = true)}>{m.pages_plan()}</Button>
 	<Button onclick={start}><PlusIcon />{m.screen_new()}</Button>
 </div>
 <p class="sr-only" role="status">{homeStatus}</p>

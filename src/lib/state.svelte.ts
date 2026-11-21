@@ -35,8 +35,8 @@ export const app = $state({
 	themeErrors: {} as Record<string, string>,
 	/** A theme page draws the whole window: no Base frame around it. */
 	fullscreen: false,
-	/** A panel the app asks the theme page to open (THEMES.md « Pages »), until it is sent. */
-	themePanel: null as ThemePanel | null,
+	/** The map of the pages is open (App menu, Pages screen). */
+	pagesPlan: false,
 	loading: true,
 	error: '',
 	connected: false,
@@ -57,11 +57,6 @@ export const app = $state({
 
 /** Who may manage the pages: the parents (level ≤ 1, AUTH-DESIGN §3.6). */
 export const canManagePages = () => (app.me?.level ?? 9) <= 1;
-
-/** A page panel drawn by the theme: a new page, the plan of the pages, deleting one. */
-export type ThemePanel = { panel: 'new-page' | 'plan' | 'delete'; page?: string };
-/** Asks the theme page shown to open one of its page panels (ThemePage sends `eria-open`). */
-export const openThemePanel = (panel: ThemePanel['panel'], page?: string) => (app.themePanel = { panel, page });
 
 /** Deletes a page and the links other pages had to it (their navigation
  * elements, their groups of links), so no link leads nowhere. */

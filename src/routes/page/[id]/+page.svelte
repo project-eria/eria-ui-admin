@@ -21,8 +21,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { client, OpError, type Element, type Page, type Service } from '#lib/client/eria.ts';
-	import { app, themeOf, canManagePages, openThemePanel } from '#lib/state.svelte.ts';
+	import { app, themeOf, canManagePages, deletePageAndLinks, terminalType } from '#lib/state.svelte.ts';
 	import {
 		actionable,
 		baseOf,
@@ -36,15 +38,14 @@
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
-	import { accepts, themeElement, type ElementChanges } from '#lib/theme.ts';
+	import { accepts, elementSettings, pageTag, themeElement, type ThemeOption } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ThemePage from '#lib/ThemePage.svelte';
 	import AddDialog from '#lib/add/AddDialog.svelte';
-	import { addable, families, type AddDevice, type AddFunction } from '#lib/add/addable.ts';
-	import { followStates } from '#lib/add/states.svelte.ts';
-	import type { Addable } from '../../../sdk/index';
+	import IconPicker from '#lib/IconPicker.svelte';
+	import { addable, type AddDevice, type AddFunction } from '#lib/add/addable.ts';
 	import { choicesOf, widgetFor, type ChoiceEdit } from '../../../widgets';
 	import type { Variant } from '../../../widgets/base';
 
@@ -139,12 +140,9 @@
 		await stopEdit(m.edit_reloaded());
 	}
 
-	/** The theme confirms with its own panel when it draws them (THEMES.md « Pages »), else the app's dialog. */
-	const requestDelete = () => (manifest?.pagePanels ? openThemePanel('delete', stored!.id) : (deleting = true));
-
 	async function deletePage() {
 		try {
-			await client.deletePage(stored!.id);
+			await deletePageAndLinks(stored!.id);
 			draft = null;
 			await goto('/pages');
 		} catch (e) {
@@ -182,23 +180,6 @@
 		if (service) setBase({ variant, size: variantsOf(service)[variant]![0] });
 	}
 
-	/** The theme's own settings panel changed an element: applied to the draft at once. */
-	function setElement(id: string, changes: ElementChanges) {
-		const e = list().find((x) => x.id === id);
-		const theme = draft?.theme;
-		if (!e || !theme) return;
-		if (changes.label !== undefined) e.label = changes.label.trim() || undefined;
-		if (changes.hidden !== undefined) e.hidden = changes.hidden || undefined;
-		if (changes.options) e.options = { ...e.options, [theme]: { ...e.options?.[theme], ...changes.options } };
-	}
-	/** The theme's own settings panel removed an element (the theme puts the focus back). */
-	function removeElement(id: string) {
-		const all = list();
-		const i = all.findIndex((x) => x.id === id);
-		if (i < 0) return;
-		const [removed] = all.splice(i, 1);
-		announce = m.card_removed({ name: name(removed) });
-	}
 	/** The theme's preview asked for an element's settings. */
 	const openSettings = (id: string) => {
 		const i = list().findIndex((e) => e.id === id);
@@ -229,9 +210,19 @@
 		e.options = { ...e.options, [draft!.theme]: { ...e.options?.[draft!.theme], cell } };
 	}
 
-	/** Element options a theme lets people set (theme.json `options.element` with a `label`). */
-	const themeSettings = $derived(Object.entries(manifest?.options?.element ?? {}).filter(([, o]) => o.label));
 	const local = (text: Record<string, string> | undefined) => (text ? (text[getLocale()] ?? text.fr ?? Object.values(text)[0] ?? '') : '');
+	/** The element as its theme sees it (its widget), with the draft's options. */
+	const asTheme = (e: Element) => themeElement(manifest!, { ...e, id: e.id || 'preview' }, app.services, app.pages);
+	/** Element options the theme offers for this element: its widget's, and the page type's (THEMES.md, Settings). */
+	const settingsOf = (e: Element): [string, ThemeOption][] =>
+		manifest && draft?.theme ? elementSettings(manifest, asTheme(e).spec?.tag, pageTag(manifest, terminalType(), draft.layout)) : [];
+	/** The theme's preview of an element (THEMES.md, Preview), else its widget, inert either way. */
+	function themePreview(e: Element): { tag: string; props: Record<string, unknown> } | undefined {
+		if (!manifest || !draft?.theme) return undefined;
+		const element = asTheme(e);
+		if (manifest.preview) return { tag: manifest.preview, props: { element, terminal: terminalType(), layout: draft.layout } };
+		return element.spec;
+	}
 	function setThemeOption(key: string, value: string) {
 		const e = list()[target!];
 		const theme = draft!.theme;
@@ -243,13 +234,9 @@
 	let adding = $state(false);
 	// Cell asked for by the theme's preview (an empty cell): the new element goes there.
 	let addCell = $state<unknown>(null);
-	const addAt = (cell: unknown, device?: string, fn?: string) => {
+	const addAt = (cell: unknown) => {
 		addCell = cell;
-		// Chosen in the theme's own panel: added at once.
-		const d = catalogue.devices.find((x) => x.id === device);
-		const f = d?.functions.find((x) => x.id === fn);
-		if (d && f) void addElement(f, d);
-		else adding = true;
+		adding = true;
 	};
 	$effect(() => {
 		if (!adding) addCell = null;
@@ -263,7 +250,7 @@
 
 	/** Devices and their functions, plus the links to pages when the theme draws them. */
 	const catalogue = $derived.by(() => {
-		if (!adding && !preview) return { devices: [], hidden: 0 };
+		if (!adding) return { devices: [], hidden: 0 };
 		const all = addable(app.services, drawable, list(), capabilityName);
 		const theme = draft?.theme;
 		if (!theme) return all;
@@ -290,44 +277,9 @@
 		}
 		return element;
 	}
-	// The theme's own panel (preview): the list, with each device's state of the moment.
-	let previewStates = $state<ReturnType<typeof followStates>>();
-	$effect(() => {
-		if (!preview || !draft?.theme) return;
-		const f = untrack(() => followStates(catalogue.devices.flatMap((d) => (d.service ? [d.service] : []))));
-		previewStates = f;
-		return () => {
-			f.stop();
-			previewStates = undefined;
-		};
-	});
-	const themeAddable = $derived.by((): Addable | undefined => {
-		if (!preview || !manifest || !draft?.theme) return undefined;
-		return {
-			devices: catalogue.devices.map((d) => ({
-				id: d.id,
-				name: d.name,
-				family: d.family,
-				kind: d.kind,
-				online: d.online,
-				onPage: d.onPage,
-				state: d.service ? (previewStates?.text(d.service) ?? '') : '',
-				active: d.service ? (previewStates?.active(d.service) ?? false) : false,
-				functions: d.functions.map((f) => ({
-					id: f.id,
-					name: f.name,
-					original: f.original,
-					hint: f.hint,
-					element: themeElement(manifest!, { ...f.element, id: `add:${d.id}:${f.id}` }, app.services, app.pages)
-				}))
-			})),
-			families: families(catalogue.devices),
-			hidden: catalogue.hidden
-		};
-	});
-
-	/** Base's widget for the function, for the window's preview. */
-	const addPreview = (fn: AddFunction, d: AddDevice) => (!draft?.theme && d.service ? elementSpec(newElement(fn, d.service), d.service) : undefined);
+	/** The widget the function gives, for the window's preview: drawn by the theme, else by Base. */
+	const addPreview = (fn: AddFunction, d: AddDevice) =>
+		draft?.theme ? themePreview(newElement(fn, d.service)) : d.service ? elementSpec(newElement(fn, d.service), d.service) : undefined;
 
 	// --- Group of links: checked pages, in the chosen order ---
 
@@ -428,12 +380,7 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined}
-		onSet={preview ? setElement : undefined}
-		onRemove={preview ? removeElement : undefined}
-		addable={themeAddable}
-		onPageDeleted={() => (draft = null)}
-	/>
+	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} />
 	{#if preview && draft}
 		<!-- The app's edit bar over the theme (the same for every theme), beside the App menu. -->
 		<section aria-labelledby="edit-bar-heading" class="fixed right-44 bottom-4 left-4 z-50 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-card-foreground shadow-lg">
@@ -448,7 +395,7 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" side="top">
 					<DropdownMenu.Item onSelect={() => (preview = false)}>{m.edit_detailed()}</DropdownMenu.Item>
-					<DropdownMenu.Item variant="destructive" onSelect={requestDelete}>{m.screen_delete()}</DropdownMenu.Item>
+					<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = true)}>{m.screen_delete()}</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 			<Button variant="outline" onclick={() => stopEdit(m.edit_cancelled())}>{m.edit_cancel()}</Button>
@@ -604,6 +551,13 @@
 				<Sheet.Title>{m.card_settings_of({ name: name(el) })}</Sheet.Title>
 				<Sheet.Description>{m.settings_live()}</Sheet.Description>
 			</Sheet.Header>
+			{@const look = themePreview(el)}
+			{#if look}
+				<!-- The theme's preview: the widget in its frame, following the settings; never a control. -->
+				<figure class="mx-4 grid place-items-center rounded-lg border p-4" aria-label={m.settings_preview()} inert>
+					<svelte:element this={look.tag} {...look.props}></svelte:element>
+				</figure>
+			{/if}
 			<Field.Group class="px-4">
 				<Field.Field>
 					<Field.Label for="el-label">{m.card_label()}</Field.Label>
@@ -675,7 +629,7 @@
 						<Field.Description>{m.choices_help()}</Field.Description>
 						<ul class="grid gap-2">
 							{#each chRows as r, i (r.key)}
-								<li class="flex items-center gap-2">
+								<li class="flex flex-wrap items-center gap-2">
 									<Checkbox
 										id="ch-shown-{i}"
 										aria-label={m.choice_shown({ value: r.schemaLabel })}
@@ -706,6 +660,18 @@
 										aria-label={m.card_down_named({ name: r.label || r.schemaLabel })}
 										onclick={() => moveChoice(chRows, i, 1)}><ArrowDownIcon /></Button
 									>
+									{#if draft.theme && manifest?.icons}
+										<div class="w-full ps-6">
+											<IconPicker
+												id="ch-icon-{i}"
+												tag={manifest.icons}
+												value={r.icon ?? ''}
+												label={r.label || r.schemaLabel}
+												none={m.icon_none()}
+												onchange={(v) => setChoices(chRows.map((x, k) => (k === i ? { ...x, icon: v || undefined } : x)))}
+											/>
+										</div>
+									{/if}
 								</li>
 							{/each}
 						</ul>
@@ -748,19 +714,43 @@
 						</ul>
 					</Field.Set>
 				{/if}
+				{#if draft.theme && settingsOf(el).length}
+					<h3 class="pt-2 font-semibold">{m.settings_look()}</h3>
+				{/if}
 				{#if draft.theme}
-					{#each themeSettings as [key, o] (key)}
+					{#each settingsOf(el) as [key, o] (key)}
 						{@const current = String(el.options?.[draft.theme]?.[key] ?? o.default ?? '')}
-						<Field.Field>
-							<Field.Label for="el-opt-{key}">{local(o.label)}</Field.Label>
-							{#if o.choices}
-								<NativeSelect.Root id="el-opt-{key}" class="w-full" value={current} onchange={(e) => setThemeOption(key, e.currentTarget.value)}>
-									{#each o.choices as c (c.value)}<NativeSelect.Option value={c.value}>{local(c.label)}</NativeSelect.Option>{/each}
-								</NativeSelect.Root>
-							{:else}
-								<Input id="el-opt-{key}" value={current} onchange={(e) => setThemeOption(key, e.currentTarget.value)} autocomplete="off" />
-							{/if}
-						</Field.Field>
+						{#if o.kind === 'icon' && manifest?.icons}
+							<Field.Field>
+								<Field.Label for="el-opt-{key}">{local(o.label)}</Field.Label>
+								<IconPicker id="el-opt-{key}" tag={manifest.icons} value={current} label={name(el)} none={m.icon_auto()} onchange={(v) => setThemeOption(key, v)} />
+							</Field.Field>
+						{:else if o.choices?.some((c) => c.swatch)}
+							<!-- Colors: a swatch and its name, never the color alone. -->
+							<Field.Set>
+								<Field.Legend variant="label">{local(o.label)}</Field.Legend>
+								<RadioGroup.Root value={current} onValueChange={(v) => setThemeOption(key, v)} class="grid grid-cols-2 gap-1">
+									{#each o.choices as c (c.value)}
+										<Label for="el-opt-{key}-{c.value}" class="flex min-h-11 items-center gap-2 rounded-md border border-input px-2 font-normal has-data-checked:border-primary has-data-checked:ring-1 has-data-checked:ring-primary">
+											<RadioGroup.Item value={c.value} id="el-opt-{key}-{c.value}" />
+											<span class="size-5 shrink-0 rounded-full border" style:background={c.swatch ?? 'transparent'} aria-hidden="true"></span>
+											{local(c.label)}
+										</Label>
+									{/each}
+								</RadioGroup.Root>
+							</Field.Set>
+						{:else}
+							<Field.Field>
+								<Field.Label for="el-opt-{key}">{local(o.label)}</Field.Label>
+								{#if o.choices}
+									<NativeSelect.Root id="el-opt-{key}" class="w-full" value={current} onchange={(e) => setThemeOption(key, e.currentTarget.value)}>
+										{#each o.choices as c (c.value)}<NativeSelect.Option value={c.value}>{local(c.label)}</NativeSelect.Option>{/each}
+									</NativeSelect.Root>
+								{:else}
+									<Input id="el-opt-{key}" value={current} onchange={(e) => setThemeOption(key, e.currentTarget.value)} autocomplete="off" />
+								{/if}
+							</Field.Field>
+						{/if}
 					{/each}
 				{/if}
 			</Field.Group>

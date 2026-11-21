@@ -50,7 +50,7 @@ export interface Notice {
 }
 
 /** Contract version: a theme declares the one it was written for ("sdk" in theme.json). */
-export const sdkVersion = 2;
+export const sdkVersion = 3;
 
 /** An element of a page as the app gives it to a page type. */
 export interface ThemeElement {
@@ -71,49 +71,6 @@ export interface ThemeElement {
 	spec?: { tag: string; props: Record<string, unknown> };
 	/** Why it is not shown, when `spec` is absent. */
 	reason?: string;
-}
-
-/**
- * What can be added to the page (`addable`, edit mode only): the app's
- * « Ajouter » list, for a page type that draws its own panel. Answer with
- * `eria-add {cell, device, function}`; `eria-add {cell}` opens the app's window.
- */
-export interface Addable {
-	/** Ranked by family, then by name. */
-	devices: AddableDevice[];
-	/** Families present, in their order, with their counts. */
-	families: { id: string; name: string; count: number }[];
-	/** Devices none of whose functions this theme can draw. */
-	hidden: number;
-}
-
-export interface AddableDevice {
-	id: string;
-	name: string;
-	/** light · open · sensor · energy · weather · pages · other */
-	family: string;
-	/** The capability, translated (« Lumière à variateur »). */
-	kind: string;
-	online: boolean;
-	/** Already on the page (adding it again stays possible). */
-	onPage: boolean;
-	/** State of the moment in words (« Allumée à 60 % »), '' while unknown. */
-	state: string;
-	/** On of the moment (light on, shutter or door open): its mark may light up. */
-	active: boolean;
-	/** The first one is the default: « L'appareil entier » when the theme draws it. */
-	functions: AddableFunction[];
-}
-
-export interface AddableFunction {
-	id: string;
-	name: string;
-	/** The TD's identifier, when the name had to be made from it. */
-	original?: string;
-	/** What one gets: « Un bouton », « Valeur seule, en % »… */
-	hint: string;
-	/** The element it would give, for a preview with `widget()` (draw it inert). */
-	element: ThemeElement;
 }
 
 /** The widget of an element, ready to insert; undefined when none fits. */

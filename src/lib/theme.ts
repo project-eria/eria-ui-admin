@@ -19,20 +19,38 @@ export interface ThemeManifest {
 	aspects?: { id: string; name: string; css: string; scheme?: string }[];
 	/** Stylesheet dressing the app's sign-in page (THEMES.md, Sign-in): CSS only. */
 	login?: string;
-	/** The theme draws the page panels (new page, plan, delete): THEMES.md « Pages ». */
-	pagePanels?: boolean;
-	/** Page types; the versions of one layout share its `layout` id (default: their tag). */
-	pages?: { tag: string; layout?: string; terminals?: string[] }[];
-	widgets?: { tag: string; accepts: Accept[] }[];
+	/** Stylesheet dressing the app's panels over this theme's pages (THEMES.md, Panels): CSS only. */
+	panels?: string;
+	/** Tag of the element that previews a widget in its frame (THEMES.md, Preview). */
+	preview?: string;
+	/** Tag of the theme's icon element (`name` attribute); its class lists the names in `names`. */
+	icons?: string;
+	/** Page types; the versions of one layout share its `layout` id (default: their tag).
+	 * `options`: the element options offered on this page type only. */
+	pages?: { tag: string; layout?: string; terminals?: string[]; options?: string[] }[];
+	/** `options`: the element options this widget offers in its settings. */
+	widgets?: { tag: string; accepts: Accept[]; options?: string[] }[];
 	options?: Record<'theme' | 'page' | 'element', Record<string, ThemeOption>>;
 }
 
-/** An option a theme declares; with a `label`, the page editor offers it (a list when `choices`). */
+/** An option a theme declares; with a `label`, the page editor offers it where a widget or a
+ * page type lists it (a list when `choices`, the theme's icons when `kind: "icon"`). */
 export interface ThemeOption {
 	default?: unknown;
 	/** Name of the setting, per language: {fr, en}. */
 	label?: Record<string, string>;
-	choices?: { value: string; label: Record<string, string> }[];
+	/** `swatch`: a CSS color shown beside the choice (a color of the aspect). */
+	choices?: { value: string; label: Record<string, string>; swatch?: string }[];
+	kind?: 'icon';
+}
+
+/** The element options to offer for a widget on a page type, in the theme's order. */
+export function elementSettings(manifest: ThemeManifest, widget: string | undefined, pageTag: string | undefined): [string, ThemeOption][] {
+	const listed = new Set([
+		...(manifest.widgets?.find((w) => w.tag === widget)?.options ?? []),
+		...(manifest.pages?.find((p) => p.tag === pageTag)?.options ?? [])
+	]);
+	return Object.entries(manifest.options?.element ?? {}).filter(([key, o]) => o.label && listed.has(key));
 }
 
 /** `choice`: a property whose schema offers values (`enum`, `oneOf`, an array of them). */
@@ -104,26 +122,6 @@ export function groupLinks(manifest: ThemeManifest, e: Element, pages: { id: str
 	});
 }
 
-/** Every value of a choice with its edits, in the element's order, hidden ones
- * included: what a theme's settings panel edits (`choiceRows`). */
-export type ChoiceRow = { value: unknown; label: string; name: string; hidden: boolean; icon: string };
-function choiceRows(all: Choice[], edits: ChoiceEdit[] | null | undefined): ChoiceRow[] {
-	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-	// The theme's default is null (Hex: `choices: {default: null}`).
-	const known = (edits ?? []).filter((e) => all.some((c) => same(c.value, e.value)));
-	const rest = all.filter((c) => !known.some((e) => same(e.value, c.value))).map((c): ChoiceEdit => ({ value: c.value }));
-	return [...known, ...rest].map((e) => ({
-		value: e.value,
-		label: all.find((c) => same(c.value, e.value))!.label,
-		name: e.label ?? '',
-		hidden: !!e.hidden,
-		icon: e.icon ?? ''
-	}));
-}
-
-/** What a theme's own settings panel may change: its own name, hidden, the theme's options. */
-export type ElementChanges = { label?: string; hidden?: boolean; options?: Record<string, unknown> };
-
 /** The person's rights on the whole Thing: one Thing may be several services
  * (manager-contexts: the « chosen » choice, and its `actives` elsewhere). */
 function canOf(service: Service | undefined, services: Service[]): Can | undefined {
@@ -163,17 +161,12 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 						? eventSpec(service, e.name)?.props
 						: undefined) ?? {};
 	const links = e.type === 'app' && e.name === 'navigation-group' ? { links: groupLinks(manifest, e, pages) } : {};
-	const choices = Array.isArray(props.choices)
-		? {
-				choices: editChoices(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined),
-				choiceRows: choiceRows(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined)
-			}
-		: {};
+	const choices = Array.isArray(props.choices) ? { choices: editChoices(props.choices as Choice[], base.options.choices as ChoiceEdit[] | undefined) } : {};
 	return { ...base, spec: { tag, props: { ...props, label: base.name, can: canOf(service, services), options: base.options, ...links, ...choices } } };
 }
 
-/** A page as the theme's page panels see it (THEMES.md « Pages »): `links`
- * are the pages its navigation elements and groups of links open. */
+/** A page in the map of the pages: `links` are the pages its navigation
+ * elements and groups of links open. */
 export type PlanPage = { id: string; title: string; theme: string; layout: string; start: boolean; links: string[] };
 export function pagePlan(pages: Page[], start = ''): PlanPage[] {
 	return pages.map((p) => ({
