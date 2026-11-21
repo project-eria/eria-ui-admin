@@ -71,6 +71,15 @@ cp "$package" "$package.sig" "$stage/$version/$target/"
 # versions and targets out of the transfer, so out of the deletion too.
 rsync -r --delete --include "/$version/" --include "/$version/$target/" \
 	--include "/$version/$target/*" --exclude '*' "$stage/" "$dest/"
+# Copied over ssh (often as root): the version takes the owner of the releases
+# folder (eria), or the coordinator can't write its release.json beside it.
+case $dest in
+*:*)
+	host=${dest%%:*} dir=${dest#*:}
+	ssh "$host" "chown -R --reference='$dir' '$dir/$version'" ||
+		echo "warning: $dir/$version keeps the owner of the copy; give it the releases folder's (chown -R eria:eria)" >&2
+	;;
+esac
 
 sha=$( (sha256sum "$package" 2>/dev/null || shasum -a 256 "$package") | cut -c1-64)
 echo "Deposited $version for $target: $(basename "$package")"
