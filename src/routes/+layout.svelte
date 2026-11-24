@@ -624,7 +624,7 @@
 				</div>
 				<!-- The admin's phone: requests to validate with Face ID, above everything. -->
 				<UpdateNotice />
-				{#if isAdmin}<PagesPlan /><NewPage />{/if}
+				{#if !ADMIN && isAdmin}<PagesPlan /><NewPage />{/if}
 				{#if ADMIN}<AdminSessionWatch />{/if}
 				{#if !ADMIN}<BioNotice /><Validations />{/if}
 				{#if ADMIN && enrolling}
