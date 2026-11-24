@@ -150,7 +150,7 @@
 		try {
 			await deletePageAndLinks(stored!.id);
 			draft = null;
-			await goto('/pages');
+			await goto('/');
 		} catch (e) {
 			error = m.edit_failed({ detail: e instanceof Error ? e.message : String(e) });
 		}

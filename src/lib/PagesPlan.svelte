@@ -1,10 +1,11 @@
 <script lang="ts">
-	// Map of the pages (App menu, Pages screen), for every theme: from the start
+	// Pages (board 6B, the sidebar and the App menu), for every theme: from the start
 	// page, each page under the first one that opens it (its navigation elements
 	// and groups of links), the pages no other opens apart. Choosing a page shows
 	// what it is and its actions: open, edit, make it the profile's start page,
 	// duplicate it into another profile, delete (asked first, with the links
-	// that will go). Only the pages of the profile shown.
+	// that will go). Only the pages of the profile shown. Drawn over the page,
+	// so a theme page is never left.
 	import { goto } from '$app/navigation';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -12,6 +13,7 @@
 	import { app, deletePageAndLinks, pagesOf, shownProfile, startPage } from './state.svelte.ts';
 	import { client, type TerminalProfile } from './client/eria';
 	import { formatName } from './profiles';
+	import { sizeOf } from './elements';
 	import { pagePlan, type PlanPage } from './theme';
 	import { m } from './paraglide/messages.js';
 
@@ -30,6 +32,7 @@
 	const byId = (id: string) => plan.find((p) => p.id === id);
 	/** Titles of the pages that open this one. */
 	const from = (id: string) => plan.filter((p) => p.links.includes(id)).map((p) => `« ${p.title} »`);
+	const elementsOf = (id: string) => app.pages.find((p) => p.id === id)?.elements ?? [];
 	const layoutName = (p: PlanPage) => (p.theme ? p.layout : p.layout === 'columns' ? m.page_layout_columns() : m.page_layout_grid());
 
 	const tree = $derived.by((): { root: Node | null; lone: PlanPage[] } => {
@@ -55,6 +58,10 @@
 	function leave(to: string) {
 		app.pagesPlan = false;
 		void goto(to);
+	}
+	function newPage() {
+		app.pagesPlan = false;
+		app.newPage = true;
 	}
 
 	async function makeHome() {
@@ -94,13 +101,17 @@
 
 {#snippet card(p: PlanPage)}
 	<button
-		class="grid min-h-11 min-w-36 rounded-lg border border-input bg-card px-3 py-2 text-start hover:bg-accent aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary"
+		class="grid min-h-11 w-44 rounded-lg border border-input bg-card px-3 py-2 text-start hover:bg-accent aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary"
 		aria-pressed={chosen === p.id}
 		onclick={() => (chosen = p.id)}
 	>
+		<!-- Thumbnail: the first elements on a small grid. -->
+		<span class="mb-1.5 grid h-10 grid-cols-4 gap-0.5 overflow-hidden rounded-md bg-muted p-1" aria-hidden="true">
+			{#each elementsOf(p.id).slice(0, 8) as e (e.id)}<span class="rounded-sm bg-border" style:grid-column="span {Math.min(sizeOf(e)[0], 4)}"></span>{/each}
+		</span>
 		{#if p.start}<span class="text-xs font-semibold text-primary">{m.home_page_badge()}</span>{/if}
 		<span class="font-semibold">{p.title}</span>
-		<span class="text-sm text-muted-foreground">{layoutName(p)}</span>
+		<span class="text-sm text-muted-foreground">{layoutName(p)} · {m.pages_count({ count: elementsOf(p.id).length })}</span>
 	</button>
 {/snippet}
 
@@ -117,12 +128,15 @@
 
 <Dialog.Root bind:open={app.pagesPlan} onOpenChange={(o) => o && ((chosen = ''), (error = ''), (status = ''))}>
 	<Dialog.Content class="flex max-h-[85svh] w-[min(1000px,90vw)] flex-col gap-0 p-0 sm:max-w-none">
-		<Dialog.Header class="border-b p-4">
-			<Dialog.Title>{m.pages_plan()}</Dialog.Title>
-			<Dialog.Description>
-				{#if profile}{m.pages_plan_profile({ name: profile.name, format: formatName(profile.format) })} ·{/if}
-				{m.pages_plan_help()}
-			</Dialog.Description>
+		<Dialog.Header class="flex-row flex-wrap items-center gap-2 border-b p-4 pe-14">
+			<div class="mr-auto grid gap-1">
+				<Dialog.Title>{m.nav_screens()}</Dialog.Title>
+				<Dialog.Description>
+					{#if profile}{m.pages_plan_profile({ name: profile.name, format: formatName(profile.format) })} ·{/if}
+					{m.pages_plan_help()}
+				</Dialog.Description>
+			</div>
+			<Button onclick={newPage}>{m.screen_new()}</Button>
 		</Dialog.Header>
 		<div class="min-h-0 flex-1 overflow-y-auto p-4">
 			{#if tree.root}<ul>{@render node(tree.root)}</ul>{/if}
@@ -146,9 +160,8 @@
 					<Button variant="outline" class="border-destructive text-destructive" onclick={() => (deleting = true)}>{m.screen_delete()}</Button>
 				</section>
 			{:else}
-				<span class="mr-auto"></span>
+				<p class="text-muted-foreground">{m.pages_plan_choose()}</p>
 			{/if}
-			<Button onclick={() => leave('/pages?new')}>{m.screen_new()}</Button>
 			<div role="alert" class="w-full empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 			<p role="status" class="w-full text-muted-foreground empty:hidden">{status}</p>
 		</div>

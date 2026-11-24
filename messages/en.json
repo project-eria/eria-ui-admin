@@ -121,7 +121,6 @@
 	"nav_screens": "Pages",
 	"screens_shared": "Shared pages",
 	"screens_mine": "My pages",
-	"screens_none": "No page yet.",
 	"screen_new": "New page",
 	"screen_title": "Title",
 	"screen_shared": "Shared (can be assigned to terminals)",
@@ -138,7 +137,6 @@
 	"edit_page": "Edit the page",
 	"edit_detailed": "Detailed editor",
 	"page_new": "New page",
-	"pages_plan": "Map of the pages",
 	"edit_heading": "Editing the page",
 	"edit_save": "Save",
 	"edit_cancel": "Cancel",
@@ -195,10 +193,8 @@
 	"pack_without_report": "Unverified: no accessibility report",
 	"packs_installed": "Installed packs",
 	"packs_none": "No pack installed on the server: only Standard is available.",
-	"theme_choose": "Theme",
 	"theme_ardoise": "Slate",
 	"theme_contraste": "High contrast",
-	"scheme_choose": "Light or dark",
 	"scheme_auto": "Automatic (like the device)",
 	"scheme_light": "Light",
 	"scheme_dark": "Dark",
@@ -466,7 +462,6 @@
 	"add_search": "Search a device or a function…",
 	"add_none": "No function found.",
 	"element_is_hidden": "hidden",
-	"pages_intro": "The pages of the house, shown on every terminal.",
 	"pages_count": [
 		{
 			"declarations": [
@@ -482,15 +477,10 @@
 			}
 		}
 	],
-	"wizard_theme": "Theme",
-	"wizard_aspect": "Aspect",
 	"wizard_layout": "Layout",
 	"wizard_title": "Title",
 	"wizard_done": "(done)",
-	"wizard_base_help": "The built-in theme, checked for accessibility.",
-	"wizard_ardoise_help": "Slate grey, light and dark.",
-	"wizard_contraste_help": "High contrast (7:1).",
-	"wizard_fixed": "The theme, aspect and layout can't be changed after the creation.",
+	"wizard_fixed": "The layout can't be changed after creation.",
 	"wizard_back": "Back",
 	"wizard_next": "Next",
 	"page_layout_grid_help": "Cards of various sizes on a grid.",
@@ -590,8 +580,6 @@
 	],
 	"catalog_deploy": "Deploy",
 	"catalog_do_update": "Update",
-	"theme_unverified": "unverified",
-	"theme_unverified_help": "This theme has no accessibility report: nothing guarantees everyone can use it. Base can.",
 	"breadcrumb": "Breadcrumb",
 	"thing_breadcrumb": "Path to the device",
 	"add_link": "Link to “{title}”",
@@ -647,9 +635,6 @@
 	"home_page_house": "The house's ({title})",
 	"home_page_first": "First page in alphabetical order",
 	"home_page_help": "The page this terminal opens at start.",
-	"home_page_house_label": "House start page",
-	"home_page_house_help": "Opened at start by the terminals that have no start page of their own (set in Terminals).",
-	"home_page_saved": "House start page: {title}.",
 	"home_page_badge": "Start page",
 	"nav_servers": "Servers",
 	"server_add_more": "Add a server…",
@@ -1654,5 +1639,7 @@
 	"pages_plan_duplicated": "« {title} » copied into « {profile} ».",
 	"terminal_profile": "Profile",
 	"terminal_profile_default": "Default",
-	"terminal_profile_help": "Only the profiles of its screen's format are offered."
+	"terminal_profile_help": "Only the profiles of its screen's format are offered.",
+	"page_new_profile": "In the profile {name}: theme {theme}, aspect {aspect}.",
+	"pages_plan_choose": "Choose a page to open, edit or delete it."
 }

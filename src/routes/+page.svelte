@@ -15,7 +15,7 @@
 		if (ADMIN) return void (app.admin && goto('/things', { replace: true }));
 		const start = startPage();
 		if (start) void goto(`/page/${start.id}`, { replace: true });
-		else if (canManagePages()) void goto('/pages', { replace: true });
+		else if (canManagePages()) app.newPage = true;
 	});
 </script>
 

@@ -35,8 +35,10 @@ export const app = $state({
 	themeErrors: {} as Record<string, string>,
 	/** A theme page draws the whole window: no Base frame around it. */
 	fullscreen: false,
-	/** The map of the pages is open (App menu, Pages screen). */
+	/** The Pages dialog is open (sidebar, App menu). */
 	pagesPlan: false,
+	/** The « Nouvelle page » wizard is open. */
+	newPage: false,
 	/** Terminal profiles (sets of pages), the default one first. */
 	terminalProfiles: [] as TerminalProfile[],
 	/** The profile shown, chosen by a parent on a desktop ("" = this terminal's own). */

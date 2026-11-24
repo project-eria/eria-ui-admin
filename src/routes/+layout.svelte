@@ -82,6 +82,7 @@
 	import Validations from '#lib/Validations.svelte';
 	import BioNotice from '#lib/BioNotice.svelte';
 	import UpdateNotice from '#lib/UpdateNotice.svelte';
+	import NewPage from '#lib/NewPage.svelte';
 	import PagesPlan from '#lib/PagesPlan.svelte';
 	import AdminSessionWatch from '#lib/AdminSessionWatch.svelte';
 	import type { WidgetErrorDetail } from '../widgets/base';
@@ -91,11 +92,6 @@
 	const signedIn = $derived(ADMIN ? app.admin : app.me != null && (app.me.level ?? 9) < 9);
 	// eria-ui-admin: the admin session; eria-ui-app: the parents, who manage the pages.
 	const isAdmin = $derived(ADMIN ? app.admin : canManagePages());
-	// « Nouvelle page » from a page: the wizard opens in its theme and aspect.
-	const newPageUrl = () => {
-		const shown = app.pages.find((p) => p.id === page.params.id);
-		return `/pages?new=${shown?.theme ?? ''}&aspect=${shown?.aspect ?? ''}`;
-	};
 	// Who may change the server: the admin; in eria-ui-app, a terminal not
 	// enrolled yet (it reaches nothing) or a signed-in parent (level 1). A
 	// screen in a hallway, with nobody or a child signed in, keeps its server.
@@ -118,9 +114,8 @@
 		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
 		{ href: '/servers', label: m.nav_coordinators, icon: ServerIcon }
 	];
-	const manageLinks = [{ href: '/pages', label: m.nav_screens, icon: FilesIcon }];
 	const admin = $derived(
-		ADMIN ? (isAdmin ? adminLinks : adminLinks.filter((l) => coordinatorLinks.includes(l.href))) : isAdmin ? manageLinks : []
+		ADMIN ? (isAdmin ? adminLinks : adminLinks.filter((l) => coordinatorLinks.includes(l.href))) : []
 	);
 	// The pages of the profile shown (every page with an older server), its start page first.
 	const profile = $derived(shownProfile());
@@ -144,7 +139,7 @@
 		void goto('/');
 	}
 	/** The other app's screens, not reachable from this one. */
-	const elsewhere = ADMIN ? [...manageLinks, { href: '/page' }] : adminLinks;
+	const elsewhere = ADMIN ? [{ href: '/page' }] : adminLinks;
 	// eria-ui-admin shows nothing but the sign-in without the admin session,
 	// except the list of coordinators, to choose one: the coordinator's own screens ask
 	// it with the admin token (§3.5).
@@ -419,10 +414,10 @@
 						<DropdownMenu.Item onSelect={() => goto(`/page/${page.params.id}?edit`)}>{m.edit_page()}</DropdownMenu.Item>
 					{/if}
 					{#if isAdmin}
-						<DropdownMenu.Item onSelect={() => goto(newPageUrl())}>{m.page_new()}</DropdownMenu.Item>
-						<DropdownMenu.Item onSelect={() => (app.pagesPlan = true)}>{m.pages_plan()}</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => (app.newPage = true)}>{m.page_new()}</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => (app.pagesPlan = true)}>{m.nav_screens()}</DropdownMenu.Item>
 					{/if}
-					<DropdownMenu.Item onSelect={() => goto(isAdmin ? '/pages' : '/')}>{isAdmin ? m.nav_screens() : m.nav_home()}</DropdownMenu.Item>
+					<DropdownMenu.Item onSelect={() => goto('/')}>{m.nav_home()}</DropdownMenu.Item>
 					<DropdownMenu.Item onSelect={leave}>{m.sign_out()}</DropdownMenu.Item>
 				{:else}
 					<DropdownMenu.Item onSelect={() => goto('/login')}>{m.sign_in()}</DropdownMenu.Item>
@@ -539,8 +534,20 @@
 					{/if}
 					{#if admin.length}
 						<Sidebar.Group>
-							<Sidebar.GroupLabel>{ADMIN ? m.nav_admin() : m.nav_manage()}</Sidebar.GroupLabel>
+							<Sidebar.GroupLabel>{m.nav_admin()}</Sidebar.GroupLabel>
 							{@render links(admin)}
+						</Sidebar.Group>
+					{:else if !ADMIN && isAdmin}
+						<!-- The pages' management: a dialog over the page, never a screen of its own. -->
+						<Sidebar.Group>
+							<Sidebar.GroupLabel>{m.nav_manage()}</Sidebar.GroupLabel>
+							<Sidebar.Menu>
+								<Sidebar.MenuItem>
+									<Sidebar.MenuButton onclick={() => (app.pagesPlan = true)} aria-haspopup="dialog" tooltipContent={m.nav_screens()}>
+										<FilesIcon /><span>{m.nav_screens()}</span>
+									</Sidebar.MenuButton>
+								</Sidebar.MenuItem>
+							</Sidebar.Menu>
 						</Sidebar.Group>
 					{/if}
 			</Sidebar.Content>
@@ -617,7 +624,7 @@
 				</div>
 				<!-- The admin's phone: requests to validate with Face ID, above everything. -->
 				<UpdateNotice />
-				{#if isAdmin}<PagesPlan />{/if}
+				{#if isAdmin}<PagesPlan /><NewPage />{/if}
 				{#if ADMIN}<AdminSessionWatch />{/if}
 				{#if !ADMIN}<BioNotice /><Validations />{/if}
 				{#if ADMIN && enrolling}

@@ -121,7 +121,6 @@
 	"nav_screens": "Pages",
 	"screens_shared": "Pages partagées",
 	"screens_mine": "Mes pages",
-	"screens_none": "Aucune page pour l'instant.",
 	"screen_new": "Nouvelle page",
 	"screen_title": "Titre",
 	"screen_shared": "Partagée (attribuable aux terminaux)",
@@ -138,7 +137,6 @@
 	"edit_page": "Modifier la page",
 	"edit_detailed": "Éditeur détaillé",
 	"page_new": "Nouvelle page",
-	"pages_plan": "Plan des pages",
 	"edit_heading": "Modification de la page",
 	"edit_save": "Enregistrer",
 	"edit_cancel": "Annuler",
@@ -195,10 +193,8 @@
 	"pack_without_report": "Non vérifié : pas de rapport d'accessibilité",
 	"packs_installed": "Packs installés",
 	"packs_none": "Aucun pack installé sur le serveur : seul Standard est disponible.",
-	"theme_choose": "Thème",
 	"theme_ardoise": "Ardoise",
 	"theme_contraste": "Contraste élevé",
-	"scheme_choose": "Clair ou sombre",
 	"scheme_auto": "Automatique (comme l'appareil)",
 	"scheme_light": "Clair",
 	"scheme_dark": "Sombre",
@@ -466,7 +462,6 @@
 	"add_search": "Rechercher un appareil ou une fonction…",
 	"add_none": "Aucune fonction trouvée.",
 	"element_is_hidden": "masqué",
-	"pages_intro": "Les pages de la maison, affichées sur tous les terminaux.",
 	"pages_count": [
 		{
 			"declarations": [
@@ -482,15 +477,10 @@
 			}
 		}
 	],
-	"wizard_theme": "Thème",
-	"wizard_aspect": "Aspect",
 	"wizard_layout": "Layout",
 	"wizard_title": "Titre",
 	"wizard_done": "(fait)",
-	"wizard_base_help": "Le thème intégré, vérifié pour l'accessibilité.",
-	"wizard_ardoise_help": "Gris ardoise, clair et sombre.",
-	"wizard_contraste_help": "Fort contraste (7:1).",
-	"wizard_fixed": "Le thème, l'aspect et le layout ne pourront plus être changés après la création.",
+	"wizard_fixed": "Le layout ne pourra plus être changé après la création.",
 	"wizard_back": "Retour",
 	"wizard_next": "Suivant",
 	"page_layout_grid_help": "Des cartes de tailles variées sur une grille.",
@@ -590,8 +580,6 @@
 	],
 	"catalog_deploy": "Déployer",
 	"catalog_do_update": "Mettre à jour",
-	"theme_unverified": "non vérifié",
-	"theme_unverified_help": "Ce thème n'a pas de rapport d'accessibilité : rien ne garantit qu'il soit utilisable par tous. Base l'est.",
 	"breadcrumb": "Fil d'Ariane",
 	"thing_breadcrumb": "Chemin de l'appareil",
 	"add_link": "Lien vers « {title} »",
@@ -647,9 +635,6 @@
 	"home_page_house": "Celle de la maison ({title})",
 	"home_page_first": "Première page par ordre alphabétique",
 	"home_page_help": "La page ouverte au démarrage de ce terminal.",
-	"home_page_house_label": "Page d'accueil de la maison",
-	"home_page_house_help": "Ouverte au démarrage des terminaux qui n'ont pas leur propre page d'accueil (réglée dans Terminaux).",
-	"home_page_saved": "Page d'accueil de la maison : {title}.",
 	"home_page_badge": "Accueil",
 	"nav_servers": "Serveurs",
 	"server_add_more": "Ajouter un serveur…",
@@ -1654,5 +1639,7 @@
 	"pages_plan_duplicated": "« {title} » copiée dans « {profile} ».",
 	"terminal_profile": "Profil",
 	"terminal_profile_default": "Par défaut",
-	"terminal_profile_help": "Seuls les profils du format de son écran sont proposés."
+	"terminal_profile_help": "Seuls les profils du format de son écran sont proposés.",
+	"page_new_profile": "Dans le profil {name} : thème {theme}, aspect {aspect}.",
+	"pages_plan_choose": "Choisissez une page pour l'ouvrir, la modifier ou la supprimer."
 }
