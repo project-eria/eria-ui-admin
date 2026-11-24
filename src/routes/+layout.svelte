@@ -46,7 +46,28 @@
 	import Notices from '#lib/Notices.svelte';
 	import { applyDisplay } from '#lib/display.svelte.ts';
 	import EyeIcon from '@lucide/svelte/icons/eye';
-	import { app, canManagePages, changeServer, currentServer, locate, showAspect, signOut, start, startPage, switchServer, themeOf } from '#lib/state.svelte.ts';
+	import {
+		app,
+		canEditProfile,
+		canManagePages,
+		canShowProfiles,
+		changeServer,
+		currentServer,
+		locate,
+		pagesOf,
+		profileOf,
+		PROFILE_FORMATS,
+		shownProfile,
+		showAspect,
+		signOut,
+		start,
+		startPage,
+		switchServer,
+		terminalProfile,
+		themeOf
+	} from '#lib/state.svelte.ts';
+	import { formatName } from '#lib/profiles.ts';
+	import MonitorSmartphoneIcon from '@lucide/svelte/icons/monitor-smartphone';
 	import Enroll from '#lib/Enroll.svelte';
 	import { client } from '#lib/client/eria.ts';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -101,9 +122,27 @@
 	const admin = $derived(
 		ADMIN ? (isAdmin ? adminLinks : adminLinks.filter((l) => coordinatorLinks.includes(l.href))) : isAdmin ? manageLinks : []
 	);
-	const pages = $derived(
-		ADMIN ? [] : app.pages.map((p, i) => ({ href: `/page/${p.id}`, label: () => p.title, icon: i === 0 ? HouseIcon : LayoutGridIcon }))
-	);
+	// The pages of the profile shown (every page with an older server), its start page first.
+	const profile = $derived(shownProfile());
+	const pages = $derived.by(() => {
+		if (ADMIN) return [];
+		const home = startPage()?.id;
+		const list = profile ? pagesOf(profile.id) : app.pages;
+		return [...list]
+			.sort((a, b) => Number(b.id === home) - Number(a.id === home))
+			.map((p) => ({ href: `/page/${p.id}`, label: () => p.title, icon: p.id === home ? HouseIcon : LayoutGridIcon }));
+	});
+	/** The page shown may be edited here: by a parent, or this terminal's owner (its profile). */
+	const canEditShown = $derived.by(() => {
+		const shown = app.pages.find((p) => p.id === page.params.id);
+		return !!shown && canEditProfile(profileOf(shown));
+	});
+	/** A parent shows another profile than this terminal's (to make or change it). */
+	const otherProfile = $derived(!!profile && profile.id !== terminalProfile()?.id);
+	function showProfile(id: string) {
+		app.shownProfile = id === terminalProfile()?.id ? '' : id;
+		void goto('/');
+	}
 	/** The other app's screens, not reachable from this one. */
 	const elsewhere = ADMIN ? [...manageLinks, { href: '/page' }] : adminLinks;
 	// eria-ui-admin shows nothing but the sign-in without the admin session,
@@ -121,6 +160,7 @@
 	);
 	// A screen under another one: a third crumb, its parent a link.
 	const subpages = [
+		{ href: '/terminals/profiles', label: m.nav_terminal_profiles },
 		{ href: '/rights/models', label: m.models_heading },
 		{ href: '/rights/simulator', label: m.rights_sim },
 		{ href: '/profiles/levels', label: m.levels_heading }
@@ -374,7 +414,7 @@
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				{#if signedIn}
-					{#if isAdmin && page.params.id && path.startsWith('/page/')}
+					{#if !ADMIN && page.params.id && path.startsWith('/page/') && canEditShown}
 						<!-- A theme page has no frame, hence no "Edit" button of its own. -->
 						<DropdownMenu.Item onSelect={() => goto(`/page/${page.params.id}?edit`)}>{m.edit_page()}</DropdownMenu.Item>
 					{/if}
@@ -443,6 +483,54 @@
 				</Sidebar.Menu>
 			</Sidebar.Header>
 			<Sidebar.Content>
+					{#if !ADMIN && canShowProfiles() && profile}
+						<!-- A parent on a desktop shows the other profiles, to make or change them. -->
+						<Sidebar.Group>
+							<Sidebar.GroupLabel id="shown-profile-label">{m.profile_shown()}</Sidebar.GroupLabel>
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Sidebar.MenuButton
+											{...props}
+											size="lg"
+											aria-describedby="shown-profile-label"
+											class={otherProfile ? 'border border-warning bg-warning/10' : 'border'}
+										>
+											<MonitorSmartphoneIcon />
+											<span class="grid min-w-0 text-start leading-tight">
+												<span class="truncate font-semibold">{profile.name}</span>
+												<span class="truncate text-xs text-muted-foreground">
+													{otherProfile ? m.profile_other() : m.profile_this_terminal()} · {formatName(profile.format)}
+												</span>
+											</span>
+											<ChevronsUpDownIcon class="ml-auto" />
+										</Sidebar.MenuButton>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="start" class="min-w-72">
+									<DropdownMenu.RadioGroup value={profile.id} onValueChange={(id) => id && showProfile(id)}>
+										{#each PROFILE_FORMATS as format (format)}
+											{@const list = app.terminalProfiles.filter((p) => p.format === format)}
+											{#if list.length}
+												<DropdownMenu.Label class="text-xs text-muted-foreground">{formatName(format)}</DropdownMenu.Label>
+												{#each list as p (p.id)}
+													<DropdownMenu.RadioItem value={p.id} class="gap-2">
+														<span class="break-words">{p.name}</span>
+														{#if p.id === terminalProfile()?.id}<span class="ml-auto rounded-full bg-muted px-2 text-xs">{m.profile_this_terminal()}</span>{/if}
+													</DropdownMenu.RadioItem>
+												{/each}
+											{/if}
+										{/each}
+									</DropdownMenu.RadioGroup>
+									</DropdownMenu.Content>
+							</DropdownMenu.Root>
+							{#if otherProfile}
+								<button class="mt-1 min-h-9 px-2 text-start text-sm text-muted-foreground underline group-data-[collapsible=icon]:hidden" onclick={() => showProfile('')}>
+									{m.profile_back()}
+								</button>
+							{/if}
+						</Sidebar.Group>
+					{/if}
 					{#if pages.length}
 						<Sidebar.Group>
 							<Sidebar.GroupLabel>{m.nav_house()}</Sidebar.GroupLabel>

@@ -1,6 +1,6 @@
 // App-wide reactive state, fed by the backend client.
 import { setLevelNames } from '#lib/levels.svelte.ts';
-import { client, OpError, type EnrollmentState, type Found, type Page, type Profile, type Resources, type SavedServer, type Service, type Terminal } from './client/eria';
+import { client, OpError, type EnrollmentState, type Found, type Page, type Profile, type ProfileFormat, type Resources, type SavedServer, type Service, type Terminal, type TerminalProfile } from './client/eria';
 import { proposedName } from './servers';
 import { setWidgetOptions } from '../widgets';
 import { applyAspect } from './themes';
@@ -37,6 +37,10 @@ export const app = $state({
 	fullscreen: false,
 	/** The map of the pages is open (App menu, Pages screen). */
 	pagesPlan: false,
+	/** Terminal profiles (sets of pages), the default one first. */
+	terminalProfiles: [] as TerminalProfile[],
+	/** The profile shown, chosen by a parent on a desktop ("" = this terminal's own). */
+	shownProfile: '',
 	loading: true,
 	error: '',
 	connected: false,
@@ -57,6 +61,29 @@ export const app = $state({
 
 /** Who may manage the pages: the parents (level ≤ 1, AUTH-DESIGN §3.6). */
 export const canManagePages = () => (app.me?.level ?? 9) <= 1;
+
+// --- Terminal profiles: sets of pages, one theme, one format (eria-auth termprofiles.go) ---
+
+export const DEFAULT_PROFILE = 'default';
+export const PROFILE_FORMATS: ProfileFormat[] = ['desktop', 'phone', 'tablet', 'wall-tablet', 'tv'];
+/** The profile a page belongs to (a page cached before profiles: the default one). */
+export const profileOf = (page: Page) => page.terminalProfile || DEFAULT_PROFILE;
+export const pagesOf = (profile: string) => app.pages.filter((p) => profileOf(p) === profile);
+export const profileById = (id: string) => app.terminalProfiles.find((p) => p.id === id);
+
+/** This terminal's profile: the one the admin gave it, when it fits its screen; else the default one. */
+export function terminalProfile(): TerminalProfile | undefined {
+	const given = profileById(app.terminal?.terminalProfile ?? '');
+	if (given && given.format === terminalType()) return given;
+	return profileById(DEFAULT_PROFILE) ?? app.terminalProfiles[0];
+}
+/** Parents on a desktop may show the other profiles, to make or change them. */
+export const canShowProfiles = () => canManagePages() && terminalType() === 'desktop';
+/** The profile whose pages are shown: the one a parent chose here, else this terminal's. */
+export const shownProfile = () => (canShowProfiles() ? profileById(app.shownProfile) : undefined) ?? terminalProfile();
+/** Who may change the pages of a profile: parents, and this terminal's owner for the profile given to it. */
+export const canEditProfile = (profile: string) =>
+	canManagePages() || (!!app.me && app.me.id === app.terminal?.owner && !!profile && app.terminal?.terminalProfile === profile);
 
 /** Deletes a page and the links other pages had to it (their navigation
  * elements, their groups of links), so no link leads nowhere. */
@@ -185,6 +212,7 @@ export function cancelServerChange() {
 function useResources(r: Resources) {
 	app.pages = r.pages;
 	app.homePage = r.homePage ?? '';
+	app.terminalProfiles = r.terminalProfiles ?? [];
 	app.themeErrors = { ...r.themeErrors };
 	for (const [id, manifest] of Object.entries(r.themes ?? {})) {
 		if (app.themes[id] === manifest) continue;
@@ -317,9 +345,13 @@ export async function signOut() {
 	app.me = null;
 }
 
-/** The page opened at start: this terminal's, else the house's, else the first
- * page by title; a start page deleted since is skipped. */
+/** The page opened at start, in the profile shown; a start page deleted since is skipped. */
 export function startPage(): Page | undefined {
-	const find = (id?: string) => (id ? app.pages.find((p) => p.id === id) : undefined);
-	return find(app.terminal?.homePage) ?? find(app.homePage) ?? app.pages[0];
+	// The shown profile's start page; for the default one, the terminal's or the
+	// house's former one; else its first page. Without profiles (an older server), every page.
+	const profile = shownProfile();
+	const pages = profile ? pagesOf(profile.id) : app.pages;
+	const find = (id?: string) => (id ? pages.find((p) => p.id === id) : undefined);
+	const former = !profile || profile.id === DEFAULT_PROFILE ? (find(app.terminal?.homePage) ?? find(app.homePage)) : undefined;
+	return find(profile?.homePage) ?? former ?? pages[0];
 }

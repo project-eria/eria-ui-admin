@@ -75,7 +75,7 @@ export type Element = {
 );
 
 /** A page (PLAN §5.000): a list of functions shown with the theme, aspect
- * and layout chosen at its creation; every page is on every terminal. */
+ * and layout chosen at its creation, in one terminal profile. */
 export interface Page {
 	id: string;
 	title: string;
@@ -86,6 +86,24 @@ export interface Page {
 	version: number;
 	elements: Element[];
 	options: Record<string, Record<string, unknown>>;
+	/** Its terminal profile, fixed at creation ("" or absent: the default one). */
+	terminalProfile?: string;
+}
+
+/** Formats of a terminal profile: desktop fits the window, the others are fixed. */
+export type ProfileFormat = 'desktop' | 'phone' | 'tablet' | 'wall-tablet' | 'tv';
+
+/** A terminal profile: a set of pages with its start page, one theme and
+ * aspect, for one format of screen; the admin gives each terminal one. */
+export interface TerminalProfile {
+	id: string;
+	name: string;
+	/** Format, theme and aspect are fixed at creation. */
+	format: ProfileFormat;
+	theme: string;
+	aspect: string;
+	/** One of its pages, "" = its first. */
+	homePage: string;
 }
 
 /** What the app shows (pushed by the server): every page, and the checked
@@ -98,6 +116,8 @@ export interface Resources {
 	themeErrors: Record<string, string>;
 	/** The house's start page, for terminals without their own ("" = none). */
 	homePage?: string;
+	/** The terminal profiles, the default one first. */
+	terminalProfiles?: TerminalProfile[];
 }
 
 /** This terminal, as the relay describes it (from auth's configuration). */
@@ -109,6 +129,10 @@ export interface Terminal {
 	detectedType: string;
 	/** Page opened at start; "" = the house's. */
 	homePage?: string;
+	/** The profile the admin gave it ("" = the default one). */
+	terminalProfile?: string;
+	/** Its owner (a phone's person, 0: none). */
+	owner?: number;
 }
 
 /** A terminal record in auth (eria-ui-admin, AUTH-DESIGN §1.2, §2.5). */
@@ -372,8 +396,24 @@ export interface ThingInfo {
 const key = (thing: string, property: string) => `${thing}\n${property}`;
 
 /** The relay's and auth's terminal (screen, detectedScreen) as the screens use it. */
-function toTerminal(t: { id: string; name: string; screen?: string; detectedScreen?: string; homePage?: string }): Terminal {
-	return { id: t.id, name: t.name, type: t.screen ?? '', detectedType: t.detectedScreen ?? '', homePage: t.homePage ?? '' };
+function toTerminal(t: {
+	id: string;
+	name: string;
+	screen?: string;
+	detectedScreen?: string;
+	homePage?: string;
+	terminalProfile?: string;
+	owner?: number;
+}): Terminal {
+	return {
+		id: t.id,
+		name: t.name,
+		type: t.screen ?? '',
+		detectedType: t.detectedScreen ?? '',
+		homePage: t.homePage ?? '',
+		terminalProfile: t.terminalProfile ?? '',
+		owner: t.owner ?? 0
+	};
 }
 
 export class EriaClient {
@@ -773,16 +813,17 @@ export class EriaClient {
 		return this.transport.call('admin_revoke_all', { pin });
 	}
 	/** Screen size ("" = detected) and start page of a terminal. */
-	async setScreen(id: string, screen: string, homePage: string) {
-		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage });
+	async setScreen(id: string, screen: string, homePage: string, terminalProfile = '') {
+		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage, terminalProfile });
 	}
-	/** Screen and start page of every terminal (auth's configuration). */
+	/** Screen, start page and profile of every terminal (auth's configuration). */
 	async screens(): Promise<Terminal[]> {
-		const c = await this.adminCall<{ terminals: { id: string; name: string; screen: string; detectedScreen: string; homePage: string }[] }>(
-			'GET',
-			'/v1/config'
-		);
-		return c.terminals.map(toTerminal);
+		return (await this.screenConfig()).terminals;
+	}
+	/** The terminals as above, and the terminal profiles to give them. */
+	async screenConfig(): Promise<{ terminals: Terminal[]; terminalProfiles: TerminalProfile[] }> {
+		const c = await this.adminCall<{ terminals: Parameters<typeof toTerminal>[0][]; terminalProfiles?: TerminalProfile[] }>('GET', '/v1/config');
+		return { terminals: c.terminals.map(toTerminal), terminalProfiles: c.terminalProfiles ?? [] };
 	}
 
 	/** One page: shared, or the profile's own. */
@@ -797,6 +838,18 @@ export class EriaClient {
 	/** Creates (no id) or updates a page (level 0); theme, aspect and layout stay as created. */
 	savePage(page: Omit<Page, 'id' | 'version'> & { id?: string; version?: number }): Promise<Page> {
 		return this.#request('savePage', { value: page });
+	}
+	/** Sets the start page of a terminal profile (who may write its pages). */
+	saveTerminalProfile(profile: TerminalProfile): Promise<TerminalProfile> {
+		return this.#request('saveTerminalProfile', { value: profile });
+	}
+	/** ERIA Admin: creates (no id) or renames a terminal profile. */
+	adminSaveTerminalProfile(profile: Omit<TerminalProfile, 'id' | 'homePage'> & { id?: string; homePage?: string }): Promise<TerminalProfile> {
+		return this.adminCall('POST', '/v1/terminal-profiles', profile);
+	}
+	/** ERIA Admin: deletes a terminal profile and its pages. */
+	async deleteTerminalProfile(id: string) {
+		await this.adminCall('DELETE', `/v1/terminal-profiles/${id}`);
 	}
 	async deletePage(id: string) {
 		await this.#request('deletePage', { value: id });

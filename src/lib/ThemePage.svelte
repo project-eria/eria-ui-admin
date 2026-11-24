@@ -3,10 +3,13 @@
 	// type its elements with their widgets, and answers its events. Sign-in,
 	// sign-out confirmation and saving stay with the app. In the page editor
 	// (`onPlace`), the page type is in edit mode and reports where an element goes.
+	// `frame`: a profile of another format shown on a desktop (a parent making
+	// it): the page at that format's size in a frame, instead of the whole window.
 	import { goto } from '$app/navigation';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-	import type { Page } from './client/eria';
-	import { app, signOut, terminalType } from './state.svelte.ts';
+	import type { Page, ProfileFormat } from './client/eria';
+	import { app, pagesOf, profileOf, signOut, terminalType } from './state.svelte.ts';
+	import { formatName, frameSize } from './profiles';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeBase, themeElement, withDefaults, type ThemeManifest } from './theme';
 	import { m } from './paraglide/messages.js';
@@ -16,7 +19,8 @@
 		manifest,
 		onPlace,
 		onAdd,
-		onSettings
+		onSettings,
+		frame
 	}: {
 		page: Page;
 		manifest: ThemeManifest;
@@ -25,20 +29,29 @@
 		onAdd?: (cell: unknown) => void;
 		/** The theme asks for an element's settings (edit mode). */
 		onSettings?: (element: string) => void;
+		/** Shown in a frame of this profile format (else the theme draws the whole window). */
+		frame?: ProfileFormat;
 	} = $props();
 	let box = $state<HTMLDivElement>();
 	let leaving = $state(false);
 
-	const tag = $derived(pageTag(manifest, terminalType(), page.layout)!);
+	const screen = $derived(frame ?? terminalType());
+	const size = $derived(frame ? frameSize(frame) : null);
+	// The frame shrinks to fit the window (a tablet or a TV on a computer screen).
+	let windowWidth = $state(0);
+	let windowHeight = $state(0);
+	const zoom = $derived(size ? Math.max(0.2, Math.min(1, (windowWidth - 320) / size.width, (windowHeight - 140) / size.height)) : 1);
+	const tag = $derived(pageTag(manifest, screen, page.layout)!);
 	const pageProps = $derived({
 		page,
 		// In edit mode the hidden ones too (marked `hidden`), to show and unhide them.
 		elements: page.elements.filter((e) => onPlace || !e.hidden).map((e) => themeElement(manifest, e, app.services, app.pages)),
 		options: withDefaults(manifest, 'page', page.options?.[manifest.id]),
 		themeOptions: withDefaults(manifest, 'theme', undefined),
-		terminal: terminalType(),
+		terminal: screen,
 		session: { signedIn: app.me != null && (app.me.level ?? 9) < 9, name: app.me?.name ?? '', level: app.me?.level ?? 9 },
-		pages: app.pages.map((p) => ({ id: p.id, title: p.title })),
+		// The pages a link may open: those of its profile.
+		pages: pagesOf(profileOf(page)).map((p) => ({ id: p.id, title: p.title })),
 		editing: onPlace !== undefined,
 		notices: visibleNotices()
 	});
@@ -53,8 +66,9 @@
 		return () => link.remove();
 	});
 
-	// The theme draws the whole window.
+	// The theme draws the whole window (not in a frame: the app's frame stays around).
 	$effect(() => {
+		if (frame) return;
 		app.fullscreen = true;
 		return () => (app.fullscreen = false);
 	});
@@ -88,9 +102,25 @@
 	});
 </script>
 
-<div bind:this={box}>
-	<svelte:element this={tag} {...pageProps}></svelte:element>
-</div>
+<svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
+{#if size && frame}
+	<div class="flex flex-col items-center gap-3 py-2">
+		<p class="rounded-full border bg-card px-3 py-1 text-sm">{m.profiles_framed({ format: formatName(frame), width: size.width, height: size.height })}</p>
+		<!-- The frame is the containing block of the page's fixed parts (translateZ); the page fills it. -->
+		<div
+			bind:this={box}
+			class="overflow-hidden rounded-[2rem] border-8 border-zinc-800 shadow-xl [transform:translateZ(0)]"
+			style="width: {size.width}px; height: {size.height}px; zoom: {zoom}"
+		>
+			<!-- ponytail: the theme's media queries still follow the window; a frame by iframe if they matter. -->
+			<svelte:element this={tag} {...pageProps} style="min-block-size: 100%; block-size: 100%"></svelte:element>
+		</div>
+	</div>
+{:else}
+	<div bind:this={box}>
+		<svelte:element this={tag} {...pageProps}></svelte:element>
+	</div>
+{/if}
 
 <AlertDialog.Root bind:open={leaving}>
 	<AlertDialog.Content>

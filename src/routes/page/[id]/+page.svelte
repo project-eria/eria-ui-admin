@@ -24,7 +24,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { client, OpError, type Element, type Page, type Service } from '#lib/client/eria.ts';
-	import { app, themeOf, canManagePages, deletePageAndLinks, terminalType } from '#lib/state.svelte.ts';
+	import { app, themeOf, canEditProfile, deletePageAndLinks, profileById, profileOf, terminalType } from '#lib/state.svelte.ts';
 	import {
 		actionable,
 		baseOf,
@@ -64,7 +64,13 @@
 	const elements = $derived((shown?.elements ?? []).filter((e) => editing || !e.hidden));
 	const columns = $derived(shown?.layout === 'columns');
 	const dirty = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(stored));
-	const canEdit = $derived(canManagePages());
+	// Parents, and this terminal's owner for the profile given to it.
+	const canEdit = $derived(!!stored && canEditProfile(profileOf(stored)));
+	// A page of a fixed-format profile, on a desktop: shown in a frame of that format.
+	const frame = $derived.by(() => {
+		const format = stored ? profileById(profileOf(stored))?.format : undefined;
+		return format && format !== 'desktop' && terminalType() === 'desktop' ? format : undefined;
+	});
 	// Base draws the page: Base pages, and theme pages whose theme failed to load.
 	const inBase = $derived(!shown?.theme || !manifest);
 
@@ -380,7 +386,7 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} />
+	<ThemePage page={draft ?? stored} {manifest} {frame} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} />
 	{#if preview && draft}
 		<!-- The app's edit bar over the theme (the same for every theme), beside the App menu. -->
 		<section aria-labelledby="edit-bar-heading" class="fixed right-44 bottom-4 left-4 z-50 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-card-foreground shadow-lg">

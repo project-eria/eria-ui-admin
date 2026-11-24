@@ -452,6 +452,8 @@ impl Channel {
             "themeErrors": errors,
             // the house's start page (each terminal may have its own)
             "homePage": manifest["homePage"],
+            // terminal profiles: sets of pages, the admin gives each terminal one
+            "terminalProfiles": manifest["terminalProfiles"],
         });
         self.store.write_cache("resources", &resources);
         if let Err(e) = self.app.emit("eria://resources", resources) {

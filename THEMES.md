@@ -93,9 +93,9 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | `page` | `{id, title, …}` |
 | `elements` | `[{id, type, name, label, deviceName, hidden, status (ok · offline · missing), options, spec?, reason?}]` — `label`: its own name ('' none), `deviceName`: its name without it; in edit mode the hidden elements come too (`hidden: true`) — `spec` is the widget picked for it; without one, `reason` says why (`missing`, `unsupported`): show the element as such |
 | `options`, `themeOptions` | this page's and the terminal's options, defaults applied |
-| `terminal` | the terminal type |
+| `terminal` | the terminal type; for a page of another terminal profile shown on a computer (a parent making it), that profile's format: the page is then drawn in a frame of that size, so it must fill its host (the app sets its `block-size`), not the window |
 | `session` | `{signedIn, name, level}` |
-| `pages` | `[{id, title}]` of every page, for the navigation |
+| `pages` | `[{id, title}]` of the pages of the same terminal profile, for the navigation |
 | `notices` | notifications for the person on the terminal, newest first (`Notice` in the SDK: `{id, source (admin · house · system), severity (info · warning · alert), title, body?, at, read, audience (all · profile), thing?, resolved?}` — `resolved`: date its cause went away, kept in the history); the app already filtered them (guests only get `audience: "all"`) |
 | `editing` | `true` when the page editor shows it (the admin's « Aperçu »): the page type may let the admin place the elements, and must not drive any device |
 

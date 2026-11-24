@@ -5,7 +5,8 @@
 	// code (RequestDialog), for a new terminal or one enrolled again. The fleet
 	// below says how each is doing; revoking them all takes the YubiKey. Each has a kind (fixed screen, personal phone, computer), a room
 	// for a fixed screen, a level floor, "this room only", an owner for a
-	// phone, and its screen size and start page, edited in a Sheet.
+	// phone, and its screen size, terminal profile (one of its screen's format)
+	// and start page, edited in a Sheet.
 	import { onMount } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -24,7 +25,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
-	import { client, type PendingRequest, type Profile, type Terminal, type TerminalRecord } from '#lib/client/eria.ts';
+	import { client, type PendingRequest, type Profile, type Terminal, type TerminalProfile, type TerminalRecord } from '#lib/client/eria.ts';
+	import { formatName } from '#lib/profiles.ts';
 	import { ago, levelLabel } from '#lib/time.ts';
 	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -37,6 +39,9 @@
 
 	type Row = TerminalRecord & { screen?: Terminal };
 	let terminals = $state<Row[]>([]);
+	// Terminal profiles (sets of pages, eria-auth): a terminal gets one of its screen's format.
+	let termProfiles = $state<TerminalProfile[]>([]);
+	const profileName = (t: Row) => termProfiles.find((p) => p.id === t.screen?.terminalProfile)?.name ?? m.terminal_profile_default();
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
 	let error = $state('');
@@ -55,7 +60,12 @@
 	let revokeBusy = $state(false);
 	// Sheet: the terminal edited and its draft.
 	let editing = $state<Row | null>(null);
-	let draft = $state({ name: '', type: 'fixed' as TerminalRecord['type'], zone: '', floor: 1, roomOnly: false, owner: 0, screen: '', home: '' });
+	let draft = $state({ name: '', type: 'fixed' as TerminalRecord['type'], zone: '', floor: 1, roomOnly: false, owner: 0, screen: '', home: '', profile: '' });
+	// The profiles of the screen chosen (else detected); another choice falls back to the default one.
+	const fitting = $derived(termProfiles.filter((p) => p.format === (draft.screen || editing?.screen?.detectedType)));
+	$effect(() => {
+		if (draft.profile && !fitting.some((p) => p.id === draft.profile)) draft.profile = '';
+	});
 	const houseHome = $derived(app.pages.find((p) => p.id === app.homePage));
 	let deleting = $state<Row | null>(null);
 
@@ -78,9 +88,10 @@
 
 	async function load() {
 		try {
-			const [records, screensOf, people, open] = await Promise.all([client.terminalRecords(), client.screens(), client.profiles(), client.enrollmentRequests()]);
+			const [records, config, people, open] = await Promise.all([client.terminalRecords(), client.screenConfig(), client.profiles(), client.enrollmentRequests()]);
 			requests = open;
-			terminals = records.map((t) => ({ ...t, screen: screensOf.find((s) => s.id === t.id) }));
+			termProfiles = config.terminalProfiles;
+			terminals = records.map((t) => ({ ...t, screen: config.terminals.find((s) => s.id === t.id) }));
 			profiles = people.filter((p) => (p.level ?? 9) > 0);
 			error = '';
 		} catch (e) {
@@ -98,7 +109,8 @@
 			roomOnly: editing.roomOnly,
 			owner: editing.owner ?? 0,
 			screen: editing.screen?.type ?? '',
-			home: editing.screen?.homePage ?? ''
+			home: editing.screen?.homePage ?? '',
+			profile: editing.screen?.terminalProfile ?? ''
 		};
 	}
 
@@ -115,7 +127,7 @@
 		};
 		try {
 			await client.updateTerminal(editing.id, settings);
-			if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home);
+			if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home, draft.profile);
 			status = m.terminal_saved({ name: settings.name });
 			editing = null;
 			await load();
@@ -243,6 +255,7 @@
 					<Table.Head>{m.terminal_col()}</Table.Head>
 					<Table.Head>{m.terminal_kind()}</Table.Head>
 					<Table.Head>{m.terminal_zone()}</Table.Head>
+					<Table.Head>{m.terminal_profile()}</Table.Head>
 					<Table.Head>{m.terminal_state()}</Table.Head>
 					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
@@ -258,6 +271,7 @@
 						</Table.Head>
 						<Table.Cell>{kindName(t.type)}</Table.Cell>
 						<Table.Cell>{t.zone || '—'}</Table.Cell>
+						<Table.Cell>{t.status === 'active' ? profileName(t) : '—'}</Table.Cell>
 						<Table.Cell>
 							{#if t.status === 'blocked'}
 								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
@@ -308,7 +322,7 @@
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={5} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={6} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
@@ -411,6 +425,14 @@
 								{#each screens as ty (ty)}<NativeSelect.Option value={ty}>{screenName(ty)}</NativeSelect.Option>{/each}
 							</NativeSelect.Root>
 							<Field.Description id="t-screen-help">{m.terminal_type_help()}</Field.Description>
+						</Field.Field>
+						<Field.Field>
+							<Field.Label for="t-profile">{m.terminal_profile()}</Field.Label>
+							<NativeSelect.Root id="t-profile" bind:value={draft.profile} class="w-full" aria-describedby="t-profile-help">
+								<NativeSelect.Option value="">{m.terminal_profile_default()}</NativeSelect.Option>
+								{#each fitting as p (p.id)}<NativeSelect.Option value={p.id}>{p.name} · {formatName(p.format)}</NativeSelect.Option>{/each}
+							</NativeSelect.Root>
+							<Field.Description id="t-profile-help">{m.terminal_profile_help()}</Field.Description>
 						</Field.Field>
 						<Field.Field>
 							<Field.Label for="t-home">{m.home_page()}</Field.Label>

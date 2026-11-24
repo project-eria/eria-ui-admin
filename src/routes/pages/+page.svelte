@@ -1,7 +1,8 @@
 <script lang="ts">
-	// Pages (admin, PLAN §5.000, design screen 6 of lot 21): every page of the
-	// house, shown on every terminal; and the wizard that creates one. Theme,
-	// aspect and layout are chosen here once and never change afterwards.
+	// Pages (admin, PLAN §5.000, design screen 6 of lot 21): the pages of the
+	// terminal profile shown, and the wizard that creates one in it (its theme
+	// and aspect are the profile's: only the layout and title are asked).
+	// Without profiles (an older server), every page and the whole wizard.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -16,7 +17,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type Page } from '#lib/client/eria.ts';
-	import { app } from '#lib/state.svelte.ts';
+	import { app, pagesOf, shownProfile, startPage } from '#lib/state.svelte.ts';
+	import { formatName } from '#lib/profiles.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { sizeOf } from '#lib/elements.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -42,11 +44,15 @@
 			void go(2);
 		}
 	});
-	// The house's start page, for terminals that have none of their own.
+	const profile = $derived(shownProfile());
+	const shown = $derived(profile ? pagesOf(profile.id) : app.pages);
+	const homeId = $derived(profile ? (startPage()?.id ?? '') : app.homePage);
+	// The profile's start page (the house's, with an older server).
 	let homeStatus = $state('');
 	async function setHome(id: string) {
 		try {
-			await client.setHomePage(id);
+			if (profile) await client.saveTerminalProfile({ ...profile, homePage: id });
+			else await client.setHomePage(id);
 			homeStatus = m.home_page_saved({ title: app.pages.find((p) => p.id === id)?.title ?? m.home_page_first() });
 		} catch (e) {
 			homeStatus = m.edit_failed({ detail: e instanceof Error ? e.message : String(e) });
@@ -93,6 +99,12 @@
 		title = '';
 		error = '';
 		open = true;
+		// In a profile: its theme and aspect, straight to the layout.
+		if (profile) {
+			chooseTheme(profile.theme);
+			themeAspect = profile.aspect;
+			void go(2);
+		}
 	}
 
 	function chooseTheme(id: string) {
@@ -117,7 +129,7 @@
 			return;
 		}
 		try {
-			const page = await client.savePage({ title, theme, aspect, layout, elements: [], options: {} });
+			const page = await client.savePage({ title, theme, aspect, layout, elements: [], options: {}, terminalProfile: profile?.id });
 			open = false;
 			await goto(`/page/${page.id}?edit`);
 		} catch (err) {
@@ -139,29 +151,31 @@
 <div class="flex flex-wrap items-end gap-2">
 	<div class="mr-auto grid gap-1">
 		<h1 class="text-2xl font-bold">{m.nav_screens()}</h1>
-		<p class="text-muted-foreground">{m.pages_intro()}</p>
+		<p class="text-muted-foreground">
+			{#if profile}{m.pages_plan_profile({ name: profile.name, format: formatName(profile.format) })} · {/if}{m.pages_intro()}
+		</p>
 	</div>
 	<Button variant="outline" onclick={() => (app.pagesPlan = true)}>{m.pages_plan()}</Button>
 	<Button onclick={start}><PlusIcon />{m.screen_new()}</Button>
 </div>
 <p class="sr-only" role="status">{homeStatus}</p>
 
-{#if app.pages.length > 0}
+{#if shown.length > 0}
 	<Field.Field class="max-w-md">
-		<Field.Label for="house-home">{m.home_page_house_label()}</Field.Label>
-		<NativeSelect.Root id="house-home" class="w-full" value={app.homePage} onchange={(e) => setHome(e.currentTarget.value)} aria-describedby="house-home-help">
+		<Field.Label for="house-home">{profile ? m.pages_plan_home() : m.home_page_house_label()}</Field.Label>
+		<NativeSelect.Root id="house-home" class="w-full" value={profile ? profile.homePage : app.homePage} onchange={(e) => setHome(e.currentTarget.value)} aria-describedby={profile ? undefined : "house-home-help"}>
 			<NativeSelect.Option value="">{m.home_page_first()}</NativeSelect.Option>
-			{#each app.pages as p (p.id)}<NativeSelect.Option value={p.id}>{p.title}</NativeSelect.Option>{/each}
+			{#each shown as p (p.id)}<NativeSelect.Option value={p.id}>{p.title}</NativeSelect.Option>{/each}
 		</NativeSelect.Root>
-		<Field.Description id="house-home-help">{m.home_page_house_help()}</Field.Description>
+		{#if !profile}<Field.Description id="house-home-help">{m.home_page_house_help()}</Field.Description>{/if}
 	</Field.Field>
 {/if}
 
-{#if app.pages.length === 0}
+{#if shown.length === 0}
 	<p class="text-muted-foreground">{m.screens_none()}</p>
 {:else}
 	<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-		{#each app.pages as p (p.id)}
+		{#each shown as p (p.id)}
 			<li>
 				<Card.Root class="relative h-full gap-3 py-4">
 					<Card.Content class="grid gap-3 px-4">
@@ -176,7 +190,7 @@
 							<span class="text-muted-foreground">{m.pages_count({ count: p.elements.length })}</span>
 						</div>
 						<ul class="flex flex-wrap gap-1.5" aria-label={m.page_fixed()}>
-							{#if p.id === app.homePage}<li><Badge>{m.home_page_badge()}</Badge></li>{/if}
+							{#if p.id === homeId}<li><Badge>{m.home_page_badge()}</Badge></li>{/if}
 							<li><Badge variant="secondary">{themeName(p.theme)}</Badge></li>
 							{#if p.theme && unverified(p.theme)}<li><Badge variant="outline" class="border-warning text-warning">{m.theme_unverified()}</Badge></li>{/if}
 							<li><Badge variant="secondary">{aspectName(p)}</Badge></li>
