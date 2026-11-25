@@ -1,5 +1,6 @@
 // What the « Ajouter un élément » window offers (PLAN lot 23): one entry per
-// device, ranked by family, with the functions the page's theme can draw,
+// device, by family or room, with the widgets of the page's theme for the
+// whole device and for each of its functions,
 // readable names and the device's state of the moment. Pure: no DOM, so the
 // Base window and a theme's own panel (Hex) show the same list.
 import type { Element, Property, Service } from '../client/eria';
@@ -44,15 +45,26 @@ export const familyName = (f: FamilyId): string =>
 
 export const familyOf = (capability: string): FamilyId => familyOfCapability[capability] ?? 'other';
 
-/** One way to add a device: the whole device, one property, action or event. */
+/** A widget that can draw an element, and whether it fits the slot's format. */
+export interface AddWidget {
+	tag: string;
+	name: string;
+	description?: string;
+	/** Drawn in the format of the slot being filled (else shown greyed). */
+	available: boolean;
+}
+
+/** One function of a device (a property, action or event), added as its own element. */
 export interface AddFunction {
 	id: string;
 	name: string;
 	/** The TD's identifier, shown small when the name had to be made from it. */
 	original?: string;
-	/** What one gets: « Un bouton », « Valeur seule, en % »… */
+	/** What it is: « Un réglage, en % »… */
 	hint: string;
 	element: Element;
+	/** Data widgets that draw it. */
+	widgets: AddWidget[];
 }
 
 export interface AddDevice {
@@ -61,10 +73,15 @@ export interface AddDevice {
 	family: FamilyId;
 	/** Capability, translated (« Lumière à variateur »). */
 	kind: string;
+	/** Rooms of its Thing (none: listed under « Sans pièce »). */
+	rooms: string[];
 	online: boolean;
 	/** Already on the page (adding it again stays possible). */
 	onPage: boolean;
 	service?: Service;
+	/** The whole device as one element; its device widgets (none: a device without type). */
+	element?: Element;
+	widgets: AddWidget[];
 	functions: AddFunction[];
 }
 
@@ -106,10 +123,16 @@ function propertyHint(schema: Property): string {
 	return m.add_hint_value() + unit;
 }
 
-/** Every device the page can show, and how many it can't (none of its functions). */
+/** What the « Ajouter » window adds: an element and the widget that draws it. */
+export type Added = { element: Element; widget: string };
+
+/** The widgets that draw an element, from the page's theme (or Base). */
+export type WidgetsOf = (e: Element, s: Service | undefined) => AddWidget[];
+
+/** Every device the page can show, and how many it can't (no widget for it nor its functions). */
 export function addable(
 	services: Service[],
-	drawable: (e: Element, s: Service) => boolean,
+	widgetsOf: WidgetsOf,
 	onPage: Element[],
 	capabilityName: (capability: string) => string
 ): { devices: AddDevice[]; hidden: number } {
@@ -117,9 +140,10 @@ export function addable(
 	let hidden = 0;
 	for (const s of services) {
 		const functions: AddFunction[] = [];
-		const add = (id: string, element: Element, n: { name: string; original?: string }, hint: string) =>
-			drawable(element, s) && functions.push({ id, ...n, hint, element });
-		add('whole', { id: '', type: 'service', thing: s.thing, capability: s.capability }, { name: m.add_whole() }, m.add_hint_whole());
+		const add = (id: string, element: Element, n: { name: string; original?: string }, hint: string) => {
+			const widgets = widgetsOf(element, s);
+			if (widgets.length) functions.push({ id, ...n, hint, element, widgets });
+		};
 		for (const [p, schema] of Object.entries(s.properties)) {
 			add(`p:${p}`, { id: '', type: 'property', thing: s.thing, name: p }, readable(p, schema.title), propertyHint(schema));
 		}
@@ -129,7 +153,9 @@ export function addable(
 		for (const [ev, event] of Object.entries(s.events ?? {})) {
 			add(`e:${ev}`, { id: '', type: 'event', thing: s.thing, name: ev }, readable(ev, event.title), m.add_hint_journal());
 		}
-		if (!functions.length) {
+		const element: Element = { id: '', type: 'service', thing: s.thing, capability: s.capability };
+		const widgets = widgetsOf(element, s);
+		if (!functions.length && !widgets.length) {
 			hidden++;
 			continue;
 		}
@@ -138,9 +164,12 @@ export function addable(
 			name: s.label,
 			family: familyOf(s.capability),
 			kind: capabilityName(s.capability),
+			rooms: s.rooms ?? [],
 			online: s.online,
 			onPage: onPage.some((e) => 'thing' in e && e.thing === s.thing),
 			service: s,
+			...(widgets.length ? { element } : {}),
+			widgets,
 			functions
 		});
 	}
@@ -195,8 +224,8 @@ const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 export function match(d: AddDevice, query: string): { device: boolean; fn?: string } {
 	const q = fold(query.trim());
 	if (!q) return { device: true };
-	const fn = d.functions.find((f) => f.id !== 'whole' && fold(f.name).includes(q));
-	const device = fold(d.name).includes(q) || fold(familyName(d.family)).includes(q) || fold(d.kind).includes(q) || !!fn;
+	const fn = d.functions.find((f) => fold(f.name).includes(q));
+	const device = fold(d.name).includes(q) || fold(familyName(d.family)).includes(q) || fold(d.kind).includes(q) || d.rooms.some((r) => fold(r).includes(q)) || !!fn;
 	return { device, fn: fn?.id };
 }
 
@@ -207,7 +236,19 @@ export function highlight(text: string, query: string): [string, string, string]
 	return at < 0 ? [text, '', ''] : [text.slice(0, at), text.slice(at, at + q.length), text.slice(at + q.length)];
 }
 
-/** Families present in a list, in their fixed order, with their counts. */
-export function families(devices: AddDevice[]): { id: FamilyId; name: string; count: number }[] {
-	return FAMILIES.map((id) => ({ id, name: familyName(id), count: devices.filter((d) => d.family === id).length })).filter((f) => f.count > 0);
+/** A device's rooms as listed; « Sans pièce » when it has none, « Pages » for the links. */
+export const roomsOf = (d: AddDevice): string[] => (d.family === 'pages' ? [familyName('pages')] : d.rooms.length ? d.rooms : [m.add_no_room()]);
+
+/** The groups of a list, by family (their fixed order) or by room (by name, « Sans pièce » and « Pages » last). */
+export function groups(devices: AddDevice[], by: 'family' | 'room'): { id: string; name: string; count: number }[] {
+	if (by === 'family') {
+		return FAMILIES.map((id) => ({ id: id as string, name: familyName(id), count: devices.filter((d) => d.family === id).length })).filter((f) => f.count > 0);
+	}
+	const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+	const last = [m.add_no_room(), familyName('pages')];
+	const names = [...new Set(devices.flatMap(roomsOf))].sort((a, b) => last.indexOf(a) - last.indexOf(b) || collator.compare(a, b));
+	return names.map((name) => ({ id: name, name, count: devices.filter((d) => roomsOf(d).includes(name)).length }));
 }
+
+/** Whether a device belongs to a group. */
+export const inGroup = (d: AddDevice, by: 'family' | 'room', id: string) => (by === 'family' ? d.family === id : roomsOf(d).includes(id));

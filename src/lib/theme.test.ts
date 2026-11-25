@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (p: string, s: string) => `${s}://localhost/${p}`, invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 import type { Page, Service } from './client/eria';
-import { accepts, elementSettings, groupLinks, layoutsOf, pagePlan, pageTag, themeElement, withDefaults, type ThemeManifest } from './theme';
+import { accepts, elementSettings, groupLinks, layoutsOf, pagePlan, pageTag, themeElement, widgetsFor, withDefaults, type ThemeManifest } from './theme';
 
 const manifest: ThemeManifest = {
 	id: 'hex',
@@ -150,4 +150,29 @@ test('the plan of the pages follows their navigation elements and groups of link
 		['home', true, ['salon', 'etage']],
 		['salon', false, []]
 	]);
+});
+
+test('widgets for an element: every one that accepts it, greyed out of the slot format', () => {
+	const m: ThemeManifest = {
+		id: 'hex',
+		name: 'Hex',
+		widgets: [
+			{ tag: 'hex-switch', accepts: [{ property: 'boolean' }], formats: ['hex'], name: { fr: 'Interrupteur', en: 'Switch' } },
+			{ tag: 'hex-row', accepts: [{ property: 'boolean' }], formats: ['rect'] },
+			{ tag: 'hex-any', accepts: [{ property: '*' }] },
+			{ tag: 'hex-light', accepts: [{ service: 'LightBasic' }] }
+		]
+	};
+	const s = { id: 's', thing: 't', capability: 'generic', label: '', online: true, properties: { on: { type: 'boolean' } }, actions: {} } as unknown as Service;
+	const got = widgetsFor(m, { id: '', type: 'property', thing: 't', name: 'on' }, s, 'hex', 'en');
+	expect(got.map((w) => [w.tag, w.name, w.available])).toEqual([
+		['hex-switch', 'Switch', true],
+		['hex-row', 'hex-row', false],
+		['hex-any', 'hex-any', true]
+	]);
+	// `writable`: a read-only property is not offered a setting.
+	expect(accepts({ property: 'boolean', writable: true }, { id: '', type: 'property', thing: 't', name: 'on' }, s)).toBe(true);
+	expect(accepts({ property: 'boolean', writable: true }, { id: '', type: 'property', thing: 't', name: 'on' }, { ...s, properties: { on: { type: 'boolean', readOnly: true } } } as unknown as Service)).toBe(false);
+	// No format (a page type without one): all of them.
+	expect(widgetsFor(m, { id: '', type: 'property', thing: 't', name: 'on' }, s, undefined, 'fr').every((w) => w.available)).toBe(true);
 });

@@ -38,14 +38,14 @@
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
-	import { accepts, elementSettings, pageTag, themeElement, type ThemeOption } from '#lib/theme.ts';
+	import { elementSettings, pageTag, themeElement, widgetsFor, type AddSlot, type ThemeOption } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ThemePage from '#lib/ThemePage.svelte';
 	import AddDialog from '#lib/add/AddDialog.svelte';
 	import IconPicker from '#lib/IconPicker.svelte';
-	import { addable, type AddDevice, type AddFunction } from '#lib/add/addable.ts';
+	import { addable, type AddFunction, type AddWidget, type Added } from '#lib/add/addable.ts';
 	import { choicesOf, widgetFor, type ChoiceEdit } from '../../../widgets';
 	import type { Variant } from '../../../widgets/base';
 
@@ -238,54 +238,83 @@
 	// --- "Add": every function the page's theme can show, per service ---
 
 	let adding = $state(false);
-	// Cell asked for by the theme's preview (an empty cell): the new element goes there.
-	let addCell = $state<unknown>(null);
-	const addAt = (cell: unknown) => {
-		addCell = cell;
+	// Slot asked for by the theme's preview (an empty cell, a zone): the new elements go there.
+	let addSlot = $state<AddSlot | null>(null);
+	const addAt = (slot: AddSlot) => {
+		addSlot = slot;
 		adding = true;
 	};
 	$effect(() => {
-		if (!adding) addCell = null;
+		if (!adding) addSlot = null;
 	});
 
-	/** Whether the page can draw this element: a Base widget, or one of its theme's. */
-	function drawable(e: Element, service: Service | undefined) {
-		if (!draft?.theme) return service ? (e.type === 'service' ? widgetFor(service) !== undefined : elementSpec(e, service) !== undefined) : false;
-		return (manifest?.widgets ?? []).some((w) => w.accepts.some((a) => accepts(a, e, service)));
+	/** Format of the slot being filled: the theme's word for it, else its page type's; none for Base. */
+	const addFormat = $derived(draft?.theme && manifest ? (addSlot?.format ?? manifest.pages?.find((p) => p.tag === pageTag(manifest!, terminalType(), draft!.layout))?.format) : undefined);
+	const formatWords = (f: string | undefined) => (f === 'hex' ? m.format_hex() : f === 'rect' ? m.format_rect() : f);
+
+	/** Base's name of a data widget. */
+	const baseNames: Record<string, () => string> = {
+		'eria-switch': m.widget_switch,
+		'eria-number': m.widget_number,
+		'eria-value': m.widget_value,
+		'eria-choice': m.widget_choice,
+		'eria-button': m.widget_button,
+		'eria-journal': m.widget_journal
+	};
+	/** The widgets that draw an element: its theme's, else Base's (one per element). */
+	function widgetsOf(e: Element, service: Service | undefined): AddWidget[] {
+		if (draft?.theme && manifest) return widgetsFor(manifest, e, service, addFormat, getLocale());
+		if (!service) return [];
+		const spec = e.type === 'service' ? widgetFor(service) : elementSpec(e, service);
+		if (!spec) return [];
+		return [{ tag: spec.tag, name: e.type === 'service' ? capabilityName(service.capability) : (baseNames[spec.tag]?.() ?? spec.tag), available: true }];
 	}
 
 	/** Devices and their functions, plus the links to pages when the theme draws them. */
 	const catalogue = $derived.by(() => {
 		if (!adding) return { devices: [], hidden: 0 };
-		const all = addable(app.services, drawable, list(), capabilityName);
+		const all = addable(app.services, widgetsOf, list(), capabilityName);
 		const theme = draft?.theme;
 		if (!theme) return all;
 		const links: AddFunction[] = [];
+		const link = (id: string, name: string, hint: string, element: Element) => {
+			const widgets = widgetsOf(element, undefined);
+			if (widgets.length) links.push({ id, name, hint, element, widgets });
+		};
 		// A group of links (accepts {app: "navigation-group"}): its pages are chosen in its settings.
-		const group: Element = { id: '', type: 'app', name: 'navigation-group', label: m.group_default(), options: { [theme]: { pages: [] } } };
-		if (drawable(group, undefined)) links.push({ id: 'group', name: m.add_group(), hint: m.add_group_hint(), element: group });
+		link('group', m.add_group(), m.add_group_hint(), { id: '', type: 'app', name: 'navigation-group', label: m.group_default(), options: { [theme]: { pages: [] } } });
 		// A link to one page (accepts {app: "navigation"}): one per other page.
 		for (const p of app.pages.filter((p) => p.id !== draft!.id)) {
-			const nav: Element = { id: '', type: 'app', name: 'navigation', label: p.title, options: { [theme]: { page: p.id } } };
-			if (drawable(nav, undefined)) links.push({ id: `page:${p.id}`, name: m.add_link({ title: p.title }), hint: '', element: nav });
+			link(`page:${p.id}`, m.add_link({ title: p.title }), '', { id: '', type: 'app', name: 'navigation', label: p.title, options: { [theme]: { page: p.id } } });
 		}
-		if (links.length) all.devices.push({ id: 'pages', name: m.add_links(), family: 'pages', kind: m.add_pages_kind(), online: true, onPage: false, functions: links });
+		if (links.length) all.devices.push({ id: 'pages', name: m.add_links(), family: 'pages', kind: m.add_pages_kind(), rooms: [], online: true, onPage: false, widgets: [], functions: links });
 		return all;
 	});
 
-	/** The element a function gives, with Base's defaults for a whole device. */
-	function newElement(fn: AddFunction, service: Service | undefined): Element {
-		let element: Element = { ...fn.element, id: newId() };
-		if (addCell !== null && draft!.theme) element.options = { ...element.options, [draft!.theme]: { ...element.options?.[draft!.theme], cell: addCell } };
-		if (service && element.type === 'service' && !draft!.theme) {
+	/** The element added: its widget forced in a theme (several may draw it), the slot's cell and
+	 * options for the first one, Base's defaults for a whole device. */
+	function newElement({ element: e, widget }: Added, first: boolean): Element {
+		let element: Element = { ...e, id: newId() };
+		const theme = draft!.theme;
+		if (theme) {
+			element.widget = widget;
+			const slot = addSlot && first ? { ...addSlot.options, ...(addSlot.cell !== null ? { cell: addSlot.cell } : {}) } : addSlot?.options;
+			if (slot) element.options = { ...element.options, [theme]: { ...element.options?.[theme], ...slot } };
+		}
+		const service = serviceOf(element, app.services);
+		if (service && element.type === 'service' && !theme) {
 			const variant = widgetFor(service)!.props.variant as Variant;
 			element = withBase(element, { variant, size: variantsOf(service)[variant]![0] });
 		}
 		return element;
 	}
-	/** The widget the function gives, for the window's preview: drawn by the theme, else by Base. */
-	const addPreview = (fn: AddFunction, d: AddDevice) =>
-		draft?.theme ? themePreview(newElement(fn, d.service)) : d.service ? elementSpec(newElement(fn, d.service), d.service) : undefined;
+	/** The widget an element gives, for the window's preview: drawn by the theme, else by Base. */
+	function addPreview(added: Added) {
+		const e = newElement(added, true);
+		if (draft?.theme) return themePreview(e);
+		const service = serviceOf(e, app.services);
+		return service ? elementSpec(e, service) : undefined;
+	}
 
 	// --- Group of links: checked pages, in the chosen order ---
 
@@ -355,13 +384,13 @@
 		document.getElementById(`ch-${by < 0 ? 'up' : 'down'}-${j}`)?.focus();
 	}
 
-	async function addElement(fn: AddFunction, d: AddDevice) {
-		const element = newElement(fn, d.service);
-		list().push(element);
+	async function addElements(added: Added[]) {
+		const elements = added.map((a, i) => newElement(a, i === 0));
+		list().push(...elements);
 		adding = false;
-		announce = m.card_added({ name: name(element) });
+		announce = elements.length === 1 ? m.card_added({ name: name(elements[0]) }) : m.add_added_many({ count: elements.length });
 		await tick();
-		document.getElementById(`set-${element.id}`)?.focus();
+		document.getElementById(`set-${elements[0].id}`)?.focus();
 	}
 </script>
 
@@ -539,12 +568,13 @@
 
 <AddDialog
 	bind:open={adding}
-	title={addCell !== null ? m.add_title_cell({ page: draft?.title ?? '' }) : m.add_title({ page: draft?.title ?? '' })}
+	title={addSlot && addSlot.cell !== null ? m.add_title_cell({ page: draft?.title ?? '' }) : m.add_title({ page: draft?.title ?? '' })}
 	devices={catalogue.devices}
 	hidden={catalogue.hidden}
 	theme={manifest?.name ?? 'Base'}
+	format={formatWords(addFormat)}
 	preview={addPreview}
-	onadd={addElement}
+	onadd={addElements}
 />
 
 <Sheet.Root open={target !== null} onOpenChange={(o) => !o && closeSettings()}>

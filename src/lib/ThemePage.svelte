@@ -11,7 +11,7 @@
 	import { app, pagesOf, profileOf, signOut, terminalType } from './state.svelte.ts';
 	import { formatName, frameSize } from './profiles';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
-	import { pageTag, themeBase, themeElement, withDefaults, type ThemeManifest } from './theme';
+	import { pageTag, themeBase, themeElement, withDefaults, type AddSlot, type ThemeManifest } from './theme';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -25,8 +25,8 @@
 		page: Page;
 		manifest: ThemeManifest;
 		onPlace?: (element: string, cell: unknown) => void;
-		/** A new element in `cell`: the app opens its « Ajouter » window. */
-		onAdd?: (cell: unknown) => void;
+		/** A new element in a slot: the app opens its « Ajouter » window. */
+		onAdd?: (slot: AddSlot) => void;
 		/** The theme asks for an element's settings (edit mode). */
 		onSettings?: (element: string) => void;
 		/** Shown in a frame of this profile format (else the theme draws the whole window). */
@@ -92,7 +92,8 @@
 			'eria-notices-read': (e) => markRead((e as CustomEvent<{ ids: string[] }>).detail.ids),
 			// Edit mode: an empty cell asks for a new element there.
 			'eria-add': (e) => {
-				onAdd?.((e as CustomEvent<{ cell: unknown }>).detail.cell);
+				const { cell = null, format, options } = (e as CustomEvent<Partial<AddSlot>>).detail ?? {};
+				onAdd?.({ cell, ...(typeof format === 'string' ? { format } : {}), ...(options && typeof options === 'object' ? { options } : {}) });
 			}
 		};
 		for (const [name, handler] of Object.entries(handlers)) el.addEventListener(name, handler);

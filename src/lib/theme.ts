@@ -27,10 +27,47 @@ export interface ThemeManifest {
 	icons?: string;
 	/** Page types; the versions of one layout share its `layout` id (default: their tag).
 	 * `options`: the element options offered on this page type only. */
-	pages?: { tag: string; layout?: string; terminals?: string[]; options?: string[] }[];
-	/** `options`: the element options this widget offers in its settings. */
-	widgets?: { tag: string; accepts: Accept[]; options?: string[] }[];
+	pages?: { tag: string; layout?: string; terminals?: string[]; options?: string[]; format?: string }[];
+	widgets?: ThemeWidget[];
 	options?: Record<'theme' | 'page' | 'element', Record<string, ThemeOption>>;
+}
+
+/** A widget a theme declares (THEMES.md, Widgets). */
+export interface ThemeWidget {
+	tag: string;
+	accepts: Accept[];
+	/** The element options it offers in its settings. */
+	options?: string[];
+	/** Name and description offered in the « Ajouter » window, per language: {fr, en}. */
+	name?: Record<string, string>;
+	description?: Record<string, string>;
+	/** Formats of slot it draws (`hex`, `rect`…); absent: every format. */
+	formats?: string[];
+}
+
+/** Where the « Ajouter » window puts the new element: what the page type said in `eria-add`. */
+export interface AddSlot {
+	cell: unknown;
+	/** Format of the slot; else the page type's `format`. */
+	format?: string;
+	/** This theme's options the new element starts with (Hex: `{zone: "bar"}`). */
+	options?: Record<string, unknown>;
+}
+
+/** Text of a theme, in the app's language. */
+export const localText = (text: Record<string, string> | undefined, locale: string) =>
+	text ? (text[locale] ?? text.fr ?? Object.values(text)[0] ?? '') : '';
+
+/** The theme's widgets that draw an element, with whether they draw the format (undefined: any). */
+export function widgetsFor(manifest: ThemeManifest, e: Element, service: Service | undefined, format: string | undefined, locale: string) {
+	return (manifest.widgets ?? [])
+		.filter((w) => w.accepts.some((a) => accepts(a, e, service)))
+		.map((w) => ({
+			tag: w.tag,
+			name: localText(w.name, locale) || w.tag,
+			description: localText(w.description, locale) || undefined,
+			available: !format || !w.formats || w.formats.includes(format)
+		}));
 }
 
 /** An option a theme declares; with a `label`, the page editor offers it where a widget or a
@@ -53,8 +90,9 @@ export function elementSettings(manifest: ThemeManifest, widget: string | undefi
 	return Object.entries(manifest.options?.element ?? {}).filter(([key, o]) => o.label && listed.has(key));
 }
 
-/** `choice`: a property whose schema offers values (`enum`, `oneOf`, an array of them). */
-export type Accept = { service?: string; property?: string; choice?: boolean; action?: boolean | string; event?: boolean | string; app?: string };
+/** `choice`: a property whose schema offers values (`enum`, `oneOf`, an array of them);
+ * `writable`: with `property`, only writable (true) or read-only (false) properties. */
+export type Accept = { service?: string; property?: string; writable?: boolean; choice?: boolean; action?: boolean | string; event?: boolean | string; app?: string };
 
 /** Terminal types, smallest to largest (PLAN §5.4). */
 const order = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
@@ -91,7 +129,7 @@ export function accepts(a: Accept, e: Element, service: Service | undefined): bo
 		case 'property': {
 			const schema = service?.properties[e.name];
 			if (a.choice !== undefined) return a.choice === true && schema !== undefined && !schema.readOnly && choicesOf(schema) !== undefined;
-			return a.property !== undefined && any(a.property, schema?.type);
+			return a.property !== undefined && any(a.property, schema?.type) && (a.writable === undefined || a.writable === (schema !== undefined && !schema.readOnly));
 		}
 		case 'action':
 			return a.action !== undefined && any(a.action, e.name);

@@ -66,8 +66,18 @@ where they live: [`src-tauri/keys/README.md`](src-tauri/keys/README.md).
 | `panels` | optional: a CSS file of the archive that dresses the app's panels over the theme's pages (see Panels) |
 | `preview` | optional: tag of the element that previews a widget in its frame (see Preview) |
 | `icons` | optional: tag of the theme's icon element (see Settings) |
-| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie; `options`: the element options offered on this page type only (see Settings) |
-| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}`, `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The first widget that accepts an element renders it, unless the page forces one; `options`: the element options it offers (see Settings) |
+| `pages` | page types, with the terminal types each version is made for (`watch`, `phone`, `tablet`, `wall-tablet`, `desktop`, `tv`); the versions of one layout share a `layout` id (default: their `tag`), offered when a page is created; the app picks the closest version of the page's layout, the larger on a tie; `options`: the element options offered on this page type only (see Settings); `format`: the format of its slots (see Widgets), unless `eria-add` says otherwise |
+| `widgets` | `accepts`: `{service: <capability>}`, `{property: <JSON type>}` (with `writable: true` or `false`: only writable or read-only properties), `{action: <name> or true}`, `{event: <name> or true}`, `{app: "navigation"}`, `{app: "navigation-group"}`, `{choice: true}` (a writable property whose schema offers values: `enum`, `oneOf` with `const` + `title`, or an array of them); `"*"` = any. The widget picked in the « Ajouter » window is kept on the element; otherwise the first one that accepts it renders it; `options`: the element options it offers (see Settings); `name`, `description` (`{fr, en}`): shown in the « Ajouter » window; `formats`: the slot formats it draws (`hex`, `rect`…; absent: every format) — see Widgets |
+
+### Widgets
+
+Three axes (PLAN §2.2): the **format** comes from the slot being filled (each slot has one format,
+named freely by the theme: Hex uses `hex`); **device widgets** accept a type of device (`{service: …}`),
+several per type if the theme likes; **data widgets** accept a type of value or action (`property`,
+`choice`, `action`, `event`), several per type too. The « Ajouter » window offers a typed device's
+widgets first, and « Détailler les fonctions » instead: one element per checked function, each with a
+data widget. A device no device widget accepts is only offered by its functions. Widgets whose
+`formats` don't include the slot's format are shown greyed, never picked.
 | `options` | declared per level (`theme`, `page`, `element`) with a `default`; a theme reads only its own options (`options.<id>` of pages and elements). An element option with a `label` (`{fr, en}`) is offered in the settings of the elements whose widget or page type lists it (see Settings) |
 
 ## SDK — `/_sdk/eria-widgets.js`
@@ -103,7 +113,7 @@ It dispatches (bubbling, composed) `eria-navigate {page}` to open a page,
 `eria-signin` to open the sign-in screen, `eria-notices-read {ids}` when the person marks
 notifications as read, by an explicit gesture only, never by opening or closing a panel (the app marks them read and gives `notices` back), `eria-signout` to sign out (the app asks for
 confirmation first) and, in edit mode, `eria-place {element, cell}`: the app saves `cell`
-in the element's options of the theme (`options.<id>.cell`) and gives the page back. What `cell` means is the page type's own (Hex: a cell of the nest for `hex-nest`, an anchor `[x, y]` in % of the room's image for `hex-room`). `eria-add {cell}` (edit mode) asks for a new element: the app opens its « Ajouter » window and gives the new element that `cell`. `eria-settings {element}` (edit mode) opens the app's settings panel of that element (see Settings); when it is removed there, the page type gets the page back without it and puts the focus back where it was.
+in the element's options of the theme (`options.<id>.cell`) and gives the page back. What `cell` means is the page type's own (Hex: a cell of the nest for `hex-nest`, an anchor `[x, y]` in % of the room's image for `hex-room`). `eria-add {cell, format?, options?}` (edit mode) asks for new elements: the app opens its « Ajouter » window, offers the widgets of that slot `format` (default: the page type's `format`), gives the first new element that `cell` and every one these theme `options` (Hex: `{zone: "bar"}`). `eria-settings {element}` (edit mode) opens the app's settings panel of that element (see Settings); when it is removed there, the page type gets the page back without it and puts the focus back where it was.
 
 A link to another page is an element `{type: "app", name: "navigation", label, options:
 {<id>: {page}}}`, offered in the editor's palette when a widget of the theme accepts

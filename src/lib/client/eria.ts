@@ -47,6 +47,8 @@ export interface Service {
 	actions: Record<string, Action>;
 	events?: Record<string, { title?: string }>;
 	can?: Can;
+	/** Rooms of its Thing (zones set by the admin). */
+	rooms?: string[];
 }
 
 export type Listener = (value: unknown) => void;

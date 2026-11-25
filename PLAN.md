@@ -114,6 +114,29 @@ Le widget ne touche jamais le réseau : il reçoit une poignée (`ThingHandle`) 
      « capacité → widget » actuelle des packs.
    - **Pas de correspondance manuelle des rôles** : un Thing dont la capacité n'est pas
      reconnue ne se pilote que par des widgets génériques (propriété, action, événement).
+   - **Organisation des widgets** (tranché le 2026-11-24, maquette « Ajouter un élément »
+     https://claude.ai/artifact/6ZiccoPtyBXJQ32ergFXqT) — trois axes :
+     - **Format** : chaque emplacement d'une page type a **un** format (`hex` ou `rect`
+       aujourd'hui, liste ouverte) ; chaque widget déclare les formats qu'il dessine.
+       L'éditeur ne propose que ceux du format de l'emplacement ; la personne ne choisit pas
+       le format. Base : rectangulaire en attendant (à revoir).
+     - **Widgets d'appareil** : liés à un type de service (capacité) ; **plusieurs par
+       type** possibles (galerie). Proposés en premier pour un appareil typé.
+     - **Widgets de données** (génériques) : liés à un type de valeur ou d'action
+       (booléen modifiable, nombre modifiable, lecture seule, liste de valeurs, action,
+       événement) ; plusieurs par type possibles (liste déroulante). Seuls choix pour un
+       appareil sans type ; pour un appareil typé, « Détailler les fonctions » à la place
+       du widget d'appareil : **un élément séparé par fonction cochée**.
+     - **Fenêtre « Ajouter »** : plusieurs dizaines d'appareils → recherche (nom, pièce,
+       type, fonctions), classement par **pièce** ou par **famille** (pastilles pour filtrer
+       sur l'autre), badge « Sur la page » (ajout répété possible, avec un autre widget) ;
+       widgets indisponibles dans le format montrés grisés.
+     - **Codé le 2026-11-24** (non commité, à essayer dans l'app) : contrat THEMES.md (`format` des
+       pages types, `name` / `description` / `formats` des widgets, `writable` dans `accepts`,
+       `eria-add {cell, format?, options?}`), widget choisi gardé sur l'élément ; pièces = zones du
+       Thing (`rooms` dans la liste des services d'eria-ui-server) ; Hex 0.9.0 tout en `hex` (la barre
+       de la page Pièce reste en mini-hexagones) + `hex-number`, `hex-value`, `hex-button`. Pas
+       encore de widget rectangulaire dans Hex (Journal, `hex-reading`, `hex-power`).
    - **Identité d'une cible** (2026-10-09) : **id du Thing + nom** (capacité, propriété, action
      ou événement), jamais l'adresse.
    - **Cible disparue** (2026-10-09) : l'emplacement garde sa place et affiche « introuvable »
