@@ -188,7 +188,7 @@
 	}
 	/** The element has options of its own (its widget's), beyond name and hidden. */
 	const hasOwn = (e: Element, service: Service | undefined) =>
-		(!!service && e.type === 'service' && !draft?.theme) ||
+		(!!service && e.type === 'service' && (!draft?.theme || actionable.has(service.capability))) ||
 		choiceRows(e, service).length > 0 ||
 		(!!draft?.theme && ((e.type === 'app' && e.name === 'navigation-group') || settingsOf(e).length > 0));
 	function cancelSettings() {
@@ -680,16 +680,17 @@
 							{/each}
 						</Field.Set>
 					{/if}
-					{#if actionable.has(service.capability)}
-						<Field.Field orientation="horizontal">
-							<Checkbox
-								id="el-confirm"
-								checked={base.confirm ?? service.capability === 'GarageDoor'}
-								onCheckedChange={(checked) => setBase({ confirm: checked })}
-							/>
-							<Field.Label for="el-confirm">{m.card_confirm()}</Field.Label>
-						</Field.Field>
-					{/if}
+				{/if}
+				{#if service && el.type === 'service' && actionable.has(service.capability)}
+					<!-- Every theme: Base asks in a dialog, Hex makes it a held (guarded) action. -->
+					<Field.Field orientation="horizontal">
+						<Checkbox
+							id="el-confirm"
+							checked={base.confirm ?? service.capability === 'GarageDoor'}
+							onCheckedChange={(checked) => setBase({ confirm: checked })}
+						/>
+						<Field.Label for="el-confirm">{m.card_confirm()}</Field.Label>
+					</Field.Field>
 				{/if}
 				{@const chRows = choiceRows(el, service)}
 				{#if chRows.length}
