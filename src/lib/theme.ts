@@ -231,7 +231,9 @@ const imported = new Map<string, Promise<unknown>>();
 export function importTheme(manifest: ThemeManifest): Promise<unknown> {
 	// Only once the app has installed the theme (Rust gives no other one): a
 	// failed import (404) is kept by the webview for the whole session.
-	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}`;
+	// The version in the URL: the webview keeps a module per URL for the whole
+	// session, so a newer theme received from the server would get the old one.
+	const url = `${themeBase()}${manifest.id}/${manifest.entry ?? 'index.js'}?v=${encodeURIComponent(manifest.version ?? '')}`;
 	let done = imported.get(url);
 	if (!done) {
 		done = import(/* @vite-ignore */ url);
