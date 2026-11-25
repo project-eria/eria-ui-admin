@@ -16,10 +16,11 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
@@ -173,9 +174,27 @@
 		else if (!confirm(m.edit_leave())) nav.cancel();
 	});
 
-	// --- settings of an element, in a Sheet: changes apply live to the draft ---
+	// --- settings of an element, in a full-screen dialog: changes go to the draft (the
+	// dialog covers the page, so only its preview shows them); Cancel puts the element back ---
 
 	let target = $state<number | null>(null);
+	let before: Element | null = null;
+	// Two tabs: what every element has (name, hidden), then what its widget adds.
+	let settingsTab = $state<'common' | 'own'>('common');
+	function openAt(i: number) {
+		before = $state.snapshot(list()[i]) as Element;
+		settingsTab = 'common';
+		target = i;
+	}
+	/** The element has options of its own (its widget's), beyond name and hidden. */
+	const hasOwn = (e: Element, service: Service | undefined) =>
+		(!!service && e.type === 'service' && !draft?.theme) ||
+		choiceRows(e, service).length > 0 ||
+		(!!draft?.theme && ((e.type === 'app' && e.name === 'navigation-group') || settingsOf(e).length > 0));
+	function cancelSettings() {
+		if (target !== null && before) list()[target] = before;
+		void closeSettings();
+	}
 	const setBase = (changes: BaseOptions) => {
 		const e = list()[target!];
 		list()[target!] = withBase(e, { ...baseOf(e), ...changes });
@@ -189,7 +208,7 @@
 	/** The theme's preview asked for an element's settings. */
 	const openSettings = (id: string) => {
 		const i = list().findIndex((e) => e.id === id);
-		if (i >= 0) target = i;
+		if (i >= 0) openAt(i);
 	};
 	async function closeSettings() {
 		const id = target !== null ? list()[target]?.id : undefined;
@@ -396,7 +415,7 @@
 
 {#snippet toolsOf(element: Element, i: number)}
 	<div class="flex gap-1">
-		<Button id="set-{element.id}" size="sm" variant="outline" class="flex-1" onclick={() => (target = i)}
+		<Button id="set-{element.id}" size="sm" variant="outline" class="flex-1" onclick={() => openAt(i)}
 			>{m.card_settings()}<span class="sr-only"> {name(element)}</span></Button
 		>
 		<Button id="up-{element.id}" size="icon-sm" variant="outline" aria-disabled={i === 0} aria-label={m.card_up_named({ name: name(element) })} onclick={() => move(i, -1)}
@@ -577,33 +596,47 @@
 	onadd={addElements}
 />
 
-<Sheet.Root open={target !== null} onOpenChange={(o) => !o && closeSettings()}>
-	<Sheet.Content side="right" class="overflow-y-auto">
+<!-- Closing otherwise than by « Valider » (Escape, ×) cancels. -->
+<Dialog.Root open={target !== null} onOpenChange={(o) => !o && cancelSettings()}>
+	<Dialog.Content class="top-0 left-0 flex h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-none">
 		{#if draft && target !== null && draft.elements[target]}
 			{@const el = draft.elements[target]}
 			{@const service = serviceOf(el, app.services)}
 			{@const base = baseOf(el)}
-			<Sheet.Header>
-				<Sheet.Title>{m.card_settings_of({ name: name(el) })}</Sheet.Title>
-				<Sheet.Description>{m.settings_live()}</Sheet.Description>
-			</Sheet.Header>
+			<Dialog.Header class="border-b p-4 pe-12">
+				<Dialog.Title>{m.card_settings_of({ name: name(el) })}</Dialog.Title>
+				<Dialog.Description>{m.settings_live()}</Dialog.Description>
+			</Dialog.Header>
 			{@const look = themePreview(el)}
+			<div class="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[20rem_minmax(0,1fr)] md:overflow-hidden">
 			{#if look}
 				<!-- The theme's preview: the widget in its frame, following the settings; never a control. -->
-				<figure class="mx-4 grid place-items-center rounded-lg border p-4" aria-label={m.settings_preview()} inert>
+				<figure class="m-4 grid place-items-center self-start overflow-hidden rounded-lg border p-4" aria-label={m.settings_preview()} inert>
 					<svelte:element this={look.tag} {...look.props}></svelte:element>
 				</figure>
 			{/if}
-			<Field.Group class="px-4">
+			{#snippet common()}
 				<Field.Field>
 					<Field.Label for="el-label">{m.card_label()}</Field.Label>
-					<Input id="el-label" bind:value={draft.elements[target].label} placeholder={service?.label} autocomplete="off" aria-describedby="el-label-help" />
+					<Input id="el-label" bind:value={() => draft!.elements[target!].label ?? '', (v) => (draft!.elements[target!].label = v)} placeholder={service?.label} autocomplete="off" aria-describedby="el-label-help" />
 					<Field.Description id="el-label-help">{m.card_label_help()}</Field.Description>
 				</Field.Field>
 				<Field.Field orientation="horizontal">
 					<Checkbox id="el-hidden" bind:checked={() => draft!.elements[target!].hidden ?? false, (v) => (draft!.elements[target!].hidden = v)} />
 					<Field.Label for="el-hidden">{m.element_hidden()}</Field.Label>
 				</Field.Field>
+			{/snippet}
+			<div class="p-4 md:overflow-y-auto {look ? 'md:col-start-2 md:max-w-3xl' : 'md:col-span-2 md:mx-auto md:w-full md:max-w-2xl'}">
+			{#if !hasOwn(el, service)}
+				<Field.Group>{@render common()}</Field.Group>
+			{:else}
+			<Tabs.Root bind:value={settingsTab}>
+				<Tabs.List>
+					<Tabs.Trigger value="common">{m.settings_tab_common()}</Tabs.Trigger>
+					<Tabs.Trigger value="own">{m.settings_tab_own()}</Tabs.Trigger>
+				</Tabs.List>
+				<Tabs.Content value="common"><Field.Group class="pt-4">{@render common()}</Field.Group></Tabs.Content>
+				<Tabs.Content value="own"><Field.Group class="pt-4">
 				{#if service && el.type === 'service' && !draft.theme}
 					{@const variants = variantsOf(service)}
 					{@const variant = base.variant ?? (Object.keys(variants)[0] as Variant)}
@@ -789,14 +822,21 @@
 						{/if}
 					{/each}
 				{/if}
-			</Field.Group>
-			<Sheet.Footer class="flex-row justify-between">
+				</Field.Group></Tabs.Content>
+			</Tabs.Root>
+			{/if}
+			</div>
+			</div>
+			<Dialog.Footer class="m-0 flex-row justify-between rounded-none px-6 py-4">
 				<Button variant="outline" class="border-destructive text-destructive" onclick={remove}>{m.card_remove()}</Button>
-				<Button onclick={closeSettings}>{m.close_dialog()}</Button>
-			</Sheet.Footer>
+				<div class="flex gap-2">
+					<Button variant="outline" onclick={cancelSettings}>{m.edit_cancel()}</Button>
+					<Button onclick={closeSettings}>{m.card_apply()}</Button>
+				</div>
+			</Dialog.Footer>
 		{/if}
-	</Sheet.Content>
-</Sheet.Root>
+	</Dialog.Content>
+</Dialog.Root>
 
 <AlertDialog.Root bind:open={deleting}>
 	<AlertDialog.Content>
