@@ -326,6 +326,13 @@ export interface ThingHandle {
 	observe(property: string, listener: Listener): () => void;
 	/** Calls back with each occurrence of an event; returns the unsubscribe. */
 	subscribe(event: string, listener: Listener): () => void;
+	/**
+	 * Calls back with the set point of a property (the value an app asked for, kept by
+	 * eria-ui-server until the real state reaches it), then each change; undefined when
+	 * there is none. Only for a property the widget observes. Optional: absent from
+	 * older apps and from the themes' mocks.
+	 */
+	observeSetpoint?(property: string, listener: Listener): () => void;
 }
 
 type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
@@ -334,6 +341,7 @@ type Push =
 	| { push: 'welcome'; profile: Profile | null; terminal: Terminal; level: number; signedIn: boolean; outside?: boolean }
 	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
+	| { push: 'setpoint'; thing: string; property: string; value?: unknown }
 	| { push: 'event'; thing: string; event: string; value: unknown }
 	| { push: 'online'; thing: string; online: boolean }
 	| { push: 'things-changed' | 'contexts-changed' | 'notices-changed' }
@@ -424,6 +432,8 @@ export class EriaClient {
 	#listeners = new Map<string, Set<Listener>>();
 	#eventListeners = new Map<string, Set<Listener>>();
 	#values = new Map<string, unknown>();
+	#setpoints = new Map<string, unknown>();
+	#setpointListeners = new Map<string, Set<Listener>>();
 	#handles = new Map<string, ThingHandle>();
 	/** Commands allowed with a confirmation, "thing/kind/name" (from the services' can). */
 	#confirms = new Set<string>();
@@ -478,6 +488,8 @@ export class EriaClient {
 			on<Push>('eria://push', (msg) => this.#receive(msg));
 			on<boolean>('eria://connection', (connected) => {
 				this.onConnection(connected);
+				// The server sends the set points again with the observations.
+				if (!connected) for (const k of [...this.#setpoints.keys()]) this.#setpoint(k, undefined);
 				if (connected) this.#observeAll();
 			});
 			on<Found[]>('eria://servers', (servers) => this.onServers(servers));
@@ -973,7 +985,8 @@ export class EriaClient {
 				},
 				invoke: (name, value) => this.#command('invoke', id, name, value),
 				observe: (p, l) => this.observe(id, p, l),
-				subscribe: (e, l) => this.subscribe(id, e, l)
+				subscribe: (e, l) => this.subscribe(id, e, l),
+				observeSetpoint: (p, l) => this.observeSetpoint(id, p, l)
 			};
 			this.#handles.set(id, handle);
 		}
@@ -998,6 +1011,28 @@ export class EriaClient {
 				this.#follow('unobserve', thing, property);
 			}
 		};
+	}
+
+	/** Calls back with the set point of a property, then each change (undefined: none). */
+	observeSetpoint(thing: string, property: string, listener: Listener): () => void {
+		const k = key(thing, property);
+		let set = this.#setpointListeners.get(k);
+		if (!set) {
+			set = new Set();
+			this.#setpointListeners.set(k, set);
+		}
+		set.add(listener);
+		listener(this.#setpoints.get(k));
+		return () => {
+			set.delete(listener);
+			if (set.size === 0 && this.#setpointListeners.get(k) === set) this.#setpointListeners.delete(k);
+		};
+	}
+
+	#setpoint(k: string, value: unknown) {
+		if (value === undefined) this.#setpoints.delete(k);
+		else this.#setpoints.set(k, value);
+		this.#setpointListeners.get(k)?.forEach((l) => l(value));
 	}
 
 	/** Calls back with each occurrence of a Thing's event; returns the unsubscribe. */
@@ -1054,6 +1089,11 @@ export class EriaClient {
 				const k = key(thing, property);
 				this.#values.set(k, value);
 				this.#listeners.get(k)?.forEach((l) => l(value));
+				break;
+			}
+			case 'setpoint': {
+				const { thing, property, value } = msg as { thing: string; property: string; value?: unknown };
+				this.#setpoint(key(thing, property), value);
 				break;
 			}
 			case 'event': {

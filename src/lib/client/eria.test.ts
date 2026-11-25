@@ -54,6 +54,25 @@ test('observations are shared, cached and sent again at each connection', async 
 	expect(rust.requests).toEqual([{ op: 'observe', thing: 'urn:t', name: 'temp' }]);
 });
 
+test('set points: pushed by the server, cleared by it or when the connection drops', async () => {
+	const rust = fakeRust();
+	const client = new EriaClient(rust.transport);
+	await client.start();
+	const seen: unknown[] = [];
+	const lamp = client.thing('urn:l');
+	lamp.observe('brightness', () => {});
+	lamp.observeSetpoint!('brightness', (v) => seen.push(v));
+
+	rust.emit('eria://push', { push: 'setpoint', thing: 'urn:l', property: 'brightness', value: 70 });
+	const late: unknown[] = [];
+	lamp.observeSetpoint!('brightness', (v) => late.push(v));
+	rust.emit('eria://push', { push: 'setpoint', thing: 'urn:l', property: 'brightness' }); // reached
+	rust.emit('eria://push', { push: 'setpoint', thing: 'urn:l', property: 'brightness', value: 20 });
+	rust.emit('eria://connection', false);
+	expect(seen).toEqual([undefined, 70, undefined, 20, undefined]);
+	expect(late).toEqual([70, undefined, 20, undefined]); // a late widget gets the current one
+});
+
 test('commands go through the channel; errors keep their type', async () => {
 	const rust = fakeRust((req) =>
 		req.op === 'write' ? { error: { type: 'refused', message: 'read-only property' } } : { result: '2026-10-05T19:26:45+02:00' }

@@ -135,6 +135,19 @@ The props of the matching Base widget (`thing`, `schemas`, `label`, `online`, `v
 (its element options). Commands go through `this.act()` / the `thing` handle only: a theme
 has no network access (the app's CSP allows `connect-src ipc:` only).
 
+Besides `values` (the real state of each watched property), an `EriaWidget` keeps:
+
+- `setpoints`: the set point of each watched property while the real state has not reached it —
+  the value an app asked for, kept and pushed by eria-ui-server to every terminal, cleared once
+  reached or after the device's delay (ERIA Admin › Droits, 30 s by default). Absent: none,
+  including for commands from automations or wall switches. Draw « 30 → 70 % » from
+  `values` and `setpoints` (Hex DESIGN.md, control hexagon).
+- `sending`: a command of this widget is on its way (`run()`/`act()` awaiting the Thing's
+  answer) — the « Envoyée » state; the answer ends it, a failure also fires `eria-error`.
+
+A `thing` handle without `observeSetpoint` (an older app, a theme's mock) just leaves
+`setpoints` empty.
+
 ### Errors
 
 A failed command makes its widget dispatch `eria-error {label, message, type}` (bubbling,

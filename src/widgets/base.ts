@@ -29,7 +29,9 @@ export class EriaWidget extends LitElement {
 		viewonly: { type: Boolean, reflect: true },
 		variant: {},
 		confirm: { type: Boolean },
-		values: { state: true }
+		values: { state: true },
+		setpoints: { state: true },
+		sending: { state: true }
 	};
 
 	declare thing?: ThingHandle;
@@ -46,6 +48,11 @@ export class EriaWidget extends LitElement {
 	/** Ask before running the main command (garage door...). */
 	declare confirm: boolean;
 	declare values: Record<string, unknown>;
+	/** Set point of each watched property while the real state has not reached it
+	 * (asked by any app, kept by eria-ui-server); absent: none. */
+	declare setpoints: Record<string, unknown>;
+	/** A command of this widget is on its way (sent, no answer yet): « Envoyée ». */
+	declare sending: boolean;
 
 	#unsubscribe: (() => void)[] = [];
 	#pending?: () => Promise<unknown>;
@@ -60,6 +67,8 @@ export class EriaWidget extends LitElement {
 		this.variant = 'full';
 		this.confirm = false;
 		this.values = {};
+		this.setpoints = {};
+		this.sending = false;
 	}
 
 	/** Commands can't be sent: Thing offline, or read-only profile. */
@@ -98,9 +107,15 @@ export class EriaWidget extends LitElement {
 		for (const name of this.watched()) {
 			const set = (v: unknown) => (this.values = { ...this.values, [name]: v });
 			if (this.schemaOf(name).observable === false) {
-				this.run(async () => set(await thing.read(name)));
+				thing.read(name).then(set, (e) => this.#fail(e)); // a read, not a command: not « sending »
 			} else {
 				this.#unsubscribe.push(thing.observe(name, set));
+				const setpoint = (v: unknown) => {
+					const { [name]: _, ...rest } = this.setpoints;
+					this.setpoints = v === undefined ? rest : { ...rest, [name]: v };
+				};
+				const stop = thing.observeSetpoint?.(name, setpoint);
+				if (stop) this.#unsubscribe.push(stop);
 			}
 		}
 	}
@@ -111,13 +126,20 @@ export class EriaWidget extends LitElement {
 
 	/** Runs a command; a failure becomes an `eria-error` event. */
 	protected async run(command: () => Promise<unknown>) {
+		this.sending = true;
 		try {
 			await command();
 		} catch (e) {
-			const type = (e as { type?: unknown })?.type;
-			const detail: WidgetErrorDetail = { label: this.label, message: e instanceof Error ? e.message : String(e), type: typeof type === 'string' ? type : undefined };
-			this.dispatchEvent(new CustomEvent('eria-error', { detail, bubbles: true, composed: true }));
+			this.#fail(e);
+		} finally {
+			this.sending = false;
 		}
+	}
+
+	#fail(e: unknown) {
+		const type = (e as { type?: unknown })?.type;
+		const detail: WidgetErrorDetail = { label: this.label, message: e instanceof Error ? e.message : String(e), type: typeof type === 'string' ? type : undefined };
+		this.dispatchEvent(new CustomEvent('eria-error', { detail, bubbles: true, composed: true }));
 	}
 
 	/** Invokes an action, after confirmation when the widget asks for it. */
