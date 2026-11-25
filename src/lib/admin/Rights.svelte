@@ -37,6 +37,7 @@
 	let open = $state<ThingRights | null>(null);
 	let shownState = $state(''); // '' = normal, else the state whose overrides are edited
 	let zones = $state('');
+	let setpointDelay = $state(''); // seconds, empty = the default
 
 	// Adoption (piste 8): the rooms a device says it is installed in, read
 	// on the coordinator (its devices' room: tags, through the inventory),
@@ -163,6 +164,7 @@
 		open = t;
 		shownState = '';
 		zones = t.zones.join(', ');
+		setpointDelay = t.setpointTimeout ? String(t.setpointTimeout) : '';
 	}
 
 	function setLevel(t: ThingRights, key: string, i: number, value: number) {
@@ -505,6 +507,14 @@
 						<Field.Label for="r-zones">{m.rights_zones()}</Field.Label>
 						<Input id="r-zones" bind:value={zones} aria-describedby="r-zones-help" autocomplete="off" />
 						<Field.Description id="r-zones-help">{m.rights_zones_help()}</Field.Description>
+					</Field.Field>
+					<Button type="submit" variant="outline">{m.profile_save()}</Button>
+				</form>
+				<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setSetpointTimeout(t.id, Number(setpointDelay) || 0), m.rights_setpoint_saved()); }}>
+					<Field.Field class="min-w-60 flex-1">
+						<Field.Label for="r-setpoint">{m.rights_setpoint()}</Field.Label>
+						<Input id="r-setpoint" type="number" min="0" max="3600" step="1" inputmode="numeric" placeholder="30" bind:value={setpointDelay} aria-describedby="r-setpoint-help" autocomplete="off" />
+						<Field.Description id="r-setpoint-help">{m.rights_setpoint_help()}</Field.Description>
 					</Field.Field>
 					<Button type="submit" variant="outline">{m.profile_save()}</Button>
 				</form>

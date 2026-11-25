@@ -199,6 +199,8 @@ export interface ThingRights {
 	seenTypes: string[];
 	functions: string[];
 	zones: string[];
+	/** Seconds eria-ui-server keeps a set point the real state has not reached; 0 = its default (30 s). */
+	setpointTimeout?: number;
 	adopted: boolean;
 	seen: number;
 	rules: Record<string, Rule>;
@@ -722,6 +724,10 @@ export class EriaClient {
 	}
 	async setZones(id: string, zones: string[]) {
 		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/zones`, zones);
+	}
+	/** How long a set point of the Thing waits for the real state, in seconds (0 = default). */
+	async setSetpointTimeout(id: string, seconds: number) {
+		await this.adminCall('PUT', `/v1/things/${encodeURIComponent(id)}/setpoint-timeout`, seconds);
 	}
 	/** The admin's rule of a function, or the override of a state; null: back to the default. */
 	async setRule(id: string, key: string, rule: Rule | null, state = '') {
