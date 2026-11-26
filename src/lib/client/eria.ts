@@ -106,7 +106,12 @@ export interface TerminalProfile {
 	aspect: string;
 	/** One of its pages, "" = its first. */
 	homePage: string;
+	/** What its terminals are for (CONTEXT-PAGES-DESIGN §4.1); by default from the format. */
+	role?: TerminalRole;
 }
+
+export type TerminalRole = 'personal' | 'room' | 'shared' | 'task';
+
 
 /** What the app shows (pushed by the server): every page, and the checked
  * themes they use. */

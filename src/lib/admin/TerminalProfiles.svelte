@@ -16,7 +16,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import { client, type ProfileFormat, type TerminalProfile } from '#lib/client/eria.ts';
+	import { client, type ProfileFormat, type TerminalProfile, type TerminalRole } from '#lib/client/eria.ts';
 	import { app, DEFAULT_PROFILE, pagesOf, PROFILE_FORMATS } from '#lib/state.svelte.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { formatHelp, formatName } from '#lib/profiles.ts';
@@ -51,6 +51,7 @@
 	function newProfile() {
 		name = '';
 		format = 'phone';
+		role = '';
 		theme = themes[0]?.id ?? '';
 		aspect = '';
 		error = '';
@@ -63,7 +64,7 @@
 		e.preventDefault();
 		if (!name.trim()) return void (error = m.edit_title_required());
 		try {
-			await client.adminSaveTerminalProfile({ name: name.trim(), format, theme, aspect });
+			await client.adminSaveTerminalProfile({ name: name.trim(), format, theme, aspect, ...(role ? { role } : {}) });
 			status = name.trim();
 			creating = false;
 			await load();
@@ -75,11 +76,17 @@
 	// --- rename, delete ---
 	let renaming = $state<TerminalProfile | null>(null);
 	let newName = $state('');
+	let newRole = $state<TerminalRole>('room');
+	// What its terminals are for (CONTEXT-PAGES-DESIGN §4.1): '' = the format's default.
+	let role = $state<TerminalRole | ''>('');
+	const ROLES: TerminalRole[] = ['personal', 'room', 'shared', 'task'];
+	const roleName = (r: TerminalRole | undefined) =>
+		({ personal: m.profiles_role_personal, room: m.profiles_role_room, shared: m.profiles_role_shared, task: m.profiles_role_task })[r ?? 'room']();
 	async function rename(e: SubmitEvent) {
 		e.preventDefault();
 		if (!renaming || !newName.trim()) return;
 		try {
-			await client.adminSaveTerminalProfile({ ...renaming, name: newName.trim() });
+			await client.adminSaveTerminalProfile({ ...renaming, name: newName.trim(), role: newRole });
 			status = newName.trim();
 			renaming = null;
 			await load();
@@ -116,6 +123,7 @@
 		<Table.Row>
 			<Table.Head>{m.profiles_name()}</Table.Head>
 			<Table.Head>{m.profiles_format()}</Table.Head>
+			<Table.Head>{m.profiles_role()}</Table.Head>
 			<Table.Head>{m.profiles_theme()}</Table.Head>
 			<Table.Head>{m.profiles_home()}</Table.Head>
 			<Table.Head><span class="sr-only">{m.more()}</span></Table.Head>
@@ -130,10 +138,11 @@
 					<span class="block text-sm text-muted-foreground">{m.profiles_pages({ count: pagesOf(p.id).length })}</span>
 				</Table.Cell>
 				<Table.Cell>{formatName(p.format)}</Table.Cell>
+				<Table.Cell>{roleName(p.role)}</Table.Cell>
 				<Table.Cell>{themeLabel(p)}</Table.Cell>
 				<Table.Cell>{homeTitle(p)}</Table.Cell>
 				<Table.Cell class="text-end whitespace-nowrap">
-					<Button variant="outline" size="sm" onclick={() => ((renaming = p), (newName = p.name), (error = ''))}>{m.profiles_rename()}<span class="sr-only"> {p.name}</span></Button>
+					<Button variant="outline" size="sm" onclick={() => ((renaming = p), (newName = p.name), (newRole = p.role ?? 'room'), (error = ''))}>{m.profiles_rename()}<span class="sr-only"> {p.name}</span></Button>
 					{#if p.id !== DEFAULT_PROFILE}
 						<Button variant="outline" size="sm" class="border-destructive text-destructive" onclick={() => (deleting = p)}>{m.profiles_delete()}<span class="sr-only"> {p.name}</span></Button>
 					{/if}
@@ -169,6 +178,14 @@
 					{/each}
 				</RadioGroup.Root>
 			</Field.Set>
+			<Field.Field>
+				<Field.Label for="profile-role">{m.profiles_role()}</Field.Label>
+				<NativeSelect.Root id="profile-role" class="w-full" bind:value={role} aria-describedby="profile-role-help">
+					<NativeSelect.Option value="">{m.profiles_role_auto()}</NativeSelect.Option>
+					{#each ROLES as r (r)}<NativeSelect.Option value={r}>{roleName(r)}</NativeSelect.Option>{/each}
+				</NativeSelect.Root>
+				<Field.Description id="profile-role-help">{m.profiles_role_help()}</Field.Description>
+			</Field.Field>
 			<div class="grid gap-4 sm:grid-cols-2">
 				<Field.Field>
 					<Field.Label for="profile-theme">{m.profiles_theme()}</Field.Label>
@@ -199,6 +216,13 @@
 			<Field.Field>
 				<Field.Label for="profile-rename">{m.profiles_name()}</Field.Label>
 				<Input id="profile-rename" bind:value={newName} required autocomplete="off" />
+			</Field.Field>
+			<Field.Field>
+				<Field.Label for="profile-rerole">{m.profiles_role()}</Field.Label>
+				<NativeSelect.Root id="profile-rerole" class="w-full" bind:value={newRole} aria-describedby="profile-rerole-help">
+					{#each ROLES as r (r)}<NativeSelect.Option value={r}>{roleName(r)}</NativeSelect.Option>{/each}
+				</NativeSelect.Root>
+				<Field.Description id="profile-rerole-help">{m.profiles_role_help()}</Field.Description>
 			</Field.Field>
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (renaming = null)}>{m.edit_cancel()}</Button>
