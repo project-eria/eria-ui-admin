@@ -8,6 +8,7 @@
 	import '../app.css';
 	import '../widgets';
 	import { onMount } from 'svelte';
+	import { getVersion } from '@tauri-apps/api/app';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import HouseIcon from '@lucide/svelte/icons/house';
@@ -197,6 +198,41 @@
 	// Display options of this terminal: open from the app menu (theme pages) or the sidebar.
 	let displayOpen = $state(false);
 	onMount(() => applyDisplay());
+
+	// The App menu shows the UI's version, and (app only) looks for a newer one on demand.
+	let uiVersion = $state('');
+	type UpdateCheck = { state: 'idle' | 'checking' | 'none' | 'ready' | 'failed'; version?: string; detail?: string };
+	let update = $state<UpdateCheck>({ state: 'idle' });
+	onMount(() => {
+		getVersion().then((v) => (uiVersion = v), () => {}); // none in the browser (pretend house)
+		if (!ADMIN) client.updateReady().then((v) => v && (update = { state: 'ready', version: v }), () => {});
+	});
+	/** The menu stays open: its item says what happened, and installs once a version is ready. */
+	async function checkUpdate(e: Event) {
+		e.preventDefault();
+		if (update.state === 'checking') return;
+		if (update.state === 'ready') {
+			return void client.installUpdate().catch((err: unknown) => (update = { state: 'failed', detail: err instanceof Error ? err.message : String(err) }));
+		}
+		update = { state: 'checking' };
+		try {
+			const v = await client.checkUpdate();
+			update = v ? { state: 'ready', version: v } : { state: 'none' };
+		} catch (err) {
+			update = { state: 'failed', detail: err instanceof Error ? err.message : String(err) };
+		}
+	}
+	const updateText = $derived(
+		update.state === 'checking'
+			? m.update_checking()
+			: update.state === 'none'
+				? m.update_none({ version: uiVersion })
+				: update.state === 'ready'
+					? m.update_install_version({ version: update.version ?? '' })
+					: update.state === 'failed'
+						? m.update_check_failed({ detail: update.detail ?? '' })
+						: m.update_check()
+	);
 
 	// eria-ui-admin: the server of the coordinator in use, typed when not found.
 	let typedServer = $state('');
@@ -401,7 +437,11 @@
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content side="top" align="end" class="min-w-56">
-			{#if app.terminal}<DropdownMenu.Label class="font-mono">{m.this_terminal({ code: app.terminal.name })}</DropdownMenu.Label>{/if}
+			{#if uiVersion}<DropdownMenu.Label class="font-mono">{m.ui_version({ name: title(), version: uiVersion })}</DropdownMenu.Label>{/if}
+			{#if !ADMIN && uiVersion}
+				<DropdownMenu.Item onSelect={checkUpdate} aria-disabled={update.state === 'checking' ? 'true' : undefined}>{updateText}</DropdownMenu.Item>
+				<span role="status" class="sr-only">{update.state === 'idle' ? '' : updateText}</span>
+			{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
 				<DropdownMenu.Item onSelect={() => (displayOpen = true)}>{m.display_options()}</DropdownMenu.Item>

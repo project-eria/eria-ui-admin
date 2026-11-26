@@ -53,6 +53,30 @@ fn install_update(app: tauri::AppHandle) -> Result<(), String> {
     };
 }
 
+/// « Rechercher une mise à jour »: eria-ui-server reads the coordinator now, then the
+/// release goes through the usual checks (signed descriptor, higher version, the
+/// package's sha256). The version ready to install, none when up to date.
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle, channel: State<'_, Arc<Channel>>, store: State<'_, Arc<Store>>) -> Result<Option<String>, String> {
+    let reply = channel.inner().clone().request(json!({ "op": "checkRelease" })).await;
+    if let Some(message) = reply["error"]["message"].as_str() {
+        return Err(message.to_string());
+    }
+    #[cfg(desktop)]
+    {
+        let release = reply["result"].clone();
+        if let (false, Some(server)) = (release.is_null(), store.server()) {
+            update::consider(app.clone(), server, release).await;
+        }
+        Ok(app.state::<Arc<update::Updates>>().ready())
+    }
+    #[cfg(mobile)]
+    {
+        let _ = (app, store);
+        Ok(None)
+    }
+}
+
 #[tauri::command]
 async fn request(req: Value, channel: State<'_, Arc<Channel>>) -> Result<Value, ()> {
     Ok(channel.inner().clone().request(req).await)
@@ -645,6 +669,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             update_ready,
             install_update,
+            check_update,
             request,
             server,
             set_server,

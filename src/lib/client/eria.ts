@@ -470,6 +470,13 @@ export class EriaClient {
 	async installUpdate() {
 		await this.transport.call('install_update');
 	}
+	/** « Rechercher une mise à jour »: the server asks the coordinator now; the version
+	 * ready to install (also told through onUpdate), null when up to date. */
+	async checkUpdate(): Promise<string | null> {
+		const version = await this.transport.call<string | null>('check_update');
+		if (version) this.onUpdate(version);
+		return version;
+	}
 	/** Connected through the outer eria-ui-server (from the VPN, AUTH-DESIGN §2.3). */
 	onOutside: (outside: boolean) => void = () => {};
 	/** Whether this terminal is enrolled with auth. */
