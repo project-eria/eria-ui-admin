@@ -5,7 +5,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import type { Can, Element, Page, Service } from './client/eria';
 import type { ThemeElement } from '../sdk';
 import { actionSpec, choicesOf, editChoices, eventSpec, propertySpec, widgetFor, type Choice, type ChoiceEdit } from '../widgets';
-import { denied, elementName, serviceOf } from './elements';
+import { baseOf, denied, elementName, serviceOf } from './elements';
 
 /** What a theme declares (theme.json), as far as the app reads it. */
 export interface ThemeManifest {
@@ -27,7 +27,9 @@ export interface ThemeManifest {
 	icons?: string;
 	/** Page types; the versions of one layout share its `layout` id (default: their tag).
 	 * `options`: the element options offered on this page type only. */
-	pages?: { tag: string; layout?: string; terminals?: string[]; options?: string[]; format?: string }[];
+	/** `rules`: the page type places by the rules itself (CONTEXT-PAGES-DESIGN §2.3): it gets every
+	 * element with its `rules` and the rule shown; else the app gives only the rule's elements. */
+	pages?: { tag: string; layout?: string; terminals?: string[]; options?: string[]; format?: string; rules?: boolean }[];
 	widgets?: ThemeWidget[];
 	options?: Record<'theme' | 'page' | 'element', Record<string, ThemeOption>>;
 }
@@ -179,6 +181,7 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 		label: e.label ?? '',
 		deviceName: elementName({ ...e, label: undefined }, services),
 		hidden: e.hidden ?? false,
+		...(baseOf(e).rules ? { rules: baseOf(e).rules } : {}),
 		status: e.type === 'app' ? 'ok' : !service ? 'missing' : service.online ? 'ok' : 'offline',
 		options: withDefaults(manifest, 'element', e.options?.[manifest.id])
 	};

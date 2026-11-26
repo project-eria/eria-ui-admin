@@ -48,13 +48,19 @@
 	const zoom = $derived(size ? Math.max(0.2, Math.min(1, (windowWidth - 320) / size.width, (windowHeight - 140) / size.height)) : 1);
 	const tag = $derived(pageTag(manifest, screen, page.layout)!);
 	const rule = $derived(ruleOf(page));
+	// A page type that places by the rules gets every element and filters itself (lot C).
+	const byRules = $derived(manifest.pages?.find((p) => p.tag === tag)?.rules === true);
 	const pageProps = $derived({
 		page,
 		// In edit mode the hidden ones too (marked `hidden`), to show and unhide them.
 		// Hidden ones and those the person has no right on at all: in edit mode only. Only the
 		// elements of the rule shown (CONTEXT-PAGES-DESIGN §2.2), or of the rule previewed.
 		elements: page.elements
-			.filter((e) => (onPlace ? previewRule === 'all' || inRule(e, previewRule) : !e.hidden && !denied(e, app.services) && inRule(e, rule)))
+			.filter((e) =>
+				onPlace
+					? byRules || previewRule === 'all' || inRule(e, previewRule)
+					: !e.hidden && !denied(e, app.services) && (byRules || inRule(e, rule))
+			)
 			.map((e) => themeElement(manifest, e, app.services, app.pages)),
 		options: withDefaults(manifest, 'page', page.options?.[manifest.id]),
 		themeOptions: withDefaults(manifest, 'theme', undefined),

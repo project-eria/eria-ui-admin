@@ -64,6 +64,9 @@ export interface ThemeElement {
 	deviceName?: string;
 	/** Hidden on the page: only given in edit mode. */
 	hidden?: boolean;
+	/** The page's rules it appears under (CONTEXT-PAGES-DESIGN §2.2); absent: fixed. Given to a page
+	 * type that places by the rules (`rules: true` in theme.json), with the page's `rule`. */
+	rules?: string[];
 	status: 'ok' | 'offline' | 'missing';
 	/** This theme's options of the element. */
 	options: Record<string, unknown>;
