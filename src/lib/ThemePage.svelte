@@ -13,6 +13,7 @@
 	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeBase, themeElement, withDefaults, type AddSlot, type ThemeManifest } from './theme';
 	import { denied } from './elements';
+	import { situation } from './situation.svelte.ts';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -55,7 +56,9 @@
 		// The pages a link may open: those of its profile.
 		pages: pagesOf(profileOf(page)).map((p) => ({ id: p.id, title: p.title })),
 		editing: onPlace !== undefined,
-		notices: visibleNotices()
+		notices: visibleNotices(),
+		// The rule of the home page's content shown (CONTEXT-PAGES-DESIGN §3); lot B filters with it.
+		rule: situation.shown?.id ?? 'default'
 	});
 
 	// The theme dresses the app's panels opened over its page (THEMES.md, Panels): CSS only.

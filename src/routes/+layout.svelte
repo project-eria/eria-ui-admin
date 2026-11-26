@@ -83,6 +83,7 @@
 	import Validations from '#lib/Validations.svelte';
 	import BioNotice from '#lib/BioNotice.svelte';
 	import UpdateNotice from '#lib/UpdateNotice.svelte';
+	import { contextName, ignoreFor, resume, ruleName, situation } from '#lib/situation.svelte.ts';
 	import NewPage from '#lib/NewPage.svelte';
 	import PagesPlan from '#lib/PagesPlan.svelte';
 	import AdminSessionWatch from '#lib/AdminSessionWatch.svelte';
@@ -222,6 +223,18 @@
 			update = { state: 'failed', detail: err instanceof Error ? err.message : String(err) };
 		}
 	}
+	// The home page's content chosen by the context (CONTEXT-PAGES-DESIGN §3): its rule and the active contexts.
+	const shownRule = $derived(ruleName(situation.shown));
+	const activesText = $derived(
+		situation.actives === null
+			? m.situation_unknown()
+			: situation.actives.length
+				? m.situation_actives({ list: situation.actives.map(contextName).join(', ') })
+				: m.situation_none()
+	);
+	const ignoringUntil = $derived(
+		situation.ignoreUntil > Date.now() ? new Date(situation.ignoreUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+	);
 	const updateText = $derived(
 		update.state === 'checking'
 			? m.update_checking()
@@ -441,6 +454,25 @@
 			{#if !ADMIN && uiVersion}
 				<DropdownMenu.Item onSelect={checkUpdate} aria-disabled={update.state === 'checking' ? 'true' : undefined}>{updateText}</DropdownMenu.Item>
 				<span role="status" class="sr-only">{update.state === 'idle' ? '' : updateText}</span>
+			{/if}
+			{#if !ADMIN && situation.shown}
+				<DropdownMenu.Separator />
+				<DropdownMenu.Label>
+					{m.situation_label({ rule: shownRule })}
+					<span class="block font-normal text-muted-foreground">{activesText}</span>
+				</DropdownMenu.Label>
+				{#if ignoringUntil}
+					<DropdownMenu.Item onSelect={resume}>{m.situation_resume({ time: ignoringUntil })}</DropdownMenu.Item>
+				{:else if situation.shown.id !== 'incident'}
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger>{m.situation_ignore()}</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent>
+							{#each [15, 60, 180] as minutes (minutes)}
+								<DropdownMenu.Item onSelect={() => ignoreFor(minutes)}>{m.situation_ignore_for({ minutes })}</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
+				{/if}
 			{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Group>
@@ -664,6 +696,8 @@
 				</div>
 				<!-- The admin's phone: requests to validate with Face ID, above everything. -->
 				<UpdateNotice />
+				<!-- Said at each switch of the home page's content (never at start). -->
+				<p role="status" class="sr-only">{situation.announce}</p>
 				{#if !ADMIN && isAdmin}<PagesPlan /><NewPage />{/if}
 				{#if ADMIN}<AdminSessionWatch />{/if}
 				{#if !ADMIN}<BioNotice /><Validations />{/if}

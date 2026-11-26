@@ -342,6 +342,7 @@ type Push =
 	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
 	| { push: 'setpoint'; thing: string; property: string; value?: unknown }
+	| { push: 'situation'; actives: string[] | null; incident: import('../situation').Incident | null }
 	| { push: 'event'; thing: string; event: string; value: unknown }
 	| { push: 'online'; thing: string; online: boolean }
 	| { push: 'things-changed' | 'contexts-changed' | 'notices-changed' }
@@ -447,6 +448,8 @@ export class EriaClient {
 	onThingsChanged: () => void = () => {};
 	/** The notifications changed (new, resolved, read elsewhere): re-read them. */
 	onNoticesChanged: () => void = () => {};
+	/** Active contexts and incident, for the choice of the home page's content (situation.svelte.ts). */
+	onSituation: (situation: import('../situation').Situation) => void = () => {};
 	/** Channel state, for the "reconnecting" notice. */
 	onConnection: (connected: boolean) => void = () => {};
 	/** Servers found on the LAN. */
@@ -1120,6 +1123,11 @@ export class EriaClient {
 			case 'notices-changed':
 				this.onNoticesChanged();
 				break;
+			case 'situation': {
+				const { actives, incident } = msg as { actives: string[] | null; incident: import('../situation').Incident | null };
+				this.onSituation({ actives, incident });
+				break;
+			}
 		}
 	}
 }
