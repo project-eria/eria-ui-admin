@@ -22,8 +22,9 @@ export interface Rule {
 	id: string;
 	label: string;
 	when: string[];
-	/** Shown as a sleep screen (the fixed terminals in Absence, lot D). */
+	/** Shown as a sleep screen instead of the page (the fixed terminals in Absence), with this sentence. */
 	sleep?: boolean;
+	sleepText?: string;
 }
 
 export const DEFAULT_RULE: Rule = { id: 'default', label: 'Par défaut', when: [] };

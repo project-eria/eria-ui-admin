@@ -25,7 +25,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { client, OpError, type Element, type Page, type Service } from '#lib/client/eria.ts';
-	import { app, themeOf, canEditProfile, deletePageAndLinks, profileById, profileOf, terminalType } from '#lib/state.svelte.ts';
+	import { app, themeOf, canEditProfile, deletePageAndLinks, profileById, profileOf, startPage, terminalType } from '#lib/state.svelte.ts';
 	import {
 		actionable,
 		baseOf,
@@ -42,7 +42,7 @@
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
-	import { contextName, ruleName, ruleOf } from '#lib/situation.svelte.ts';
+	import { contextName, ruleName, ruleOf, situation } from '#lib/situation.svelte.ts';
 	import { elementSettings, pageTag, themeElement, widgetsFor, type AddSlot, type ThemeOption } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -511,6 +511,13 @@
 	{/if}
 {:else if shown}
 	<p class="sr-only" role="status">{announce}</p>
+	{#if !editing && ruleOf(shown) === 'incident' && situation.incident}
+		<!-- An incident (CONTEXT-PAGES-DESIGN §3): the page shows its response actions under this banner. -->
+		<p role="alert" class="mb-3 rounded-lg border-2 border-destructive bg-destructive/15 p-3 font-bold">
+			{m.incident_banner({ title: situation.incident.title, time: new Date(situation.incident.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}
+			{#if situation.incident.body}<span class="block font-normal">{situation.incident.body}</span>{/if}
+		</p>
+	{/if}
 
 	{#if editing && draft}
 		<h1 class="sr-only">{shown.title}</h1>
@@ -668,7 +675,8 @@
 					<Checkbox id="el-hidden" bind:checked={() => draft!.elements[target!].hidden ?? false, (v) => (draft!.elements[target!].hidden = v)} />
 					<Field.Label for="el-hidden">{m.element_hidden()}</Field.Label>
 				</Field.Field>
-				{#if draftRules.length}
+				<!-- Pages with rules, and the home page (its Incident actions, CONTEXT-PAGES-DESIGN §2.1). -->
+				{#if draftRules.length || draft?.id === startPage()?.id}
 					{@const own = baseOf(draft!.elements[target!]).rules}
 					<Field.Set>
 						<Field.Legend variant="label">{m.rules_appears()}</Field.Legend>
@@ -678,7 +686,7 @@
 						</Field.Field>
 						<Field.Description id="el-always-help">{m.rules_always_help()}</Field.Description>
 						{#if own}
-							{#each [...draftRules, { id: 'default', label: m.situation_default(), when: [] }] as r (r.id)}
+							{#each [...draftRules, { id: 'default', label: m.situation_default(), when: [] }, { id: 'incident', label: m.situation_incident(), when: [] }] as r (r.id)}
 								<Field.Field orientation="horizontal">
 									<Checkbox
 										id="el-rule-{r.id}"

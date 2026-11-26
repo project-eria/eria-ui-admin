@@ -13,7 +13,7 @@
 	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeBase, themeElement, withDefaults, type AddSlot, type ThemeManifest } from './theme';
 	import { denied, inRule } from './elements';
-	import { ruleOf } from './situation.svelte.ts';
+	import { ruleOf, situation } from './situation.svelte.ts';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -71,7 +71,9 @@
 		editing: onPlace !== undefined,
 		notices: visibleNotices(),
 		// The rule of the page's content shown (CONTEXT-PAGES-DESIGN §3).
-		rule: onPlace ? previewRule : rule
+		rule: onPlace ? previewRule : rule,
+		// The alert behind the Incident rule: its cause, for the page's centre and banner.
+		incident: !onPlace && rule === 'incident' ? situation.incident : null
 	});
 
 	// The theme dresses the app's panels opened over its page (THEMES.md, Panels): CSS only.

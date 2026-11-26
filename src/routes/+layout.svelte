@@ -225,6 +225,15 @@
 	}
 	// The home page's content chosen by the context (CONTEXT-PAGES-DESIGN §3): its rule and the active contexts.
 	const shownRule = $derived(ruleName(situation.shown));
+	// The sleep screen of a rule (not while editing a page or signing in).
+	const sleeping = $derived(!ADMIN && !!situation.shown?.sleep && !page.url.searchParams.has('edit') && path !== '/login');
+	let clock = $state(new Date());
+	$effect(() => {
+		if (!sleeping) return;
+		clock = new Date();
+		const tick = setInterval(() => (clock = new Date()), 30_000);
+		return () => clearInterval(tick);
+	});
 	const activesText = $derived(
 		situation.actives === null
 			? m.situation_unknown()
@@ -698,6 +707,14 @@
 				<UpdateNotice />
 				<!-- Said at each switch of the home page's content (never at start). -->
 				<p role="status" class="sr-only">{situation.announce}</p>
+				{#if sleeping}
+					<!-- A rule marked « Écran de veille » (CONTEXT-PAGES-DESIGN §3.4): a dark screen and its
+					     sentence instead of the page; the App menu stays above it (sign-in, « Ignorer »). -->
+					<section class="fixed inset-0 z-[9] grid place-content-center gap-3 bg-black p-6 text-center text-neutral-200" aria-labelledby="sleep-text">
+						<h1 id="sleep-text" class="text-2xl font-semibold">{situation.shown?.sleepText || m.sleep_default()}</h1>
+						<p class="text-neutral-400"><time datetime={clock.toISOString()}>{clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></p>
+					</section>
+				{/if}
 				{#if !ADMIN && isAdmin}<PagesPlan /><NewPage />{/if}
 				{#if ADMIN}<AdminSessionWatch />{/if}
 				{#if !ADMIN}<BioNotice /><Validations />{/if}

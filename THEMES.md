@@ -107,6 +107,7 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | `session` | `{signedIn, name, level}` |
 | `pages` | `[{id, title}]` of the pages of the same terminal profile, for the navigation |
 | `rule` | the rule of the page's content shown (`default`, `incident` or a page rule's id; CONTEXT-PAGES-DESIGN §3); in edit mode the rule previewed, `all` for every element — a page type with `rules: true` shows the elements `inRule` (fixed ones under every rule but `incident`) and keeps an element's place in every rule |
+| `incident` | under the `incident` rule, the alert behind it: `{notice, title, body?, at}` (its cause, for the centre and a banner); else `null` |
 | `notices` | notifications for the person on the terminal, newest first (`Notice` in the SDK: `{id, source (admin · house · system), severity (info · warning · alert), title, body?, at, read, audience (all · profile), thing?, resolved?}` — `resolved`: date its cause went away, kept in the history); the app already filtered them (guests only get `audience: "all"`) |
 | `editing` | `true` when the page editor shows it (the admin's « Aperçu »): the page type may let the admin place the elements, and must not drive any device |
 

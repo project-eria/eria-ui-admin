@@ -80,6 +80,17 @@
 						</Button>
 					</div>
 					<p class="text-muted-foreground">{m.rules_when({ list: rule.when.map(contextName).join(' + ') })}</p>
+					<Field.Field orientation="horizontal">
+						<Checkbox id="rule-sleep-{i}" bind:checked={() => rules[i].sleep ?? false, (on) => (rules[i] = { ...rules[i], sleep: on || undefined })} aria-describedby="rule-sleep-help-{i}" />
+						<Field.Label for="rule-sleep-{i}">{m.rules_sleep()}</Field.Label>
+					</Field.Field>
+					<Field.Description id="rule-sleep-help-{i}">{m.rules_sleep_help()}</Field.Description>
+					{#if rule.sleep}
+						<Field.Field>
+							<Field.Label for="rule-sleep-text-{i}">{m.rules_sleep_text()}</Field.Label>
+							<Input id="rule-sleep-text-{i}" bind:value={() => rules[i].sleepText ?? '', (v) => (rules[i] = { ...rules[i], sleepText: v || undefined })} placeholder={m.sleep_default()} autocomplete="off" />
+						</Field.Field>
+					{/if}
 				</li>
 			{/each}
 			<li class="rounded-lg border border-dashed p-3 text-muted-foreground">{m.rules_default()}</li>
