@@ -23,6 +23,19 @@ export const baseOf = (e: Element): BaseOptions => (e.options?.base ?? {}) as Ba
 
 export const withBase = (e: Element, base: BaseOptions): Element => ({ ...e, options: { ...e.options, base: { ...base } } });
 
+/**
+ * The person may neither read nor command the element's device (no right at all on its Thing,
+ * from `can`): it is not shown on the page, only in edit mode, marked « Non autorisé ». Rights
+ * unknown (no `can`, an older server): shown.
+ */
+export function denied(e: Element, services: Service[]): boolean {
+	const service = serviceOf(e, services);
+	if (!service?.can) return false;
+	return services
+		.filter((s) => s.thing === service.thing && s.can)
+		.every((s) => s.can!.read.length + s.can!.write.length + s.can!.invoke.length === 0);
+}
+
 /** The service an element targets, when its Thing is known. */
 export function serviceOf(e: Element, services: Service[]): Service | undefined {
 	switch (e.type) {

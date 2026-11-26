@@ -34,6 +34,7 @@
 		multiReading,
 		newId,
 		serviceOf,
+		denied,
 		sizeOf,
 		variantsOf,
 		withBase,
@@ -62,7 +63,8 @@
 	let preview = $state(false); // another theme's page, previewed while editing
 	const editing = $derived(draft !== null);
 	const shown = $derived(draft ?? stored);
-	const elements = $derived((shown?.elements ?? []).filter((e) => editing || !e.hidden));
+	// Hidden ones and those the person has no right on at all: in edit mode only.
+	const elements = $derived((shown?.elements ?? []).filter((e) => editing || (!e.hidden && !denied(e, app.services))));
 	const columns = $derived(shown?.layout === 'columns');
 	const dirty = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(stored));
 	// Parents, and this terminal's owner for the profile given to it.

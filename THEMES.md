@@ -101,7 +101,7 @@ reports errors) and the Base widgets to extend (`EriaLight`, `EriaShutter`, `Eri
 | Property | Content |
 |---|---|
 | `page` | `{id, title, …}` |
-| `elements` | `[{id, type, name, label, deviceName, hidden, status (ok · offline · missing), options, spec?, reason?}]` — `label`: its own name ('' none), `deviceName`: its name without it; in edit mode the hidden elements come too (`hidden: true`) — `spec` is the widget picked for it; without one, `reason` says why (`missing`, `unsupported`): show the element as such |
+| `elements` | `[{id, type, name, label, deviceName, hidden, status (ok · offline · missing), options, spec?, reason?}]` — `label`: its own name ('' none), `deviceName`: its name without it; in edit mode the hidden elements come too (`hidden: true`) — `spec` is the widget picked for it; without one, `reason` says why (`missing`, `unsupported`, `denied`: the person has no right at all on it, given in edit mode only): show the element as such. A widget gets `can` ({read, write, invoke}): read only → read-only look; commands without the read of its state → keep the commands, don't show a state |
 | `options`, `themeOptions` | this page's and the terminal's options, defaults applied |
 | `terminal` | the terminal type; for a page of another terminal profile shown on a computer (a parent making it), that profile's format: the page is then drawn in a frame of that size, so it must fill its host (the app sets its `block-size`), not the window |
 | `session` | `{signedIn, name, level}` |

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Element, Service } from './client/eria';
-import { baseOf, elementName, serviceOf, sizeOf, withBase } from './elements';
+import { baseOf, denied, elementName, serviceOf, sizeOf, withBase } from './elements';
 
 const service = (thing: string, capability: string, extra: Partial<Service> = {}): Service => ({
 	id: `${thing}#${capability}`,
@@ -39,4 +39,14 @@ test('names: own label, else the service, else the target', () => {
 	const titled = service('urn:bell', 'generic', { properties: { volume: { title: 'Volume', readOnly: false, observable: true } }, actions: {} });
 	expect(elementName({ id: 'd', type: 'property', thing: 'urn:bell', name: 'volume' }, [titled])).toBe('bell – Volume'); // title over id
 	expect(elementName({ id: 'c', type: 'service', thing: 'urn:gone', capability: 'LightBasic' }, services)).toBe('urn:gone');
+});
+
+test('denied: no right at all on the Thing hides the element; any right, or rights unknown, shows it', () => {
+	const none = { read: [], write: [], invoke: [] };
+	const gate = (can: Service['can']) => [service('urn:gate', 'GarageDoor', { can })];
+	const e: Element = { id: 'g', type: 'service', thing: 'urn:gate', capability: 'GarageDoor' };
+	expect(denied(e, gate(none))).toBe(true);
+	expect(denied(e, gate({ ...none, invoke: ['open'] }))).toBe(false); // action without reading
+	expect(denied(e, gate({ ...none, read: ['open'] }))).toBe(false); // read only: padlock
+	expect(denied(e, gate(undefined))).toBe(false); // an older server
 });

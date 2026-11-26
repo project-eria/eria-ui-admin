@@ -5,7 +5,7 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import type { Can, Element, Page, Service } from './client/eria';
 import type { ThemeElement } from '../sdk';
 import { actionSpec, choicesOf, editChoices, eventSpec, propertySpec, widgetFor, type Choice, type ChoiceEdit } from '../widgets';
-import { elementName, serviceOf } from './elements';
+import { denied, elementName, serviceOf } from './elements';
 
 /** What a theme declares (theme.json), as far as the app reads it. */
 export interface ThemeManifest {
@@ -183,6 +183,7 @@ export function themeElement(manifest: ThemeManifest, e: Element, services: Serv
 		options: withDefaults(manifest, 'element', e.options?.[manifest.id])
 	};
 	if (e.type !== 'app' && !service) return { ...base, reason: 'missing' };
+	if (denied(e, services)) return { ...base, reason: 'denied' }; // edit mode only: the page drops it
 	const widgets = manifest.widgets ?? [];
 	const tag = (e.widget && widgets.some((w) => w.tag === e.widget) ? e.widget : undefined) ??
 		widgets.find((w) => w.accepts.some((a) => accepts(a, e, service)))?.tag;

@@ -12,6 +12,7 @@
 	import { formatName, frameSize } from './profiles';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeBase, themeElement, withDefaults, type AddSlot, type ThemeManifest } from './theme';
+	import { denied } from './elements';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -45,7 +46,8 @@
 	const pageProps = $derived({
 		page,
 		// In edit mode the hidden ones too (marked `hidden`), to show and unhide them.
-		elements: page.elements.filter((e) => onPlace || !e.hidden).map((e) => themeElement(manifest, e, app.services, app.pages)),
+		// Hidden ones and those the person has no right on at all: in edit mode only.
+		elements: page.elements.filter((e) => onPlace || (!e.hidden && !denied(e, app.services))).map((e) => themeElement(manifest, e, app.services, app.pages)),
 		options: withDefaults(manifest, 'page', page.options?.[manifest.id]),
 		themeOptions: withDefaults(manifest, 'theme', undefined),
 		terminal: screen,

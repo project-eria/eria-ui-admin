@@ -69,7 +69,7 @@ export interface ThemeElement {
 	options: Record<string, unknown>;
 	/** Widget picked by the app (theme.json `accepts`, or forced); absent when none fits. */
 	spec?: { tag: string; props: Record<string, unknown> };
-	/** Why it is not shown, when `spec` is absent. */
+	/** Why it is not shown, when `spec` is absent: 'missing', 'unsupported', 'denied' (no right at all; given in edit mode only). */
 	reason?: string;
 }
 
