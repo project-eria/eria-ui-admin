@@ -15,6 +15,21 @@ export interface BaseOptions {
 	confirm?: boolean;
 	/** Offered values of a choice, as edited (order, labels, hidden). */
 	choices?: ChoiceEdit[];
+	/** The page's rules it appears under (CONTEXT-PAGES-DESIGN §2.2); absent: always (fixed). */
+	rules?: string[];
+}
+
+/** The page's rules (`options.base.rules`), in their order of priority; none: today's pages. */
+export function rulesOf(page: { options?: Record<string, Record<string, unknown>> } | undefined | null): import('./situation').Rule[] {
+	const r = page?.options?.base?.rules;
+	return Array.isArray(r) ? (r as import('./situation').Rule[]) : [];
+}
+
+/** The element is shown under that rule: a fixed one under every rule but Incident, which shows only its own. */
+export function inRule(e: Element, rule: string): boolean {
+	const rules = baseOf(e).rules;
+	if (rule === 'incident') return !!rules?.includes('incident');
+	return !rules || rules.includes(rule);
 }
 
 export const newId = () => crypto.randomUUID();

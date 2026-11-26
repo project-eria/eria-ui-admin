@@ -3,8 +3,11 @@
 // terminal's home page, the screen's activity and « Ignorer le contexte ».
 // Lot A: the rules come with lot B; until then the default one, and the menu
 // shows the active contexts.
+import { untrack } from 'svelte';
 import { client } from './client/eria';
 import { startPage } from './state.svelte.ts';
+import { rulesOf } from './elements';
+import type { Page } from './client/eria';
 import { chooseRule, DEFAULT_RULE, step, type Incident, type Rule, type Stability } from './situation';
 import { m } from './paraglide/messages.js';
 
@@ -28,10 +31,7 @@ export const situation = $state({
 let stability: Stability = { activity: 0 };
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-const rules = (): Rule[] => {
-	const r = startPage()?.options?.rules;
-	return Array.isArray(r) ? (r as Rule[]) : [];
-};
+const rules = (): Rule[] => rulesOf(startPage());
 
 /** Applies the situation's rule as far as stability allows, and plans the next look. */
 function run(force = false) {
@@ -71,6 +71,14 @@ client.onSituation = (s) => {
 	run();
 };
 
+// The home page's rules changed (a writer saved them): look again, once a situation is known.
+$effect.root(() => {
+	$effect(() => {
+		JSON.stringify(rules());
+		untrack(() => situation.shown && run());
+	});
+});
+
 // The screen is at rest after a while without a touch, a click or a key.
 if (typeof window !== 'undefined') {
 	for (const type of ['pointerdown', 'keydown', 'wheel'] as const) {
@@ -88,6 +96,16 @@ export function ignoreFor(minutes: number) {
 export function resume() {
 	situation.ignoreUntil = 0;
 	run(true);
+}
+
+/**
+ * The rule a page shows: the home page follows the terminal's stable choice (above); another
+ * page with rules, the situation's rule at once (it is opened on purpose).
+ */
+export function ruleOf(page: Page): string {
+	if (page.id === startPage()?.id) return situation.shown?.id ?? 'default';
+	const ignoring = situation.ignoreUntil > Date.now();
+	return chooseRule(rulesOf(page), { actives: situation.actives, incident: situation.incident }, ignoring).id;
 }
 
 /** Name of a context for people: its label when people choose it, else its id. */

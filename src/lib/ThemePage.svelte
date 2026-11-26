@@ -12,8 +12,8 @@
 	import { formatName, frameSize } from './profiles';
 	import { markRead, visibleNotices } from './notices.svelte.ts';
 	import { pageTag, themeBase, themeElement, withDefaults, type AddSlot, type ThemeManifest } from './theme';
-	import { denied } from './elements';
-	import { situation } from './situation.svelte.ts';
+	import { denied, inRule } from './elements';
+	import { ruleOf } from './situation.svelte.ts';
 	import { m } from './paraglide/messages.js';
 
 	let {
@@ -22,7 +22,8 @@
 		onPlace,
 		onAdd,
 		onSettings,
-		frame
+		frame,
+		previewRule = 'all'
 	}: {
 		page: Page;
 		manifest: ThemeManifest;
@@ -33,6 +34,8 @@
 		onSettings?: (element: string) => void;
 		/** Shown in a frame of this profile format (else the theme draws the whole window). */
 		frame?: ProfileFormat;
+		/** Edit mode: the rule previewed ('all': every element, to place and set them). */
+		previewRule?: string;
 	} = $props();
 	let box = $state<HTMLDivElement>();
 	let leaving = $state(false);
@@ -44,11 +47,15 @@
 	let windowHeight = $state(0);
 	const zoom = $derived(size ? Math.max(0.2, Math.min(1, (windowWidth - 320) / size.width, (windowHeight - 140) / size.height)) : 1);
 	const tag = $derived(pageTag(manifest, screen, page.layout)!);
+	const rule = $derived(ruleOf(page));
 	const pageProps = $derived({
 		page,
 		// In edit mode the hidden ones too (marked `hidden`), to show and unhide them.
-		// Hidden ones and those the person has no right on at all: in edit mode only.
-		elements: page.elements.filter((e) => onPlace || (!e.hidden && !denied(e, app.services))).map((e) => themeElement(manifest, e, app.services, app.pages)),
+		// Hidden ones and those the person has no right on at all: in edit mode only. Only the
+		// elements of the rule shown (CONTEXT-PAGES-DESIGN §2.2), or of the rule previewed.
+		elements: page.elements
+			.filter((e) => (onPlace ? previewRule === 'all' || inRule(e, previewRule) : !e.hidden && !denied(e, app.services) && inRule(e, rule)))
+			.map((e) => themeElement(manifest, e, app.services, app.pages)),
 		options: withDefaults(manifest, 'page', page.options?.[manifest.id]),
 		themeOptions: withDefaults(manifest, 'theme', undefined),
 		terminal: screen,
@@ -57,8 +64,8 @@
 		pages: pagesOf(profileOf(page)).map((p) => ({ id: p.id, title: p.title })),
 		editing: onPlace !== undefined,
 		notices: visibleNotices(),
-		// The rule of the home page's content shown (CONTEXT-PAGES-DESIGN §3); lot B filters with it.
-		rule: situation.shown?.id ?? 'default'
+		// The rule of the page's content shown (CONTEXT-PAGES-DESIGN §3).
+		rule: onPlace ? previewRule : rule
 	});
 
 	// The theme dresses the app's panels opened over its page (THEMES.md, Panels): CSS only.

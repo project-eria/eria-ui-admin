@@ -35,17 +35,21 @@
 		newId,
 		serviceOf,
 		denied,
+		inRule,
+		rulesOf,
 		sizeOf,
 		variantsOf,
 		withBase,
 		type BaseOptions
 	} from '#lib/elements.ts';
+	import { contextName, ruleName, ruleOf } from '#lib/situation.svelte.ts';
 	import { elementSettings, pageTag, themeElement, widgetsFor, type AddSlot, type ThemeOption } from '#lib/theme.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ThemePage from '#lib/ThemePage.svelte';
 	import AddDialog from '#lib/add/AddDialog.svelte';
+	import RulesDialog from '#lib/RulesDialog.svelte';
 	import IconPicker from '#lib/IconPicker.svelte';
 	import { addable, type AddFunction, type AddWidget, type Added } from '#lib/add/addable.ts';
 	import { choicesOf, widgetFor, type ChoiceEdit } from '../../../widgets';
@@ -63,8 +67,29 @@
 	let preview = $state(false); // another theme's page, previewed while editing
 	const editing = $derived(draft !== null);
 	const shown = $derived(draft ?? stored);
-	// Hidden ones and those the person has no right on at all: in edit mode only.
-	const elements = $derived((shown?.elements ?? []).filter((e) => editing || (!e.hidden && !denied(e, app.services))));
+	// Edit mode: the rule previewed ('all': every element, to place and set them).
+	let previewRule = $state('all');
+	let rulesOpen = $state(false);
+	/** The draft's rules (`options.base.rules`), edited in « Règles de la page ». */
+	const draftRules = $derived(rulesOf(draft));
+	function setRules(rules: import('#lib/situation.ts').Rule[]) {
+		if (!draft) return;
+		draft.options = { ...draft.options, base: { ...draft.options?.base, rules } };
+		// A removed rule leaves its elements' lists, and the preview.
+		const ids = new Set(rules.map((r) => r.id));
+		for (const e of draft.elements) {
+			const own = baseOf(e).rules;
+			if (own) e.options = { ...e.options, base: { ...baseOf(e), rules: own.filter((id) => id === 'default' || id === 'incident' || ids.has(id)) } };
+		}
+		if (previewRule !== 'all' && previewRule !== 'default' && !ids.has(previewRule)) previewRule = 'all';
+	}
+	// Hidden ones and those the person has no right on at all: in edit mode only. Only the
+	// elements of the rule shown (CONTEXT-PAGES-DESIGN §2.2), or of the rule previewed.
+	const elements = $derived(
+		(shown?.elements ?? []).filter((e) =>
+			editing ? previewRule === 'all' || inRule(e, previewRule) : !e.hidden && !denied(e, app.services) && inRule(e, ruleOf(shown!))
+		)
+	);
 	const columns = $derived(shown?.layout === 'columns');
 	const dirty = $derived(draft !== null && JSON.stringify(draft) !== JSON.stringify(stored));
 	// Parents, and this terminal's owner for the profile given to it.
@@ -415,6 +440,17 @@
 	}
 </script>
 
+{#snippet previewPicker(id: string)}
+	{#if draftRules.length}
+		<label for={id} class="sr-only">{m.rules_preview()}</label>
+		<NativeSelect.Root {id} bind:value={previewRule}>
+			<NativeSelect.Option value="all">{m.rules_preview_all()}</NativeSelect.Option>
+			{#each draftRules as r (r.id)}<NativeSelect.Option value={r.id}>{m.rules_preview_one({ name: r.label })}</NativeSelect.Option>{/each}
+			<NativeSelect.Option value="default">{m.rules_preview_one({ name: m.situation_default() })}</NativeSelect.Option>
+		</NativeSelect.Root>
+	{/if}
+{/snippet}
+
 {#snippet toolsOf(element: Element, i: number)}
 	<div class="flex gap-1">
 		<Button id="set-{element.id}" size="sm" variant="outline" class="flex-1" onclick={() => openAt(i)}
@@ -436,11 +472,12 @@
 
 {#if stored && manifest && (!draft || preview)}
 	<!-- The page's theme draws it (and the draft, in preview). -->
-	<ThemePage page={draft ?? stored} {manifest} {frame} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} />
+	<ThemePage page={draft ?? stored} {manifest} {frame} {previewRule} onPlace={preview ? placeElement : undefined} onAdd={preview ? addAt : undefined} onSettings={preview ? openSettings : undefined} />
 	{#if preview && draft}
 		<!-- The app's edit bar over the theme (the same for every theme), beside the App menu. -->
 		<section aria-labelledby="edit-bar-heading" class="fixed right-44 bottom-4 left-4 z-50 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-xl border bg-card p-2 text-card-foreground shadow-lg">
 			<h2 id="edit-bar-heading" class="sr-only">{m.edit_heading()}</h2>
+			{@render previewPicker('bar-preview')}
 			<label for="bar-title" class="sr-only">{m.screen_title()}</label>
 			<Input id="bar-title" bind:ref={barTitle} bind:value={draft.title} required autocomplete="off" class="min-w-40 flex-1" />
 			<DropdownMenu.Root>
@@ -451,6 +488,7 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" side="top">
 					<DropdownMenu.Item onSelect={() => (preview = false)}>{m.edit_detailed()}</DropdownMenu.Item>
+					<DropdownMenu.Item onSelect={() => (rulesOpen = true)}>{m.rules_open()}</DropdownMenu.Item>
 					<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = true)}>{m.screen_delete()}</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
@@ -479,6 +517,7 @@
 		<section aria-labelledby="edit-heading" class="sticky top-2 z-10 grid gap-3 rounded-lg border bg-card p-3 shadow-sm">
 			<div class="flex flex-wrap items-center gap-2">
 				<h2 id="edit-heading" tabindex="-1" bind:this={editHeading} class="mr-auto text-lg font-semibold">{m.edit_heading()}</h2>
+				{@render previewPicker('edit-preview')}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
@@ -486,6 +525,7 @@
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end">
+						<DropdownMenu.Item onSelect={() => (rulesOpen = true)}>{m.rules_open()}</DropdownMenu.Item>
 						<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = true)}>{m.screen_delete()}</DropdownMenu.Item>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
@@ -587,6 +627,7 @@
 	{/if}
 {/if}
 
+{#if draft}<RulesDialog bind:open={rulesOpen} bind:rules={() => draftRules, setRules} />{/if}
 <AddDialog
 	bind:open={adding}
 	title={addSlot && addSlot.cell !== null ? m.add_title_cell({ page: draft?.title ?? '' }) : m.add_title({ page: draft?.title ?? '' })}
@@ -627,6 +668,29 @@
 					<Checkbox id="el-hidden" bind:checked={() => draft!.elements[target!].hidden ?? false, (v) => (draft!.elements[target!].hidden = v)} />
 					<Field.Label for="el-hidden">{m.element_hidden()}</Field.Label>
 				</Field.Field>
+				{#if draftRules.length}
+					{@const own = baseOf(draft!.elements[target!]).rules}
+					<Field.Set>
+						<Field.Legend variant="label">{m.rules_appears()}</Field.Legend>
+						<Field.Field orientation="horizontal">
+							<Checkbox id="el-always" checked={!own} onCheckedChange={(on) => setBase({ rules: on ? undefined : [] })} aria-describedby="el-always-help" />
+							<Field.Label for="el-always">{m.rules_always()}</Field.Label>
+						</Field.Field>
+						<Field.Description id="el-always-help">{m.rules_always_help()}</Field.Description>
+						{#if own}
+							{#each [...draftRules, { id: 'default', label: m.situation_default(), when: [] }] as r (r.id)}
+								<Field.Field orientation="horizontal">
+									<Checkbox
+										id="el-rule-{r.id}"
+										checked={own.includes(r.id)}
+										onCheckedChange={(on) => setBase({ rules: on ? [...own, r.id] : own.filter((x) => x !== r.id) })}
+									/>
+									<Field.Label for="el-rule-{r.id}">{r.label}</Field.Label>
+								</Field.Field>
+							{/each}
+						{/if}
+					</Field.Set>
+				{/if}
 			{/snippet}
 			<div class="p-4 md:overflow-y-auto {look ? 'md:col-start-2 md:max-w-3xl' : 'md:col-span-2 md:mx-auto md:w-full md:max-w-2xl'}">
 			{#if !hasOwn(el, service)}
