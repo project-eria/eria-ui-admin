@@ -17,7 +17,7 @@
 	import ScanFaceIcon from '@lucide/svelte/icons/scan-face';
 	import PinField from './PinField.svelte';
 	import { client, OpError, type Profile } from './client/eria.ts';
-	import { app, isTouch, startPage, themeOf } from './state.svelte.ts';
+	import { app, aspectOf, isTouch, startPage, themeOf } from './state.svelte.ts';
 	import { themeBase } from './theme.ts';
 	import { initials } from './time.ts';
 	import { m } from './paraglide/messages.js';
@@ -37,8 +37,8 @@
 	const theme = $derived.by(() => {
 		const start = startPage();
 		const manifest = start ? themeOf(start) : undefined;
-		if (!manifest?.login) return null;
-		const aspect = manifest.aspects?.find((a) => a.id === start?.aspect) ?? manifest.aspects?.[0];
+		if (!start || !manifest?.login) return null;
+		const aspect = manifest.aspects?.find((a) => a.id === aspectOf(start)) ?? manifest.aspects?.[0];
 		return { css: `${themeBase()}${manifest.id}/${manifest.login}`, aspect: aspect?.id ?? '' };
 	});
 	// A dressed page draws the whole window, as a theme page.

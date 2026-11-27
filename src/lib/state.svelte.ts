@@ -3,7 +3,7 @@ import { setLevelNames } from '#lib/levels.svelte.ts';
 import { client, OpError, type EnrollmentState, type Found, type Page, type Profile, type ProfileFormat, type Resources, type SavedServer, type Service, type Terminal, type TerminalProfile } from './client/eria';
 import { proposedName } from './servers';
 import { setWidgetOptions } from '../widgets';
-import { applyAspect } from './themes';
+import { applyAspect, aspects as baseAspects } from './themes';
 import { applyThemeAspect, importTheme, type ThemeManifest } from './theme';
 import { loadNotices } from './notices.svelte.ts';
 import { ADMIN } from './mode.ts';
@@ -230,12 +230,23 @@ function useResources(r: Resources) {
 	}
 }
 
-/** Applies the look of what is shown: a page's own aspect (Base or its
- * theme's), else Ardoise in automatic (administration, sign-in…). */
+/** The aspect a page is shown with here: the one the admin chose for this
+ * terminal when the page's theme (or Base) has it, else the page's own. */
+export function aspectOf(page: Page): string {
+	const own = app.terminal?.aspect;
+	if (!own) return page.aspect;
+	const manifest = page.theme ? app.themes[page.theme] : undefined;
+	const offered = page.theme ? (manifest?.aspects ?? []) : baseAspects;
+	return offered.some((a) => a.id === own) ? own : page.aspect;
+}
+
+/** Applies the look of what is shown: the page's aspect on this terminal
+ * (Base or its theme's), else Ardoise in automatic (administration, sign-in…). */
 export function showAspect(page?: Page) {
 	const manifest = page?.theme ? app.themes[page.theme] : undefined;
-	applyThemeAspect(manifest ?? null, page?.aspect ?? '');
-	applyAspect(manifest ? '' : (page?.aspect ?? ''));
+	const aspect = page ? aspectOf(page) : '';
+	applyThemeAspect(manifest ?? null, aspect);
+	applyAspect(manifest ? '' : aspect);
 }
 
 /** Pages of a theme that is not (or not yet) available show with Base. */

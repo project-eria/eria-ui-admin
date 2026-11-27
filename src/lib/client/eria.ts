@@ -140,6 +140,8 @@ export interface Terminal {
 	terminalProfile?: string;
 	/** Its owner (a phone's person, 0: none). */
 	owner?: number;
+	/** An aspect of its pages' theme chosen by the admin ("" = the pages' own): a lighter one for a slow terminal. */
+	aspect?: string;
 }
 
 /** A terminal record in auth (eria-ui-admin, AUTH-DESIGN §1.2, §2.5). */
@@ -422,6 +424,7 @@ function toTerminal(t: {
 	homePage?: string;
 	terminalProfile?: string;
 	owner?: number;
+	aspect?: string;
 }): Terminal {
 	return {
 		id: t.id,
@@ -430,7 +433,8 @@ function toTerminal(t: {
 		detectedType: t.detectedScreen ?? '',
 		homePage: t.homePage ?? '',
 		terminalProfile: t.terminalProfile ?? '',
-		owner: t.owner ?? 0
+		owner: t.owner ?? 0,
+		aspect: t.aspect ?? ''
 	};
 }
 
@@ -848,8 +852,8 @@ export class EriaClient {
 		return this.transport.call('admin_revoke_all', { pin });
 	}
 	/** Screen size ("" = detected) and start page of a terminal. */
-	async setScreen(id: string, screen: string, homePage: string, terminalProfile = '') {
-		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage, terminalProfile });
+	async setScreen(id: string, screen: string, homePage: string, terminalProfile = '', aspect = '') {
+		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage, terminalProfile, aspect });
 	}
 	/** Screen, start page and profile of every terminal (auth's configuration). */
 	async screens(): Promise<Terminal[]> {
@@ -1097,7 +1101,7 @@ export class EriaClient {
 				break;
 			}
 			case 'terminal':
-				this.onTerminal((msg as { terminal: Terminal }).terminal);
+				this.onTerminal(toTerminal((msg as { terminal: Parameters<typeof toTerminal>[0] }).terminal));
 				break;
 			case 'value': {
 				const { thing, property, value } = msg as { thing: string; property: string; value: unknown };

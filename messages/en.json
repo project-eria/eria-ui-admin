@@ -1694,6 +1694,8 @@
 	"terminal_profile": "Profile",
 	"terminal_profile_default": "Default",
 	"terminal_profile_help": "Only the profiles of its screen's format are offered.",
+	"terminal_aspect_profile": "The profile's ({name})",
+	"terminal_aspect_help": "A lighter aspect for a slow terminal, without copying its pages.",
 	"page_new_profile": "In the profile {name}: theme {theme}, aspect {aspect}.",
 	"pages_plan_choose": "Choose a page to open, edit or delete it.",
 	"add_no_room": "No room",

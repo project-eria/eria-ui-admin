@@ -28,7 +28,8 @@
 	import { client, type PendingRequest, type Profile, type Terminal, type TerminalProfile, type TerminalRecord } from '#lib/client/eria.ts';
 	import { formatName } from '#lib/profiles.ts';
 	import { ago, levelLabel } from '#lib/time.ts';
-	import { app } from '#lib/state.svelte.ts';
+	import { app, DEFAULT_PROFILE } from '#lib/state.svelte.ts';
+	import { aspects as baseAspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const screens = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
@@ -42,6 +43,8 @@
 	// Terminal profiles (sets of pages, eria-auth): a terminal gets one of its screen's format.
 	let termProfiles = $state<TerminalProfile[]>([]);
 	const profileName = (t: Row) => termProfiles.find((p) => p.id === t.screen?.terminalProfile)?.name ?? m.terminal_profile_default();
+	// Themes served, for the aspects a terminal may take instead of its pages' own.
+	let themes = $state<Awaited<ReturnType<typeof client.themes>>>([]);
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
 	let error = $state('');
@@ -60,11 +63,22 @@
 	let revokeBusy = $state(false);
 	// Sheet: the terminal edited and its draft.
 	let editing = $state<Row | null>(null);
-	let draft = $state({ name: '', type: 'fixed' as TerminalRecord['type'], zone: '', floor: 1, roomOnly: false, owner: 0, screen: '', home: '', profile: '' });
+	let draft = $state({ name: '', type: 'fixed' as TerminalRecord['type'], zone: '', floor: 1, roomOnly: false, owner: 0, screen: '', home: '', profile: '', aspect: '' });
 	// The profiles of the screen chosen (else detected); another choice falls back to the default one.
 	const fitting = $derived(termProfiles.filter((p) => p.format === (draft.screen || editing?.screen?.detectedType)));
 	$effect(() => {
 		if (draft.profile && !fitting.some((p) => p.id === draft.profile)) draft.profile = '';
+	});
+	// Aspects of the chosen profile's theme ("" = the profile's own); another profile resets the choice.
+	const draftProfile = $derived(termProfiles.find((p) => p.id === (draft.profile || DEFAULT_PROFILE)) ?? termProfiles[0]);
+	const aspectChoices = $derived.by(() => {
+		if (!draftProfile) return [];
+		if (!draftProfile.theme) return baseAspects.map((a) => ({ id: a.id, name: a.name() }));
+		return themes.find((t) => t.id === draftProfile.theme)?.aspects ?? [];
+	});
+	const profileAspectName = $derived(aspectChoices.find((a) => a.id === draftProfile?.aspect)?.name ?? draftProfile?.aspect ?? '');
+	$effect(() => {
+		if (draft.aspect && themes.length && !aspectChoices.some((a) => a.id === draft.aspect)) draft.aspect = '';
 	});
 	const houseHome = $derived(app.pages.find((p) => p.id === app.homePage));
 	let deleting = $state<Row | null>(null);
@@ -89,6 +103,7 @@
 	async function load() {
 		try {
 			const [records, config, people, open] = await Promise.all([client.terminalRecords(), client.screenConfig(), client.profiles(), client.enrollmentRequests()]);
+			themes = (await client.themes().catch(() => [])).filter((t) => !t.error);
 			requests = open;
 			termProfiles = config.terminalProfiles;
 			terminals = records.map((t) => ({ ...t, screen: config.terminals.find((s) => s.id === t.id) }));
@@ -110,7 +125,8 @@
 			owner: editing.owner ?? 0,
 			screen: editing.screen?.type ?? '',
 			home: editing.screen?.homePage ?? '',
-			profile: editing.screen?.terminalProfile ?? ''
+			profile: editing.screen?.terminalProfile ?? '',
+			aspect: editing.screen?.aspect ?? ''
 		};
 	}
 
@@ -125,9 +141,13 @@
 			roomOnly: fixed && draft.roomOnly,
 			owner: draft.type === 'phone' ? draft.owner : 0
 		};
+		// Settings that are in the terminal's tokens make auth revoke them: sent only when
+		// changed, and after the screen, so editing this very terminal does not lose the rest.
+		const before = { name: editing.name, zone: editing.zone ?? '', floor: editing.floor, roomOnly: !!editing.roomOnly, owner: editing.owner ?? 0 };
+		const changed = (Object.keys(settings) as (keyof typeof settings)[]).some((k) => settings[k] !== before[k]);
 		try {
-			await client.updateTerminal(editing.id, settings);
-			if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home, draft.profile);
+			if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home, draft.profile, draft.aspect);
+			if (changed) await client.updateTerminal(editing.id, settings);
 			status = m.terminal_saved({ name: settings.name });
 			editing = null;
 			await load();
@@ -433,6 +453,14 @@
 								{#each fitting as p (p.id)}<NativeSelect.Option value={p.id}>{p.name} · {formatName(p.format)}</NativeSelect.Option>{/each}
 							</NativeSelect.Root>
 							<Field.Description id="t-profile-help">{m.terminal_profile_help()}</Field.Description>
+						</Field.Field>
+						<Field.Field>
+							<Field.Label for="t-aspect">{m.terminal_aspect()}</Field.Label>
+							<NativeSelect.Root id="t-aspect" bind:value={draft.aspect} class="w-full" aria-describedby="t-aspect-help">
+								<NativeSelect.Option value="">{m.terminal_aspect_profile({ name: profileAspectName })}</NativeSelect.Option>
+								{#each aspectChoices as a (a.id)}<NativeSelect.Option value={a.id}>{a.name}</NativeSelect.Option>{/each}
+							</NativeSelect.Root>
+							<Field.Description id="t-aspect-help">{m.terminal_aspect_help()}</Field.Description>
 						</Field.Field>
 						<Field.Field>
 							<Field.Label for="t-home">{m.home_page()}</Field.Label>
