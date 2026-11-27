@@ -685,7 +685,9 @@
 				</div>
 			</header>
 			{/if}
-			<main id="content" tabindex="-1" class={app.fullscreen ? 'block' : 'flex flex-1 flex-col gap-4 p-4 pb-24 md:pb-4'}>
+			<!-- Always a flex column, full screen only drops the spacing: WebKitGTK kept the padded
+			     width when this switched from flex to block, a 2rem strip right of theme pages. -->
+			<main id="content" tabindex="-1" class={['flex flex-1 flex-col', !app.fullscreen && 'gap-4 p-4 pb-24 md:pb-4']}>
 				<!-- Always in the DOM so screen readers pick up what gets added. Toasts at the top
 				     centre, over the page and its dialogs, so nothing moves (a theme may draw its own: THEMES.md). -->
 				<div role="alert" class="pointer-events-none fixed inset-x-0 top-4 z-[60] mx-auto flex w-[min(30rem,calc(100%-2rem))] flex-col gap-2 empty:hidden *:pointer-events-auto *:shadow-lg">
