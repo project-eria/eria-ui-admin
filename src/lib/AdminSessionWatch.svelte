@@ -1,6 +1,6 @@
 <script lang="ts">
 	// eria-ui-admin: the admin session's limits said before they bite
-	// (AUTH-DESIGN §3.5: 5 min without a gesture, 2 h at most). A warning
+	// (AUTH-DESIGN §3.5: 5 min without a gesture, 2 h at most; 8 h / 24 h in dev). A warning
 	// after 3 min without a gesture offers to stay signed in; 10 min before
 	// the 2 h, a notice gives the closing time; once closed, why, and a way
 	// to open it again.
@@ -12,9 +12,11 @@
 	import { client } from '#lib/client/eria.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	const WARN_IDLE = 3 * 60_000; // auth closes at 5 min; the gesture reaches it within a minute
-	const IDLE = 5 * 60_000;
-	const MAX = 2 * 3600_000;
+	// Dev build: eria-dummy's auth runs in dev mode (ERIA_AUTH_DEV_ADMIN), 8 h idle / 24 h.
+	const DEV = import.meta.env.DEV;
+	const IDLE = (DEV ? 8 * 60 : 5) * 60_000;
+	const WARN_IDLE = IDLE - 2 * 60_000; // the gesture reaches auth within a minute
+	const MAX = (DEV ? 24 : 2) * 3600_000;
 	const MAX_NOTICE = 10 * 60_000;
 
 	let now = $state(Date.now());
