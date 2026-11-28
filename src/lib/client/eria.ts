@@ -753,15 +753,14 @@ export class EriaClient {
 	async setScreen(id: string, screen: string, homePage: string, terminalProfile = '', aspect = '') {
 		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage, terminalProfile, aspect });
 	}
-	/** The terminals as above, and the terminal profiles to give them. */
-	async screenConfig(): Promise<{ terminals: Terminal[]; terminalProfiles: TerminalProfile[] }> {
-		const c = await this.adminCall<{ terminals: Parameters<typeof toTerminal>[0][]; terminalProfiles?: TerminalProfile[] }>('GET', '/v1/config');
-		return { terminals: c.terminals.map(toTerminal), terminalProfiles: c.terminalProfiles ?? [] };
-	}
-
-	/** Every page. */
-	pages(): Promise<Page[]> {
-		return this.#request('pages');
+	/** The terminals as above, the terminal profiles to give them, and every page
+	 * with the house's start page: from auth, as eria-ui-server sends a terminal its own only. */
+	async screenConfig(): Promise<{ terminals: Terminal[]; terminalProfiles: TerminalProfile[]; pages: Page[]; homePage: string }> {
+		const c = await this.adminCall<{ terminals: Parameters<typeof toTerminal>[0][]; terminalProfiles?: TerminalProfile[]; pages?: Page[]; homePage?: string }>(
+			'GET',
+			'/v1/config'
+		);
+		return { terminals: c.terminals.map(toTerminal), terminalProfiles: c.terminalProfiles ?? [], pages: c.pages ?? [], homePage: c.homePage ?? '' };
 	}
 	/** ERIA Admin: creates (no id) or renames a terminal profile. */
 	adminSaveTerminalProfile(profile: Omit<TerminalProfile, 'id' | 'homePage'> & { id?: string; homePage?: string }): Promise<TerminalProfile> {

@@ -28,7 +28,7 @@
 	import { client, type PendingRequest, type Profile, type Terminal, type TerminalProfile, type TerminalRecord } from '#lib/client/eria.ts';
 	import { formatName } from '#lib/profiles.ts';
 	import { ago, levelLabel } from '#lib/time.ts';
-	import { app, DEFAULT_PROFILE } from '#lib/state.svelte.ts';
+	import { app, DEFAULT_PROFILE, loadScreenConfig } from '#lib/state.svelte.ts';
 	import { aspects as baseAspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -102,7 +102,7 @@
 
 	async function load() {
 		try {
-			const [records, config, people, open] = await Promise.all([client.terminalRecords(), client.screenConfig(), client.profiles(), client.enrollmentRequests()]);
+			const [records, config, people, open] = await Promise.all([client.terminalRecords(), loadScreenConfig(), client.profiles(), client.enrollmentRequests()]);
 			themes = (await client.themes().catch(() => [])).filter((t) => !t.error);
 			requests = open;
 			termProfiles = config.terminalProfiles;

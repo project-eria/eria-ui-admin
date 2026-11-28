@@ -115,9 +115,16 @@ export const changeServer = () => (app.choosing = true);
 export const cancelServerChange = () => (app.choosing = false);
 
 function useResources(r: Resources) {
-	app.pages = r.pages;
-	app.homePage = r.homePage ?? '';
 	app.terminalProfiles = r.terminalProfiles ?? [];
+}
+
+/** Every page and the house's start page, read from auth (screenConfig): the
+ * resources pushed to this terminal hold its own configuration only. */
+export async function loadScreenConfig() {
+	const config = await client.screenConfig();
+	app.pages = config.pages;
+	app.homePage = config.homePage;
+	return config;
 }
 
 /** The saved coordinator in use. */

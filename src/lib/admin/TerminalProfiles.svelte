@@ -17,7 +17,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { client, type ProfileFormat, type TerminalProfile, type TerminalRole } from '#lib/client/eria.ts';
-	import { app, DEFAULT_PROFILE, pagesOf, PROFILE_FORMATS } from '#lib/state.svelte.ts';
+	import { app, DEFAULT_PROFILE, loadScreenConfig, pagesOf, PROFILE_FORMATS } from '#lib/state.svelte.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { formatHelp, formatName } from '#lib/profiles.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -26,7 +26,7 @@
 	let themes = $state<ServerTheme[]>([]);
 	// From auth with the admin token, read again after each change.
 	let profiles = $state<TerminalProfile[]>([]);
-	const load = async () => (profiles = (await client.screenConfig()).terminalProfiles);
+	const load = async () => (profiles = (await loadScreenConfig()).terminalProfiles);
 	onMount(async () => {
 		themes = (await client.themes().catch(() => [])).filter((t) => !t.error);
 		await load().catch(failed);
