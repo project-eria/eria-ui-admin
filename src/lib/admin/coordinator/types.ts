@@ -3,11 +3,6 @@
  * (see eria-coordinator DESIGN.md §7 and SPEC-UI.md §3).
  */
 
-export interface OrchestratorConfig {
-	url: string;
-	token: string;
-}
-
 export interface AppInfo {
 	state: string; // waiting | running | healthy | unhealthy | stopped | failed
 	version?: string;
@@ -49,12 +44,6 @@ export interface DeviceInfo {
 	key?: string; // kid of its app key while it waits for acceptance, "" none (step 3e)
 	/** null: not activated; absent: a firmware that can't be (step 5i). */
 	guard?: DeviceGuard | null;
-}
-
-export interface ManifestInfo {
-	node?: string;
-	requires?: string[];
-	version?: string;
 }
 
 /** ESP32 firmware from the manifests (property `firmwares`). */
@@ -113,17 +102,4 @@ export interface JournalEvent {
 	time: string;
 	event: string;
 	subject: string;
-}
-
-export interface OrchestratorState {
-	connected: boolean;
-	error?: string;
-	lastUpdated?: string;
-	nodes: Record<string, NodeInfo>;
-	devices: Record<string, DeviceInfo>;
-	manifests: Record<string, ManifestInfo>;
-	firmwares: Record<string, CatalogInfo>;
-	catalog: AppCatalog;
-	deployments: Record<string, DeploymentInfo>;
-	events: JournalEvent[];
 }

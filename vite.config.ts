@@ -20,27 +20,20 @@ const build = {
 	commit: (git('rev-parse --short HEAD') || '?') + (git('status --porcelain --untracked-files=no') ? '+' : '')
 };
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
 	plugins: [
 		tailwindcss(),
-		// Static SPA build (build/, build-admin/ for eria-ui-admin), embedded by the Tauri app.
-		sveltekit({ adapter: adapter({ pages: mode === 'admin' ? 'build-admin' : 'build', fallback: 'index.html' }) }),
+		// Static SPA build (build/), embedded by the Tauri app.
+		sveltekit({ adapter: adapter({ fallback: 'index.html' }) }),
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
-			strategy: ['preferredLanguage', 'baseLocale'],
-			outputStructure: 'message-modules' // as vite.sdk.config.ts
+			strategy: ['preferredLanguage', 'baseLocale']
 		})
 	],
-	// Served to the Tauri window in development (src-tauri/tauri.conf.json);
-	// on a phone, `tauri ios dev` gives the Mac's address the phone reaches.
-	server: {
-		port: 1431,
-		strictPort: true,
-		host: process.env.TAURI_DEV_HOST || false,
-		hmr: process.env.TAURI_DEV_HOST ? { protocol: 'ws', host: process.env.TAURI_DEV_HOST, port: 1421 } : undefined
-	},
+	// Served to the Tauri window in development (src-tauri/tauri.conf.json).
+	server: { port: 1432, strictPort: true },
 	define: { __BUILD__: JSON.stringify(build) },
 	clearScreen: false,
 	test: { include: ['src/**/*.test.ts'] }
-}));
+});

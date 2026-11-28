@@ -6,7 +6,7 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
 import type { AppRecord, JournalLine, Page, PersonGrant, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
-import type { Notice } from '../../sdk';
+import type { Notice } from './eria';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
 const rw = (type: string, extra: object = {}) => ({ type, readOnly: false, observable: true, ...extra });
@@ -113,7 +113,7 @@ let requests = [
 ];
 
 let me: Profile | null = profiles[1];
-const resources = () => ({ pages, themes: {}, themeErrors: {} });
+const resources = () => ({ pages });
 
 /** A pretend TD address of a Thing (eria-ui-admin's Devices). */
 const thingUrl = (id: string) => `http://192.168.1.9/td/${encodeURIComponent(id)}`;
@@ -543,21 +543,8 @@ export function mockRust() {
 				case 'set_server_url':
 					saved = saved.map((s) => (s.current ? { ...s, url: String(a.url) } : s));
 					return null;
-				case 'servers':
-					return [
-						{ name: 'ERIA maison', url: 'http://localhost:8090', network: null },
-						{ name: 'ERIA atelier', url: 'http://192.168.1.42:8090', network: 'atelier' },
-						{ name: 'ERIA chalet', url: 'http://192.168.1.77:8090', network: null }
-					];
 				case 'saved_servers':
 					return saved.map((s) => ({ ...s }));
-				case 'add_server': {
-					const url = String(a.url).replace(/\/+$/, '');
-					if (saved.some((s) => s.url === url)) throw `${url} is already added`;
-					const s = { id: `s${savedId++}`, url, name: String(a.name).trim(), color: String(a.color), current: false };
-					saved.push(s);
-					return { ...s };
-				}
 				case 'edit_server':
 					saved = saved.map((s) => (s.id === a.id ? { ...s, name: String(a.name).trim(), color: String(a.color) } : s));
 					return null;
@@ -567,10 +554,6 @@ export function mockRust() {
 					return null;
 				case 'use_server':
 					saved = saved.map((s) => ({ ...s, current: s.id === a.id }));
-					return null;
-				case 'update_ready':
-					return '0.6.0'; // a checked version waits
-				case 'install_update':
 					return null;
 				case 'coordinator_info':
 					return { url: 'http://192.168.1.11:2021/', typed: false };
@@ -638,43 +621,10 @@ export function mockRust() {
 					return null;
 				case 'set_coordinator_url':
 					return null;
-				// auth, through the relay's tunnel (Rust side)
-				case 'sign_in_names':
-					return profiles.filter((p) => p.level > 0).map(({ id, name }) => ({ id, name }));
-				case 'login':
-					if (a.pin !== '4827') throw { type: 'refused', message: 'wrong PIN' };
-					me = profiles.find((p) => p.id === a.profile) ?? null;
-					void emit('eria://profile', me);
-					return me;
-				case 'logout':
-					me = null;
-					void emit('eria://profile', null);
-					return null;
-				case 'profile':
-					return me;
 				case 'enrollment':
 					return location.search.includes('enroll') ? 'none' : 'enrolled';
-				case 'bio_state':
-				case 'bio_renew': {
-					// ?bio: active; ?bio=pending|refused: Face ID changed.
-					const q = new URLSearchParams(location.search).get('bio');
-					if (q === null) return { state: 'none' };
-					return { state: q || 'active', since: Date.now() / 1000 - 300, print: '3F9A21C4' };
-				}
 				case 'admin_confirm_bio':
 					return yubikey(String(a.pin)).then(() => adminCall('POST', `/v1/terminals/${a.terminal}/bio`, {}));
-				case 'login_bio':
-					me = profiles[1] ?? null;
-					void emit('eria://profile', me);
-					return me;
-				case 'validations':
-					if (!location.search.includes('bio')) throw 'denied';
-					return [
-						{ request: 'q1', kind: 'admin-session', origin: 'MacOS25', expires: Date.now() / 1000 + 280 },
-						{ request: 'o1', kind: 'order', origin: 'MacOS25', expires: Date.now() / 1000 + 280, verb: 'setAppVersion', facts: JSON.stringify({ app: 'service-weather', version: '1.4.0', configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { sha256: '51d1d871a4bc0149' } }, ...versionGrants('setAppVersion') }) }
-					];
-				case 'validate_admin':
-					return null;
 				case 'admin_session_ready':
 					return false;
 				case 'admin_set_validator':

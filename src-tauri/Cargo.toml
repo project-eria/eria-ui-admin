@@ -1,60 +1,28 @@
 [package]
-name = "eria-ui-app"
+name = "eria-ui-admin"
 version = "0.6.0"
-description = "ERIA app: controls the services of the house through eria-ui-server"
+description = "ERIA Admin: the administration of the house (terminals, profiles, rights, devices, coordinator)"
 authors = ["eria"]
 edition = "2024"
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name (Windows).
-name = "eria_ui_app_lib"
+name = "eria_ui_admin_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# What eria-ui-admin shares with eria-ui-app: the channel, auth, identities, servers.
+eria-ui-core = { path = "../../eria-ui-core" }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync", "time", "macros", "io-util", "rt"] }
-tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
-# The crypto provider of wss:// (rustls has none by default: a TLS connection would panic).
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 futures-util = "0.3"
 mdns-sd = "0.21"
-getrandom = "0.4"
 base64 = "0.23"
 url = "2"
 log = "0.4"
-env_logger = "0.11"
-minisign-verify = "0.3"
-tar = "0.4"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
-hyper = { version = "1.12.0", features = ["client", "http1"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
-http-body-util = "0.1.5"
-ed25519-dalek = "3.0.0"
-p256 = { version = "0.14.0", features = ["pkcs8", "pem", "ecdsa"] }
-rustls-pki-types = { version = "1.15.1", features = ["std"] }
-sha2 = "0.11.1"
-bytes = "1.12.1"
-
-# Computers: the identity key in the system keychain, the admin's YubiKey.
-[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
-keyring = "4.2.0"
-# The app's updates (AUTH-DESIGN §3.4): installed once the descriptor signed by
-# the house allows them; minor version pinned (configure_client follows reqwest).
-tauri-plugin-updater = "~2.14"
-pcsc = "2.9.0"
-
-# iPhone: the keys in the Secure Enclave; LocalAuthentication gives the
-# Face ID prompt its own text (what is validated).
-[target.'cfg(target_os = "ios")'.dependencies]
-security-framework = "3.7.0"
-core-foundation = "0.10.1"
-objc2 = "0.6.5"
-objc2-foundation = { version = "0.3.2", features = ["NSString"] }
-objc2-local-authentication = { version = "0.3.2", features = ["LAContext", "block2"] }
-block2 = "0.6.2"

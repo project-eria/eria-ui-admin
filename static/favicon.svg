@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- App icon: the ERIA symbol (brand/logo/logo-nuit.svg) on its night
+<!-- Admin app icon: the ERIA symbol in amber, the admin's colour; same drawing as app-icon.svg.
+     The ERIA symbol (brand/logo/logo-nuit.svg) on its night
      background, full bleed (each platform rounds the corners), inset to 92 %. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
   <rect width="100" height="100" fill="#0B1220"/>
   <g transform="translate(4 4) scale(0.92)">
   <defs>
     <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="88" y1="12" x2="12" y2="88">
-      <stop offset="0" stop-color="#E85BC0"/>
-      <stop offset="1" stop-color="#4A9CFF"/>
+      <stop offset="0" stop-color="#FFC24A"/>
+      <stop offset="1" stop-color="#F0622A"/>
     </linearGradient>
   </defs>
   <!-- Demi-liens internes (ton neutre, pour fond sombre) -->

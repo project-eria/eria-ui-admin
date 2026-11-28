@@ -1,22 +1,16 @@
 {
-  "name": "eria-ui-app",
+  "name": "eria-ui-admin",
   "version": "0.6.0",
   "private": true,
-  "description": "ERIA app: controls the Web of Things services of the house, through eria-ui-server",
+  "description": "ERIA Admin: the administration of the house (terminals, profiles, rights, devices, coordinator)",
   "type": "module",
   "scripts": {
-    "dev": "pnpm sdk && vite dev",
-    "build": "pnpm sdk && vite build",
-    "dev:admin": "pnpm sdk && vite dev --mode admin --port 1432",
-    "build:admin": "pnpm sdk && vite build --mode admin",
-    "sdk": "vite build -c vite.sdk.config.ts",
+    "dev": "vite dev",
+    "build": "vite build",
     "preview": "vite preview",
     "check": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide && vitest run",
-    "tauri": "tauri",
-    "admin": "tauri dev -c src-tauri/tauri.admin.conf.json",
-    "admin:build": "tauri build -c src-tauri/tauri.admin.conf.json",
-    "ios": "sh scripts/ios.sh"
+    "tauri": "tauri"
   },
   "license": "MIT",
   "dependencies": {
@@ -25,7 +19,6 @@
     "@tauri-apps/api": "^2.12.4",
     "bits-ui": "^2.19.5",
     "clsx": "^2.1.1",
-    "lit": "^3.3.3",
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {

@@ -3,10 +3,7 @@ node_modules/
 build/
 src/lib/paraglide/
 project.inlang/cache/
-# Widget SDK, built by `pnpm sdk`
-static/sdk/
 .DS_Store
 # Tauri build output
 src-tauri/target/
 src-tauri/gen/
-build-admin/

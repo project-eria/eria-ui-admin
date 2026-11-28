@@ -1,10 +1,7 @@
 // Notifications (messages written by the admin, events of the house, state
 // of ERIA), from service-notices through eria-ui-server, which already keeps
-// only those the person on the terminal may see. A theme page gets them
-// through its `notices` property (THEMES.md), Base through its own button and
-// panel (Notices.svelte).
-import type { Notice } from '../sdk';
-import { client, OpError } from './client/eria';
+// only those this terminal may see; shown by Notices.svelte.
+import { client, OpError, type Notice } from './client/eria';
 
 export type { Notice };
 

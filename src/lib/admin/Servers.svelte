@@ -229,7 +229,6 @@
 					error={addError}
 					note={app.saved.length ? m.coordinator_already() : ''}
 					id="add"
-					kind="coordinator"
 				/>
 			</div>
 			{#if step === 2}

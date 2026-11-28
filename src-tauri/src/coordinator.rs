@@ -5,8 +5,8 @@
 //! connects to coordinators: found over mDNS on every ERIA network, or typed; the
 //! eria-ui-server of a coordinator is then found from its deployments over mDNS.
 
-use crate::discovery::{Discovery, Found};
-use crate::store::Store;
+use eria_ui_core::discovery::{Discovery, Found};
+use eria_ui_core::store::Store;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -45,7 +45,7 @@ impl Coordinator {
         Self {
             http: reqwest::Client::builder()
                 .timeout(TIMEOUT)
-                .use_preconfigured_tls((*crate::pki::client_config(crate::pki::ROLE_COORDINATOR).expect("deployment roots")).clone())
+                .use_preconfigured_tls((*eria_ui_core::pki::client_config(eria_ui_core::pki::ROLE_COORDINATOR).expect("deployment roots")).clone())
                 .build()
                 .expect("HTTP client"),
             found: Mutex::default(),

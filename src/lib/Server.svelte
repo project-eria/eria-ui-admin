@@ -1,8 +1,7 @@
 <script lang="ts">
-	// First start (design screen 1 of lot 21, NETWORK-PLAN §3.6): choose
-	// eria-ui-server, then give it a name and a color. Later servers are added
-	// from the administration (« Serveurs »). eria-ui-admin chooses a coordinator
-	// instead, found on any ERIA network; its server is found from it.
+	// First start (design screen 1 of lot 21, NETWORK-PLAN §3.6): choose a
+	// coordinator, found on any ERIA network, then give it a name and a color;
+	// its eria-ui-server is found from it. Later ones are added from « Serveurs ».
 	import { onMount, tick } from 'svelte';
 	import HexagonIcon from '@lucide/svelte/icons/hexagon';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -10,8 +9,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import ServerPicker from './ServerPicker.svelte';
 	import ServerIdentity from './ServerIdentity.svelte';
-	import { app, cancelServerChange, chooseCoordinator, chooseServer, currentServer, findCoordinators, previous } from './state.svelte.ts';
-	import { ADMIN } from './mode.ts';
+	import { app, cancelServerChange, chooseCoordinator, currentServer, findCoordinators } from './state.svelte.ts';
 	import { freeColor, proposedName } from './servers';
 	import { m } from './paraglide/messages.js';
 
@@ -27,10 +25,8 @@
 	let picker = $state<ServerPicker>();
 	let heading = $state<HTMLElement | null>(null);
 
-	const list = $derived(ADMIN ? app.coordinators : app.servers);
 	// Coordinators are searched now and then while the screen is open.
 	onMount(() => {
-		if (!ADMIN) return;
 		void findCoordinators();
 		const timer = setInterval(findCoordinators, 15_000);
 		return () => clearInterval(timer);
@@ -40,14 +36,14 @@
 		e.preventDefault();
 		const url = picker!.url();
 		if (!url) {
-			error = ADMIN ? m.coordinator_choose() : m.server_choose();
+			error = m.coordinator_choose();
 			picker!.focusAddress();
 			return;
 		}
 		error = '';
-		const found = list.find((s) => s.url === url && !manual);
+		const found = app.coordinators.find((s) => s.url === url && !manual);
 		const bare = url.replace(/\/+$/, '');
-		const saved = app.saved.find((s) => (ADMIN ? s.coordinatorUrl === bare : s.url === bare));
+		const saved = app.saved.find((s) => s.coordinatorUrl === bare);
 		name = saved?.name ?? (found ? proposedName(found) : hostOf(url));
 		color = saved?.color ?? freeColor(app.saved.map((s) => s.color));
 		await show(2);
@@ -63,7 +59,7 @@
 		busy = true;
 		try {
 			const url = picker ? picker.url() : selected;
-			await (ADMIN ? chooseCoordinator(url, name.trim(), color) : chooseServer(url, name.trim(), color));
+			await chooseCoordinator(url, name.trim(), color);
 		} catch (err) {
 			error = m.server_refused({ detail: String(err) });
 			await show(1);
@@ -97,7 +93,7 @@
 					<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground" aria-hidden="true"><HexagonIcon /></span>
 					<div class="grid gap-1">
 						<Card.Title>
-							<h1 class="text-xl font-bold" tabindex="-1" bind:this={heading}>{step === 1 ? (ADMIN ? m.coordinator_heading() : m.server_heading()) : m.server_step_name()}</h1>
+							<h1 class="text-xl font-bold" tabindex="-1" bind:this={heading}>{step === 1 ? m.coordinator_heading() : m.server_step_name()}</h1>
 						</Card.Title>
 						<p class="text-sm text-muted-foreground" aria-current="step">{m.server_step({ step })}</p>
 					</div>
@@ -106,7 +102,7 @@
 			<Card.Content class="grid gap-4">
 				<!-- Kept while naming, so going back finds the choice as it was. -->
 				<div class={['grid gap-4', step === 2 && 'hidden']}>
-					<ServerPicker bind:this={picker} servers={list} bind:selected bind:typed bind:manual {error} id="first" kind={ADMIN ? 'coordinator' : 'server'} />
+					<ServerPicker bind:this={picker} servers={app.coordinators} bind:selected bind:typed bind:manual {error} id="first" />
 				</div>
 				{#if step === 2}
 					<ServerIdentity bind:name bind:color error={nameError} help={m.server_name_help()} id="first" />
@@ -115,11 +111,11 @@
 			<Card.Footer class="flex-wrap gap-2">
 				{#if step === 1}
 					<!-- Opened from "Change server": the way back to the one in use. -->
-					{#if ADMIN ? currentServer() : previous.server}<Button type="button" variant="outline" class="flex-1" onclick={cancelServerChange}>{m.cancel()}</Button>{/if}
+					{#if currentServer()}<Button type="button" variant="outline" class="flex-1" onclick={cancelServerChange}>{m.cancel()}</Button>{/if}
 					<Button type="submit" class="flex-1">{m.wizard_next()}</Button>
 				{:else}
 					<Button type="button" variant="outline" class="flex-1" onclick={() => show(1)}>{m.wizard_back()}</Button>
-					<Button type="submit" class="flex-1" disabled={busy}>{#if busy}<Spinner />{/if}{ADMIN ? m.coordinator_submit() : m.server_submit()}</Button>
+					<Button type="submit" class="flex-1" disabled={busy}>{#if busy}<Spinner />{/if}{m.coordinator_submit()}</Button>
 				{/if}
 			</Card.Footer>
 		</form>

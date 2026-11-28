@@ -1,7 +1,7 @@
 { pkgs ? import <nixpkgs> {} }:
 
 pkgs.mkShell {
-  name = "eria-ui-app";
+  name = "eria-ui-admin";
 
   packages = with pkgs; [
     rustup
@@ -20,7 +20,7 @@ pkgs.mkShell {
   ]);
 
   shellHook = ''
-    export fish_history="eria_ui_app"
+    export fish_history="eria_ui_admin"
     export RUST_BACKTRACE=1
     export CARGO_NET_GIT_FETCH_WITH_CLI=true
     if ! rustup show active-toolchain >/dev/null 2>&1; then

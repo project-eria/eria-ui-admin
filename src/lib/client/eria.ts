@@ -1,8 +1,26 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { LevelName } from '#lib/levels.svelte.ts';
 import { listen } from '@tauri-apps/api/event';
-import type { Notice } from '../../sdk';
 import { m } from '../paraglide/messages.js';
+
+/** A notification, as eria-ui-server gives it (same as the app's SDK). */
+export interface Notice {
+	id: string;
+	/** admin: a message written by the admin; house: an event of a device; system: the state of ERIA. */
+	source: 'admin' | 'house' | 'system';
+	severity: 'info' | 'warning' | 'alert';
+	title: string;
+	body?: string;
+	/** ISO 8601 date. */
+	at: string;
+	read: boolean;
+	/** all: everyone on the terminal, guests included; profile: the signed-in person only. */
+	audience: 'all' | 'profile';
+	/** The device it is about, if any (Thing id). */
+	thing?: string;
+	/** ISO 8601 date when its cause went away (door closed…); kept in the history. */
+	resolved?: string;
+}
 // Client of eria-ui-server. Everything goes through the single channel held
 // by the Rust side of the app (PLAN §2.2), which keeps the session token: the
 // interface sends requests and receives pushes, never touches the network.
@@ -112,15 +130,9 @@ export interface TerminalProfile {
 
 export type TerminalRole = 'personal' | 'room' | 'shared' | 'task';
 
-
-/** What the app shows (pushed by the server): every page, and the checked
- * themes they use. */
+/** What the server pushes: every page (the admin chooses start pages among them). */
 export interface Resources {
 	pages: Page[];
-	/** theme.json of each checked theme, by id. */
-	themes: Record<string, import('../theme').ThemeManifest>;
-	/** Why a theme was refused, by id (its pages show with Base). */
-	themeErrors: Record<string, string>;
 	/** The house's start page, for terminals without their own ("" = none). */
 	homePage?: string;
 	/** The terminal profiles, the default one first. */
@@ -266,17 +278,6 @@ export interface TerminalRecord {
 	bioPending?: { since: number; print: string; kid: string; key: string };
 }
 
-/** This phone's bio key as auth knows it: active, pending (the admin
- * confirms it), refused, or none (no biometry). print: 8 hex characters the
- * admin compares. */
-export interface BioState {
-	state: 'active' | 'pending' | 'refused' | 'none';
-	since?: number;
-	print?: string;
-	/** The admin's phone: the YubiKey confirms its new key. */
-	validator?: boolean;
-}
-
 /** This terminal's enrollment request (AUTH-DESIGN §1.2): the code it shows
  * until the admin types it, 10 min. */
 export interface EnrollmentRequest {
@@ -323,33 +324,12 @@ export class OpError extends Error {
 	}
 }
 
-/** What a widget receives: everything it may do with one Thing. */
-export interface ThingHandle {
-	readonly id: string;
-	read(property: string): Promise<unknown>;
-	write(property: string, value: unknown): Promise<void>;
-	invoke(action: string, input?: unknown): Promise<unknown>;
-	/** Calls back with the current value, then every change; returns the unsubscribe. */
-	observe(property: string, listener: Listener): () => void;
-	/** Calls back with each occurrence of an event; returns the unsubscribe. */
-	subscribe(event: string, listener: Listener): () => void;
-	/**
-	 * Calls back with the set point of a property (the value an app asked for, kept by
-	 * eria-ui-server until the real state reaches it), then each change; undefined when
-	 * there is none. Only for a property the widget observes. Optional: absent from
-	 * older apps and from the themes' mocks.
-	 */
-	observeSetpoint?(property: string, listener: Listener): () => void;
-}
-
 type Reply = { result?: unknown; error?: { type: string; message: string; retryAfter?: number } };
 
 type Push =
 	| { push: 'welcome'; profile: Profile | null; terminal: Terminal; level: number; signedIn: boolean; outside?: boolean }
 	| { push: 'terminal'; terminal: Terminal }
 	| { push: 'value'; thing: string; property: string; value: unknown }
-	| { push: 'setpoint'; thing: string; property: string; value?: unknown }
-	| { push: 'situation'; actives: string[] | null; incident: import('../situation').Incident | null }
 	| { push: 'event'; thing: string; event: string; value: unknown }
 	| { push: 'online'; thing: string; online: boolean }
 	| { push: 'things-changed' | 'contexts-changed' | 'notices-changed' }
@@ -442,9 +422,6 @@ export class EriaClient {
 	#listeners = new Map<string, Set<Listener>>();
 	#eventListeners = new Map<string, Set<Listener>>();
 	#values = new Map<string, unknown>();
-	#setpoints = new Map<string, unknown>();
-	#setpointListeners = new Map<string, Set<Listener>>();
-	#handles = new Map<string, ThingHandle>();
 	/** Commands allowed with a confirmation, "thing/kind/name" (from the services' can). */
 	#confirms = new Set<string>();
 	#started = false;
@@ -457,8 +434,6 @@ export class EriaClient {
 	onThingsChanged: () => void = () => {};
 	/** The notifications changed (new, resolved, read elsewhere): re-read them. */
 	onNoticesChanged: () => void = () => {};
-	/** Active contexts and incident, for the choice of the home page's content (situation.svelte.ts). */
-	onSituation: (situation: import('../situation').Situation) => void = () => {};
 	/** Channel state, for the "reconnecting" notice. */
 	onConnection: (connected: boolean) => void = () => {};
 	/** Servers found on the LAN. */
@@ -474,21 +449,6 @@ export class EriaClient {
 	/** eria-ui-admin: the admin session ended (auth closed it, or signed out). */
 	/** The admin session ended: signed-out, idle (5 min without a gesture) or max (2 h). */
 	onAdminClosed: (reason: string) => void = () => {};
-	/** The version ready to install, once checked; none on a phone. */
-	updateReady(): Promise<string | null> {
-		return this.transport.call('update_ready');
-	}
-	/** Installs the ready version; the app restarts. */
-	async installUpdate() {
-		await this.transport.call('install_update');
-	}
-	/** « Rechercher une mise à jour »: the server asks the coordinator now; the version
-	 * ready to install (also told through onUpdate), null when up to date. */
-	async checkUpdate(): Promise<string | null> {
-		const version = await this.transport.call<string | null>('check_update');
-		if (version) this.onUpdate(version);
-		return version;
-	}
 	/** Connected through the outer eria-ui-server (from the VPN, AUTH-DESIGN §2.3). */
 	onOutside: (outside: boolean) => void = () => {};
 	/** Whether this terminal is enrolled with auth. */
@@ -507,8 +467,6 @@ export class EriaClient {
 			on<Push>('eria://push', (msg) => this.#receive(msg));
 			on<boolean>('eria://connection', (connected) => {
 				this.onConnection(connected);
-				// The server sends the set points again with the observations.
-				if (!connected) for (const k of [...this.#setpoints.keys()]) this.#setpoint(k, undefined);
 				if (connected) this.#observeAll();
 			});
 			on<Found[]>('eria://servers', (servers) => this.onServers(servers));
@@ -536,18 +494,9 @@ export class EriaClient {
 	server(): Promise<string | null> {
 		return this.transport.call('server');
 	}
-	/** Uses the saved server with this address, else adds it (default name:
-	 * its host; color: a free one). Rejects with the reason when unusable. */
-	async setServer(url: string, name?: string, color?: string) {
-		await this.transport.call('set_server', { url, name, color });
-	}
 	/** The servers added on this terminal. */
 	savedServers(): Promise<SavedServer[]> {
 		return this.transport.call('saved_servers');
-	}
-	/** Adds a server without leaving the one in use. */
-	addServer(url: string, name: string, color: string): Promise<SavedServer> {
-		return this.transport.call('add_server', { url, name, color });
 	}
 	async editServer(id: string, name: string, color: string) {
 		await this.transport.call('edit_server', { id, name, color });
@@ -559,9 +508,6 @@ export class EriaClient {
 	/** Switches to a saved server: its session and local copy come back. */
 	async useServer(id: string) {
 		await this.transport.call('use_server', { id });
-	}
-	servers(): Promise<Found[]> {
-		return this.transport.call('servers');
 	}
 
 	async #request<T>(op: string, fields: Record<string, unknown> = {}): Promise<T> {
@@ -604,9 +550,6 @@ export class EriaClient {
 	levels(): Promise<LevelName[]> {
 		return this.#request('levels');
 	}
-	contexts(): Promise<{ id: string; label: string }[]> {
-		return this.#request('contexts');
-	}
 
 	// --- auth, through the relay's tunnel (the Rust side keeps keys and tokens) ---
 
@@ -617,36 +560,6 @@ export class EriaClient {
 	/** The open request's code, for a screen opened after it was asked. */
 	enrollmentRequest(): Promise<EnrollmentRequest | null> {
 		return this.transport.call('enrollment_request');
-	}
-	/** This phone's bio key; a key iOS voided (Face ID changed) is replaced
-	 * at once by one waiting for the admin (AUTH-DESIGN §1.2). */
-	bioState(): Promise<BioState> {
-		return this.transport.call('bio_state');
-	}
-	/** Asks again for a bio key the admin refused. */
-	bioRenew(): Promise<BioState> {
-		return this.transport.call('bio_renew');
-	}
-	/** Whether this terminal signs in with Face ID or Touch ID (a phone, AUTH-DESIGN §2.5). */
-	async hasBio(): Promise<boolean> {
-		return (await this.bioState()).state === 'active';
-	}
-	/** Signs the phone's owner in: iOS shows its Face ID or Touch ID prompt. */
-	async loginBio(): Promise<Profile> {
-		try {
-			return await this.transport.call<Profile>('login_bio');
-		} catch (e) {
-			const err = e as { type?: string; message?: string };
-			throw new OpError(err.message ?? String(e), err.type ?? 'failed', 0);
-		}
-	}
-	/** The admin's phone: the requests it may validate (rejects when it is no validator). */
-	validations(): Promise<Validation[]> {
-		return this.transport.call('validations');
-	}
-	/** The admin's phone validates a request: iOS shows Face ID with what it validates. */
-	async validateAdmin(request: string) {
-		await this.transport.call('validate_admin', { request });
 	}
 	/** eria-ui-admin: whether the phone validated the request; the session is then open. */
 	adminSessionReady(request: string): Promise<boolean> {
@@ -668,21 +581,6 @@ export class EriaClient {
 		await this.adminCall('DELETE', `/v1/terminals/${terminal}/validator`);
 	}
 
-	signInProfiles(): Promise<Profile[]> {
-		return this.transport.call('sign_in_names');
-	}
-	/** Rejects with OpError (refused + retryAfter while the terminal waits). */
-	async login(profile: number, pin: string): Promise<Profile> {
-		try {
-			return await this.transport.call<Profile>('login', { profile, pin });
-		} catch (e) {
-			const err = e as { type?: string; message?: string; retryAfter?: number };
-			throw new OpError(err.message ?? String(e), err.type ?? 'failed', err.retryAfter ?? 0);
-		}
-	}
-	async logout() {
-		await this.transport.call('logout');
-	}
 	/** « Rester connecté »: the admin session is renewed at once. */
 	adminKeepAlive(): Promise<void> {
 		return this.transport.call('admin_keep_alive');
@@ -855,32 +753,15 @@ export class EriaClient {
 	async setScreen(id: string, screen: string, homePage: string, terminalProfile = '', aspect = '') {
 		await this.adminCall('PATCH', `/v1/terminals/${id}/screen`, { screen, homePage, terminalProfile, aspect });
 	}
-	/** Screen, start page and profile of every terminal (auth's configuration). */
-	async screens(): Promise<Terminal[]> {
-		return (await this.screenConfig()).terminals;
-	}
 	/** The terminals as above, and the terminal profiles to give them. */
 	async screenConfig(): Promise<{ terminals: Terminal[]; terminalProfiles: TerminalProfile[] }> {
 		const c = await this.adminCall<{ terminals: Parameters<typeof toTerminal>[0][]; terminalProfiles?: TerminalProfile[] }>('GET', '/v1/config');
 		return { terminals: c.terminals.map(toTerminal), terminalProfiles: c.terminalProfiles ?? [] };
 	}
 
-	/** One page: shared, or the profile's own. */
-	page(id: string): Promise<Page> {
-		return this.#request('page', { value: id });
-	}
 	/** Every page. */
 	pages(): Promise<Page[]> {
 		return this.#request('pages');
-	}
-	/** Creates (no id) or updates a page; rejects when it changed meanwhile. */
-	/** Creates (no id) or updates a page (level 0); theme, aspect and layout stay as created. */
-	savePage(page: Omit<Page, 'id' | 'version'> & { id?: string; version?: number }): Promise<Page> {
-		return this.#request('savePage', { value: page });
-	}
-	/** Sets the start page of a terminal profile (who may write its pages). */
-	saveTerminalProfile(profile: TerminalProfile): Promise<TerminalProfile> {
-		return this.#request('saveTerminalProfile', { value: profile });
 	}
 	/** ERIA Admin: creates (no id) or renames a terminal profile. */
 	adminSaveTerminalProfile(profile: Omit<TerminalProfile, 'id' | 'homePage'> & { id?: string; homePage?: string }): Promise<TerminalProfile> {
@@ -890,24 +771,10 @@ export class EriaClient {
 	async deleteTerminalProfile(id: string) {
 		await this.adminCall('DELETE', `/v1/terminal-profiles/${id}`);
 	}
-	async deletePage(id: string) {
-		await this.#request('deletePage', { value: id });
-	}
 
 	/** Every Thing the server knows, hidden ones included (level 0). */
 	things(): Promise<ThingInfo[]> {
 		return this.#request('things');
-	}
-	/** A Thing's Thing Description as received (level 0). */
-	td(thing: string): Promise<Record<string, unknown>> {
-		return this.#request('td', { thing });
-	}
-	/** Adds a Thing by its TD address or host (level 0). */
-	addThing(address: string): Promise<{ id: string; url: string }> {
-		return this.#request('addThing', { value: address });
-	}
-	async forgetThing(thing: string) {
-		await this.#request('forgetThing', { thing });
 	}
 
 	// The eria-coordinator coordinator, reached directly by the Rust side on the LAN,
@@ -983,33 +850,9 @@ export class EriaClient {
 		return this.#request('themes');
 	}
 
-	/** The house's start page ("" = the first page by title), level ≤ 1. */
-	async setHomePage(id: string) {
-		await this.#request('setHomePage', { value: id });
-	}
 	/** Type deduced from the screen, shown to the admin as "auto". */
 	async reportType(type: string) {
 		await this.#request('reportType', { value: type });
-	}
-
-	/** Same handle for the same Thing, so widgets don't resubscribe on re-render. */
-	thing(id: string): ThingHandle {
-		let handle = this.#handles.get(id);
-		if (!handle) {
-			handle = {
-				id,
-				read: (name) => this.#request('read', { thing: id, name }),
-				write: async (name, value) => {
-					await this.#command('write', id, name, value);
-				},
-				invoke: (name, value) => this.#command('invoke', id, name, value),
-				observe: (p, l) => this.observe(id, p, l),
-				subscribe: (e, l) => this.subscribe(id, e, l),
-				observeSetpoint: (p, l) => this.observeSetpoint(id, p, l)
-			};
-			this.#handles.set(id, handle);
-		}
-		return handle;
 	}
 
 	observe(thing: string, property: string, listener: Listener): () => void {
@@ -1030,28 +873,6 @@ export class EriaClient {
 				this.#follow('unobserve', thing, property);
 			}
 		};
-	}
-
-	/** Calls back with the set point of a property, then each change (undefined: none). */
-	observeSetpoint(thing: string, property: string, listener: Listener): () => void {
-		const k = key(thing, property);
-		let set = this.#setpointListeners.get(k);
-		if (!set) {
-			set = new Set();
-			this.#setpointListeners.set(k, set);
-		}
-		set.add(listener);
-		listener(this.#setpoints.get(k));
-		return () => {
-			set.delete(listener);
-			if (set.size === 0 && this.#setpointListeners.get(k) === set) this.#setpointListeners.delete(k);
-		};
-	}
-
-	#setpoint(k: string, value: unknown) {
-		if (value === undefined) this.#setpoints.delete(k);
-		else this.#setpoints.set(k, value);
-		this.#setpointListeners.get(k)?.forEach((l) => l(value));
 	}
 
 	/** Calls back with each occurrence of a Thing's event; returns the unsubscribe. */
@@ -1110,11 +931,6 @@ export class EriaClient {
 				this.#listeners.get(k)?.forEach((l) => l(value));
 				break;
 			}
-			case 'setpoint': {
-				const { thing, property, value } = msg as { thing: string; property: string; value?: unknown };
-				this.#setpoint(key(thing, property), value);
-				break;
-			}
 			case 'event': {
 				const { thing, event, value } = msg as { thing: string; event: string; value: unknown };
 				this.#eventListeners.get(key(thing, event))?.forEach((l) => l(value));
@@ -1132,11 +948,6 @@ export class EriaClient {
 			case 'notices-changed':
 				this.onNoticesChanged();
 				break;
-			case 'situation': {
-				const { actives, incident } = msg as { actives: string[] | null; incident: import('../situation').Incident | null };
-				this.onSituation({ actives, incident });
-				break;
-			}
 		}
 	}
 }

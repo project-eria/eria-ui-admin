@@ -1,6 +1,5 @@
 <script lang="ts">
-	// Administration screen: only in eria-ui-admin (see ../+page.svelte).
-	const screen = import.meta.env.MODE === 'admin' ? import('#lib/admin/Simulator.svelte') : null;
+	import Simulator from '#lib/admin/Simulator.svelte';
 </script>
 
-{#if screen}{#await screen then { default: Screen }}<Screen />{/await}{/if}
+<Simulator />

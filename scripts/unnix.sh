@@ -7,7 +7,7 @@
 set -eu
 [ "$(uname)" = Darwin ] || exit 0
 cd "$(dirname "$0")/../src-tauri/target/release" 2>/dev/null || exit 0
-for bin in eria-ui-app eria-ui-admin; do
+for bin in eria-ui-admin; do
 	[ -f "$bin" ] || continue
 	otool -L "$bin" | awk '/\/nix\/store\/.*libiconv/ { print $1 }' | while read -r lib; do
 		install_name_tool -change "$lib" /usr/lib/libiconv.2.dylib "$bin" 2>/dev/null

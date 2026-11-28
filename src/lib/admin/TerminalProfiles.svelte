@@ -33,7 +33,7 @@
 	});
 	const themeLabel = (p: TerminalProfile) => {
 		if (!p.theme) return `Base · ${aspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect}`;
-		const t = themes.find((x) => x.id === p.theme) ?? app.themes[p.theme];
+		const t = themes.find((x) => x.id === p.theme);
 		return `${t?.name ?? p.theme} · ${t?.aspects?.find((a) => a.id === p.aspect)?.name ?? p.aspect}`;
 	};
 	const homeTitle = (p: TerminalProfile) => app.pages.find((x) => x.id === p.homePage)?.title ?? pagesOf(p.id)[0]?.title ?? '—';

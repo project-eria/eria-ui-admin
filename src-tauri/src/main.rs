@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    eria_ui_app_lib::run()
+    eria_ui_admin_lib::run()
 }

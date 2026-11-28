@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Choosing a server (first start, and « Ajouter un serveur »): the ones
+	// Choosing a coordinator (first start, and « Ajouter »): the ones
 	// found on the LAN first, the first one preselected; typing an address is
 	// folded away, and opens by itself when nothing is found.
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -23,15 +23,9 @@
 		error = '',
 		/** Shown under the list (e.g. servers already added are left out). */
 		note = '',
-		id = 'server',
-		/** eria-ui-admin chooses coordinators. */
-		kind = 'server'
-	}: { servers: Found[]; selected?: string; typed?: string; manual?: boolean; error?: string; note?: string; id?: string; kind?: 'server' | 'coordinator' } = $props();
-	const t = $derived(
-		kind === 'coordinator'
-			? { searching: m.coordinators_searching, found: m.coordinators_found, address: m.coordinator_address, help: m.coordinator_address_example }
-			: { searching: m.server_searching, found: m.server_found, address: m.server_address, help: m.server_address_help }
-	);
+		id = 'server'
+	}: { servers: Found[]; selected?: string; typed?: string; manual?: boolean; error?: string; note?: string; id?: string } = $props();
+	const t = { searching: m.coordinators_searching, found: m.coordinators_found, address: m.coordinator_address, help: m.coordinator_address_example };
 
 	let input = $state<HTMLInputElement | null>(null);
 
