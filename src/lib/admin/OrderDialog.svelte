@@ -20,7 +20,7 @@
 	const summary = $derived(order ? orderSummary(order.verb, order.facts) : '');
 	const details = $derived(order ? orderDetails(order.facts) : []);
 	// A version asking more grants: what they cover today (step 4d).
-	const grants = $derived(order ? orderGrants(order.facts) : { added: [], kept: [] });
+	const grants = $derived(order ? orderGrants(order.facts) : { added: [], kept: [], reopen: [] });
 	let things = $state<ThingRights[]>([]);
 	$effect(() => {
 		if (grants.added.length) client.thingRights().then((t) => (things = t), () => {});
@@ -110,6 +110,11 @@
 					</dl>
 				{/if}
 			</div>
+			{#if grants.reopen.length}
+				<p class="rounded-lg border-2 border-warning bg-warning/10 p-4 font-bold text-warning">
+					{m.order_grants_reopen({ grants: grants.reopen.map((r) => (r.app ? `${r.app} · ` : '') + grantLabel(r.grant, things)).join(', ') })}
+				</p>
+			{/if}
 			{#if grants.added.length}
 				<div class="grid gap-3 rounded-lg border-2 border-warning bg-warning/10 p-4">
 					<p class="font-bold text-warning">{m.order_grants_heading({ count: grants.added.length })}</p>

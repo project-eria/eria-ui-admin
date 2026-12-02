@@ -6,7 +6,8 @@
 	// app can be freed for its replacement. The two eria-ui-server have no app
 	// key (their certificate is their identity): shown, never cut here. Each
 	// app's grants on the Things of others (step 4d): accepted with the order
-	// that deployed its version, taken back by a version without them.
+	// that deployed its version; seen, revoked and given back in its panel
+	// (AppGrants, step 6f).
 	import { onMount } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
@@ -16,7 +17,8 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { client, type AppRecord, type ThingRights } from '#lib/client/eria.ts';
-	import { covered, coversConfirmable, grantLabel } from '#lib/grants.ts';
+	import AppGrants from './AppGrants.svelte';
+	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -30,6 +32,8 @@
 	let error = $state('');
 	let cutting = $state<AppRecord | null>(null);
 	let releasing = $state<AppRecord | null>(null);
+	let granting = $state<AppRecord | null>(null); // the app whose rights panel is open
+	const refusedOf = (a: AppRecord) => coordinator.deployments[a.app]?.refused?.length ?? 0;
 
 	const isDevice = (a: AppRecord) => a.node === a.app;
 	const cut = (a: AppRecord) => a.kid === '';
@@ -41,7 +45,11 @@
 	onMount(() => {
 		load();
 		const timer = setInterval(load, 10000);
-		return () => clearInterval(timer);
+		const stop = follow(); // the deployments: revoked rights (step 6f)
+		return () => {
+			clearInterval(timer);
+			stop();
+		};
 	});
 
 	async function load() {
@@ -127,16 +135,11 @@
 							{/if}
 						</Table.Cell>
 						<Table.Cell>
-							{#if a.grants?.length}
-								<ul class="grid gap-1">
-									{#each a.grants as g (g)}
-										{@const n = covered(g, things).filter((c) => c.keys.length).length}
-										<li>
-											{grantLabel(g, things)}{#if g.startsWith('room:')}{' '}<span class="text-muted-foreground">{m.app_grant_things({ count: n })}</span>{/if}
-											{#if coversConfirmable(g, things)}<span class="ml-1 inline-flex rounded-full bg-warning/10 px-2 py-0.5 text-sm font-semibold text-warning">{m.app_grant_confirmable()}</span>{/if}
-										</li>
-									{/each}
-								</ul>
+							{#if a.grants?.length || refusedOf(a)}
+								<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => (granting = a)}>
+									{m.app_grants_count({ count: a.grants?.length ?? 0 })}{#if refusedOf(a)}{' · '}{m.app_grants_revoked_count({ count: refusedOf(a) })}{/if}
+									<span class="sr-only"> — {m.app_grants_of({ name: a.app })}</span>
+								</Button>
 							{:else}
 								<span class="text-muted-foreground">{isDevice(a) ? m.app_grants_device() : m.app_grants_none()}</span>
 							{/if}
@@ -189,6 +192,8 @@
 		<p class="text-muted-foreground">{m.apps_servers_text()} <code class="font-mono text-foreground">restore-auth --compromise</code>.</p>
 	</div>
 </section>
+
+<AppGrants bind:app={granting} {things} />
 
 <AlertDialog.Root open={cutting !== null} onOpenChange={(o) => !o && (cutting = null)}>
 	<AlertDialog.Content>

@@ -266,7 +266,11 @@ function coordinatorAction(name: string): unknown {
 		case 'events':
 			return [{ time: now, event: 'deployApp', subject: 'gateway-knx' }];
 		case 'deployments':
-			return { 'gateway-knx': { version: '1.8.2', placement: { node: 'pi-garage' } }, 'service-weather': { version: '1.0.0', placement: { node: 'technique' } } };
+			return {
+				'gateway-knx': { version: '1.8.2', placement: { node: 'pi-garage' } },
+				'service-weather': { version: '1.0.0', placement: { node: 'technique' } },
+				'manager-lights': { version: '2.1.0', grants: apps[0].grants, refused: ['thing:urn:eria:dummy:etage:volet:read'] }
+			};
 		case 'readAppLog':
 			return '09:41:02 starting\n09:41:03 error: td not found\n09:41:08 giving up';
 		default:
@@ -584,6 +588,12 @@ export function mockRust() {
 					}
 					if (a.name === 'publishAppRelease')
 						return { order: { id: 'ch3', phone: 'o3', verb: a.name, facts: { version: (a.value as Record<string, unknown>).version, targets: { 'darwin-aarch64': '5e1a90c4aa', 'windows-x86_64': 'b27f3d08bb', 'linux-x86_64': '0c9ea611cc' } } } };
+					if (a.name === 'revokeAppGrants' || a.name === 'restoreAppGrants') {
+						const v = a.value as Record<string, unknown>;
+						const facts = { app: v.app, grants: v.names };
+						lastOrder = { verb: String(a.name), facts };
+						return { order: { id: 'ch7', phone: 'o7', verb: a.name, facts } };
+					}
 					if (['deployApp', 'setAppVersion', 'setAppConfig', 'setAppPlacement', 'acceptNode', 'acceptDevice', 'deployDevice', 'undeployDevice'].includes(String(a.name)))
 						return { order: { id: 'ch1', phone: 'o1', verb: a.name, facts: { app: (a.value as Record<string, unknown>)?.app, version: (a.value as Record<string, unknown>)?.version, node: (a.value as Record<string, unknown>)?.node, configHash: '9f86d081884c7d65', assets: { 'linux/arm64': { url: 'https://…', sha256: '51d1d871a4bc0149' } }, ...versionGrants(String(a.name)) } } };
 					return coordinatorAction(String(a.name));

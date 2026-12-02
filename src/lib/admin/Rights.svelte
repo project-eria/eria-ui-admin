@@ -22,7 +22,8 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type AppRecord, type GroupRights, type ModelRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
-	import { functionLabel, functionVerb, splitKey } from '#lib/grants.ts';
+	import { covered, functionLabel, functionVerb, grantLabel, splitKey } from '#lib/grants.ts';
+	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
@@ -143,11 +144,15 @@
 		}
 	}
 	// The simulator's link « set this function » opens the device here.
-	onMount(async () => {
-		await load();
-		const id = page.url.searchParams.get('thing');
-		const t = id ? things.find((x) => x.id === id && x.adopted) : undefined;
-		if (t) show(t);
+	onMount(() => {
+		const stop = follow(); // the deployments: the rights revoked from apps (step 6f)
+		void (async () => {
+			await load();
+			const id = page.url.searchParams.get('thing');
+			const t = id ? things.find((x) => x.id === id && x.adopted) : undefined;
+			if (t) show(t);
+		})();
+		return stop;
 	});
 
 	async function act(run: () => Promise<void>, done: string) {
@@ -447,6 +452,36 @@
 	</div>
 </section>
 
+{#snippet reachedBy(t: ThingRights)}
+	<!-- Who else reads or commands this Thing (step 6f): its own app, the apps
+	     holding a right on it, those revoked, the eria-ui-server. -->
+	{@const owner = appOf(t)}
+	{@const holders = apps.filter((a) => a.id !== t.app && a.grants.some((g) => covered(g, [t]).length))}
+	{@const revoked = Object.entries(coordinator.deployments).flatMap(([name, d]) => (d.refused ?? []).filter((g) => covered(g, [t]).length).map((g) => ({ name, g })))}
+	<section aria-labelledby="reached-by" class="grid gap-2 rounded-lg border p-4">
+		<h3 id="reached-by" class="font-bold">{m.rights_apps_heading()}</h3>
+		<p class="text-sm text-muted-foreground">{m.rights_apps_text()}</p>
+		<ul class="grid divide-y">
+			{#if owner}<li class="py-2"><strong>{owner.app}</strong><span class="block text-sm text-muted-foreground">{m.rights_apps_owner()}</span></li>{/if}
+			{#each holders as a (a.id)}
+				{#each a.grants.filter((g) => covered(g, [t]).length) as g (g)}
+					<li class="flex flex-wrap items-center gap-3 py-2">
+						<span class="flex-1"><strong>{a.app}</strong> · {grantLabel(g, things)}</span>
+						<a href="/apps" class="font-semibold underline underline-offset-4">{m.rights_apps_open({ name: a.app })}</a>
+					</li>
+				{/each}
+			{/each}
+			{#each revoked as r (r.name + r.g)}
+				<li class="flex flex-wrap items-center gap-3 py-2 text-muted-foreground">
+					<span class="flex-1"><strong>{r.name}</strong> · {grantLabel(r.g, things)}<span class="block text-sm">{m.rights_apps_revoked()}</span></span>
+					<a href="/apps" class="font-semibold underline underline-offset-4">{m.rights_apps_open({ name: r.name })}</a>
+				</li>
+			{/each}
+			<li class="py-2"><strong>{m.rights_apps_servers()}</strong><span class="block text-sm text-muted-foreground">{m.rights_apps_servers_text()}</span></li>
+		</ul>
+	</section>
+{/snippet}
+
 {#snippet fnRow(t: ThingRights, key: string, indent = false)}
 	{@const r = ruleOf(t, key)}
 	<Table.Row>
@@ -622,6 +657,7 @@
 				</div>
 				<p class="text-sm text-muted-foreground">{m.rights_confirm_help()}</p>
 			</div>
+			{@render reachedBy(t)}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (open = null)}>{m.dismiss()}</Button>
 			</Dialog.Footer>

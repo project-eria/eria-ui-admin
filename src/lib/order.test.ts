@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orderDetails, platformLabel } from './order.ts';
+import { orderDetails, orderGrants, platformLabel } from './order.ts';
 
 describe('order', () => {
 	it('names the updater targets', () => {
@@ -18,5 +18,16 @@ describe('order', () => {
 		expect(orderDetails({ node: 'rdc', generation: Date.UTC(2026, 10, 3, 12) }).map(([k]) => k)).toEqual(['Clés d\'auth']);
 		expect(orderDetails({ device: 'eria-a37e7c', time: 1_793_881_860 })).toHaveLength(1);
 		expect(orderDetails({ node: 'rdc' })).toEqual([]);
+	});
+	it('finds a grant giving back a revoked one, in an update of one app or several', () => {
+		expect(orderGrants({ app: 'svc', grants: ['thing:a:*'], grantsAdded: ['thing:a:*'], grantsReopen: ['thing:a:*'] }).reopen).toEqual([
+			{ app: '', grant: 'thing:a:*' }
+		]);
+		const grouped = { apps: [{ app: 'svc', grantsReopen: ['thing:a:read'] }, { app: 'knx' }, { app: 'pool', grantsReopen: ['thing:b:*'] }] };
+		expect(orderGrants(grouped).reopen).toEqual([
+			{ app: 'svc', grant: 'thing:a:read' },
+			{ app: 'pool', grant: 'thing:b:*' }
+		]);
+		expect(orderGrants({ app: 'svc' }).reopen).toEqual([]);
 	});
 });

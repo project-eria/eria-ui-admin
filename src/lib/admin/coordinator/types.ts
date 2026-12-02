@@ -80,6 +80,9 @@ export interface DeploymentInfo {
 	updatedAt?: string;
 	// Version that ran before a validation build replaced it (DESIGN §13.2)
 	official?: string;
+	// Grants in force, and those the admin revoked (AUTH-DESIGN §2.6, step 6f)
+	grants?: string[];
+	refused?: string[];
 }
 
 export interface CatalogApp {

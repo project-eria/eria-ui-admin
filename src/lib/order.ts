@@ -50,17 +50,23 @@ export function orderDetails(f: Record<string, unknown>): [string, string][] {
 		rows.push([m.restore_old_row(), f.oldState === 'seen stopped' ? m.restore_old_seen({ node }) : m.restore_old_declared({ node })]);
 	}
 	if (f.fingerprint) rows.push([m.restore_fp_row(), text(f.fingerprint)]);
+	// revokeAppGrants, restoreAppGrants: each right, whole (step 6f); an order
+	// with a version shows its grants apart (orderGrants).
+	if (!f.version && Array.isArray(f.grants)) for (const g of f.grants) rows.push([m.order_grant_row(), text(g)]);
 	return rows;
 }
 
 /** deployApp, setAppVersion: the grants this version adds, accepted with the
- * order (step 4b), and those the deployment held already. */
-export function orderGrants(f: Record<string, unknown>): { added: string[]; kept: string[] } {
+ * order (step 4b), and those the deployment held already; reopen: those that
+ * would give back all or part of a grant the admin revoked (step 6f), each
+ * with its app in an update of several. */
+export function orderGrants(f: Record<string, unknown>): { added: string[]; kept: string[]; reopen: { app: string; grant: string }[] } {
 	// setAppVersions: each app's grants, named after the app that gets them.
 	const list = f.apps as Record<string, unknown>[] | undefined;
 	const each = list ?? [f];
 	const name = (a: Record<string, unknown>, g: string) => (list ? `${text(a.app)} · ${g}` : g);
 	const all = each.flatMap((a) => ((a.grants ?? []) as string[]).map((g) => name(a, g)));
 	const added = each.flatMap((a) => ((a.grantsAdded ?? []) as string[]).map((g) => name(a, g)));
-	return { added, kept: all.filter((g) => !added.includes(g)) };
+	const reopen = each.flatMap((a) => ((a.grantsReopen ?? []) as string[]).map((grant) => ({ app: list ? text(a.app) : '', grant })));
+	return { added, kept: all.filter((g) => !added.includes(g)), reopen };
 }
