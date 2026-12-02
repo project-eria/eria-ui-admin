@@ -248,6 +248,9 @@ export interface Simulation {
 	/** The grant that allowed it, and the step it ends at without it. */
 	grant?: string;
 	withoutStep?: number;
+	/** An app reading under its grant: the grant is the right, the table is
+	 * not looked at (no place, no level needed). */
+	grantAlone?: boolean;
 	/** Past the place step: where from (local, remote, outside), and the
 	 * level the function asks there (0: nobody). */
 	place?: 'local' | 'remote' | 'outside';

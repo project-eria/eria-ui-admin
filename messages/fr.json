@@ -1197,6 +1197,7 @@
 	"rights_sim_confirm": "Cette commande demande une confirmation par Face ID sur le téléphone de la personne : le simulateur ne la fait pas.",
 	"rights_sim_granted": "Autorisé, grâce à un droit en plus",
 	"rights_sim_granted_text": "{who} a le droit en plus « {grant} », qui compte comme le niveau 1 sur cet appareil.",
+	"rights_sim_granted_app_text": "{who} a le droit « {grant} ». Pour une app qui lit, ce droit suffit : les niveaux et les lieux réglés pour les personnes ne s'appliquent pas.",
 	"rights_sim_without": "Sans ce droit, la demande serait refusée à l'étape {step}.",
 	"rights_sim_signed_out_on": "{terminal}, sans personne de connecté",
 	"rights_sim_read": "Lire la réponse",

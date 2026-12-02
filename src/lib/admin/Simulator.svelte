@@ -187,7 +187,7 @@
 					<CircleCheckIcon aria-hidden="true" />{result.grant ? m.rights_sim_granted() : m.rights_sim_allow({ level: result.level })}
 				</h2>
 				{#if result.grant}
-					<p>{m.rights_sim_granted_text({ who: a.who, grant: grantLabel(result.grant, things) })}</p>
+					<p>{(result.grantAlone ? m.rights_sim_granted_app_text : m.rights_sim_granted_text)({ who: a.who, grant: grantLabel(result.grant, things) })}</p>
 					<p>{m.rights_sim_without({ step: shown[result.withoutStep ?? 7] ?? result.withoutStep ?? 7 })}</p>
 				{:else if a.place}
 					<p>{m.rights_sim_allow_text({ place: a.place, fn: a.fn, need: result.need })}</p>

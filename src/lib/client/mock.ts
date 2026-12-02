@@ -63,7 +63,7 @@ let records: TerminalRecord[] = [
 // App keys registered by the coordinator (AUTH-DESIGN §1.3): one stale, one cut, one ESP32.
 const nowS = Date.now() / 1000;
 let apps: AppRecord[] = [
-	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1, grants: ['room:garage:read', 'thing:urn:eria:dummy:technique:piscine:read'] },
+	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1, grants: ['thing:urn:eria:dummy:rdc:garage:read', 'thing:urn:eria:dummy:technique:piscine:read'] },
 	{ id: 'a2', app: 'service-astral', node: 'technique', kid: 'h7TqLm2WbX0rN4sYvD1kPq8eFz3uJc6aG5tHiOwMyRl', registered: nowS - 9 * 86400, lastToken: 0, things: 0, grants: [] },
 	{ id: 'a3', app: 'gateway-knx', node: 'etage', kid: 'Lw3Rt8QaZx1cV5bN7mK2jH4gF6dS9aP0oI8uY3tR5eW', registered: nowS - 20 * 86400, lastToken: nowS - 2 * 86400 - 600, things: 0, grants: [] },
 	{ id: 'a4', app: 'eria-a37e7c', node: 'eria-a37e7c', kid: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA', registered: nowS - 3600, lastToken: 0, things: 1, grants: [] },
@@ -185,7 +185,7 @@ function op(req: Record<string, unknown>): unknown {
 
 // A version asking one grant more than the deployment held (step 4b).
 const versionGrants = (verb: string) =>
-	['deployApp', 'setAppVersion'].includes(verb) ? { grants: ['room:garage:invoke', 'thing:urn:eria:dummy:technique:piscine:read'], grantsAdded: ['room:garage:invoke'] } : {};
+	['deployApp', 'setAppVersion'].includes(verb) ? { grants: ['thing:urn:eria:dummy:rdc:garage:invoke', 'thing:urn:eria:dummy:technique:piscine:read'], grantsAdded: ['thing:urn:eria:dummy:rdc:garage:invoke'] } : {};
 
 // The YubiKey: 123456 signs after a touch; 000000 is wrong (2 tries left),
 // 111111 is not touched in time, 222222 finds no key.
@@ -284,7 +284,7 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	if (path === '/v1/simulate') {
 		// Anne's room grant opens the garage's state; an app reads with its grant.
 		if (v.profile === 3 && v.thing === 'urn:eria:dummy:rdc:garage' && v.key === 'property/open/read') return { allow: true, step: 0, reason: '', level: 2, grant: 'room:garage:*', withoutStep: 7, place: 'remote', need: 1 };
-		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'room:garage:read', withoutStep: 7, place: 'remote', need: 1 };
+		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'thing:urn:eria:dummy:rdc:garage:read', withoutStep: 7, grantAlone: true, need: 0 };
 		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9, place: 'remote', need: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9, place: 'remote', need: 1 };
 	}
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
