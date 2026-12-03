@@ -10,6 +10,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import ChevronIcon from '@lucide/svelte/icons/chevron-right';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -328,7 +329,10 @@
 	</div>
 	<Button variant="outline" href="/rights/simulator"><ShieldCheckIcon />{m.rights_sim_open()}</Button>
 </div>
-<p class="sr-only" role="status">{status}</p>
+<!-- Visible on the page; while the rules dialog is open, only announced. -->
+<p role="status" class={open ? 'sr-only' : 'flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden'}>
+	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
+</p>
 <div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 {#if waiting.length}

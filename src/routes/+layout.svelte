@@ -364,7 +364,7 @@
 
 			<Sidebar.Rail />
 		</Sidebar.Root>
-		<Sidebar.Inset>
+		<Sidebar.Inset class="min-w-0">
 			<header class="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-4">
 				<Sidebar.Trigger aria-label={m.sidebar_toggle()} />
 				<Separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
