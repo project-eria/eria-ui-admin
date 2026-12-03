@@ -94,7 +94,7 @@
 <div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 <section aria-labelledby="apps" class="grid gap-3">
-	<h2 id="apps" class="text-lg font-bold">{m.apps_heading({ count: apps.length })}</h2>
+	<h2 id="apps" class="text-lg font-bold">{m.apps_heading({ modules: apps.filter((a) => a.node !== a.app).length, devices: apps.filter((a) => a.node === a.app).length })}</h2>
 	<div class="overflow-x-auto rounded-xl border bg-card">
 		<Table.Root>
 			<Table.Header>

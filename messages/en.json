@@ -246,8 +246,8 @@
 				"countPlural"
 			],
 			"match": {
-				"countPlural=one": "of {count} module",
-				"countPlural=other": "of {count} modules"
+				"countPlural=one": "of {count} deployed module",
+				"countPlural=other": "of {count} deployed modules"
 			}
 		}
 	],
@@ -767,7 +767,7 @@
 	"rights_step_8": "Face ID confirmation required",
 	"nav_apps": "Modules",
 	"apps_intro": "The programs and devices that act on behalf of the house. Each has its key, registered by the coordinator when it installs it or when you accept the device.",
-	"apps_heading": "Modules and devices ({count})",
+	"apps_heading": "Modules ({modules}) and devices ({devices})",
 	"apps_none": "No module registered.",
 	"apps_note": "A module installed on another node gets a new key: the old one falls. A cut module only comes back if the coordinator deploys it again.",
 	"app_col": "Module",

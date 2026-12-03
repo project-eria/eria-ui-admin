@@ -55,11 +55,15 @@
 
 	onMount(async () => {
 		try {
-			// The TD's address comes with the link; else from a new scan.
-			const url = page.url.searchParams.get('td') ?? (await client.adminThings()).find((t) => t.id === id)?.url;
+			// The list's entry is the one source of its state (critique F20): the
+			// sheet says what the Objets list says. The TD's address comes with the link.
+			const listed = (await client.adminThings().catch(() => [])).find((t) => t.id === id);
+			const url = page.url.searchParams.get('td') ?? listed?.url;
 			if (!url) throw new Error(m.thing_not_found());
 			td = await client.adminTd(url);
-			info = { id, title: String(td.title ?? id), url, online: true, hidden: false, manual: page.url.searchParams.has('manual') };
+			info = { id, title: String(td.title ?? id), url, online: listed?.online ?? true, hidden: listed?.hidden ?? false, manual: listed?.manual ?? page.url.searchParams.has('manual') };
+			// Values shown at once rather than « — » until « Lire »; quiet when it does not answer.
+			if (info.online) for (const [name, p] of props) if (!p.uriVariables) void read(name, true);
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
@@ -76,11 +80,11 @@
 	const affordance = (kind: 'properties' | 'actions', name: string) => ((td?.[kind] ?? {}) as Record<string, Affordance>)[name];
 	onDestroy(() => stops.forEach((stop) => stop()));
 
-	async function read(name: string) {
+	async function read(name: string, quiet = false) {
 		try {
 			values[name] = await client.thingCall('GET', href(affordance('properties', name), 'readproperty'));
 		} catch (e) {
-			results[`p:${name}`] = m.command_failed({ label: name, detail: detail(e) });
+			if (!quiet) results[`p:${name}`] = m.command_failed({ label: name, detail: detail(e) });
 		}
 	}
 

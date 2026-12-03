@@ -8,7 +8,6 @@
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
@@ -37,6 +36,7 @@
 
 	const online = $derived(things.filter((t) => t.online).length);
 	const manual = $derived(things.filter((t) => t.manual).length);
+	const hidden = $derived(things.filter((t) => t.hidden).length);
 	const shown = $derived(
 		things.filter(
 			(t) =>
@@ -126,22 +126,7 @@
 </p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-<ul class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label={m.coordinator_summary()}>
-	<li>
-		<Card.Root class="h-full py-4"><Card.Content class="grid gap-0.5 px-4"><span class="text-muted-foreground">{m.things_online()}</span><b class="text-2xl tabular-nums">{online}</b></Card.Content></Card.Root>
-	</li>
-	<li>
-		<Card.Root class={['h-full py-4', things.length - online > 0 && 'border-destructive']}>
-			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.things_offline()}</span>
-				<b class={['text-2xl tabular-nums', things.length - online > 0 && 'text-destructive']}>{things.length - online}</b>
-			</Card.Content>
-		</Card.Root>
-	</li>
-	<li>
-		<Card.Root class="h-full py-4"><Card.Content class="grid gap-0.5 px-4"><span class="text-muted-foreground">{m.things_manual()}</span><b class="text-2xl tabular-nums">{manual}</b></Card.Content></Card.Root>
-	</li>
-</ul>
+{#snippet count(n: number, alarm = false)}<span class={['ml-1.5 tabular-nums', alarm && n > 0 ? 'font-bold text-destructive' : 'text-muted-foreground', 'in-data-[state=on]:text-current']}>{n}</span>{/snippet}
 
 <div class="flex flex-wrap items-center gap-2">
 	<InputGroup.Root class="w-full sm:w-72">
@@ -149,10 +134,11 @@
 		<InputGroup.Input type="search" bind:value={search} aria-label={m.things_search()} placeholder={m.things_search()} />
 	</InputGroup.Root>
 	<ToggleGroup.Root type="single" variant="outline" value={filter} onValueChange={(v) => (filter = v || 'all')} aria-label={m.things_filter()}>
-		<ToggleGroup.Item value="all">{m.filter_all()}</ToggleGroup.Item>
-		<ToggleGroup.Item value="offline">{m.things_offline()}</ToggleGroup.Item>
-		<ToggleGroup.Item value="hidden">{m.things_hidden()}</ToggleGroup.Item>
-		<ToggleGroup.Item value="manual">{m.things_manual_short()}</ToggleGroup.Item>
+		<!-- The counts live in the filters they open (critique F29). -->
+		<ToggleGroup.Item value="all">{m.filter_all()}{@render count(things.length)}</ToggleGroup.Item>
+		<ToggleGroup.Item value="offline">{m.things_offline()}{@render count(things.length - online, true)}</ToggleGroup.Item>
+		<ToggleGroup.Item value="hidden">{m.things_hidden()}{@render count(hidden)}</ToggleGroup.Item>
+		<ToggleGroup.Item value="manual">{m.things_manual_short()}{@render count(manual)}</ToggleGroup.Item>
 	</ToggleGroup.Root>
 	<ToggleGroup.Root type="single" variant="outline" value={group} onValueChange={(v) => (group = v || 'none')} aria-label={m.things_group()}>
 		<ToggleGroup.Item value="none">{m.group_none()}</ToggleGroup.Item>

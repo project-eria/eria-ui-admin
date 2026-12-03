@@ -246,8 +246,8 @@
 				"countPlural"
 			],
 			"match": {
-				"countPlural=one": "sur {count} module",
-				"countPlural=other": "sur {count} modules"
+				"countPlural=one": "sur {count} module déployé",
+				"countPlural=other": "sur {count} modules déployés"
 			}
 		}
 	],
@@ -781,7 +781,7 @@
 	"rights_step_8": "confirmation par Face ID exigée",
 	"nav_apps": "Modules",
 	"apps_intro": "Les modules et appareils qui agissent au nom de la maison. Chacun a sa clé, enregistrée par le coordinateur quand il l'installe ou quand vous acceptez l'appareil.",
-	"apps_heading": "Modules et appareils ({count})",
+	"apps_heading": "Modules ({modules}) et appareils ({devices})",
 	"apps_none": "Aucun module enregistré.",
 	"apps_note": "Un module installé sur un autre nœud reçoit une nouvelle clé : l'ancienne tombe. Un module coupé ne revient que si le coordinateur le redéploie.",
 	"app_col": "Module",
