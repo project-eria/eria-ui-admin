@@ -9,9 +9,9 @@
 	import { client } from '#lib/client/eria.ts';
 	import { levelNames, setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	let error = $state('');
 	let names = $state<string[]>([]);
 	let levelsStatus = $state('');

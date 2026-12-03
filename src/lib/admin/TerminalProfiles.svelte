@@ -21,6 +21,7 @@
 	import { aspects } from '#lib/themes.ts';
 	import { formatHelp, formatName } from '#lib/profiles.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	type ServerTheme = Awaited<ReturnType<typeof client.themes>>[number];
@@ -40,7 +41,7 @@
 	const homeTitle = (p: TerminalProfile) => app.pages.find((x) => x.id === p.homePage)?.title ?? pagesOf(p.id)[0]?.title ?? '—';
 	let status = $state('');
 	let error = $state('');
-	const failed = (e: unknown) => (error = m.edit_failed({ detail: e instanceof Error ? e.message : String(e) }));
+	const failed = (e: unknown) => (error = m.edit_failed({ detail: detail(e) }));
 
 	// --- new profile ---
 	let creating = $state(false);

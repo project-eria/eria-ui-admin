@@ -16,6 +16,7 @@
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	let models = $state<ModelRights[]>([]);
@@ -88,7 +89,6 @@
 	// A Thing with an own rule on one of the model's functions.
 	const hasOwn = (model: ModelRights, t: ThingRights | undefined) => !!t && model.functions.some((f) => t.rules[f.key]);
 
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	async function load() {
 		try {
 			[models, things] = await Promise.all([client.models(), client.thingRights()]);

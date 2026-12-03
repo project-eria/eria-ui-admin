@@ -16,6 +16,7 @@
 	import { client, type PendingRequest, type Profile, type TerminalRecord } from '#lib/client/eria.ts';
 	import { clock, levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ZoneInput from './ZoneInput.svelte';
 
 	let {
 		open,
@@ -159,7 +160,7 @@
 						{#if draft.type === 'fixed'}
 							<Field.Field>
 								<Field.Label for="req-zone">{m.terminal_zone()}</Field.Label>
-								<Input id="req-zone" bind:value={draft.zone} autocomplete="off" aria-describedby="req-zone-help" />
+								<ZoneInput id="req-zone" bind:value={draft.zone} describedby="req-zone-help" />
 								<Field.Description id="req-zone-help">{m.terminal_zone_help()}</Field.Description>
 							</Field.Field>
 							<Field.Field orientation="horizontal">

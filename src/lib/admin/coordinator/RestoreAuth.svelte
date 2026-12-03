@@ -14,6 +14,7 @@
 	import { act, coordinator } from './coordinator.svelte.ts';
 	import { ago, dateTime } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 
 	let { lastBackup, coordinatorNode, onerror }: { lastBackup?: number; coordinatorNode?: string; onerror: (text: string) => void } = $props();
 
@@ -30,7 +31,6 @@
 		| { at: 'done'; report: Report }
 		| { at: 'differs'; node: string; typed: string; received: string };
 	let step = $state<Step | null>(null);
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const AUTH = 'eria-auth';
 
 	// The node where auth ran: one with eria-auth that is down.

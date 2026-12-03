@@ -19,6 +19,7 @@
 	import { act } from './coordinator/coordinator.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import { clock } from '#lib/time.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
@@ -31,7 +32,6 @@
 	};
 	const time = (unix: number) => clock(unix);
 	const longDay = (value: string) => new Date(`${value}T12:00`).toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	let dayValue = $state(iso(new Date()));
 	let sort = $state<Sort>('all');

@@ -21,6 +21,7 @@
 	import type { DeviceGuard } from './types.ts';
 	import { ago, dateTime, day } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 
 	interface HouseState {
 		keyset?: { generation: number; issued: number };
@@ -46,7 +47,6 @@
 	// The activation asked, then the time to send.
 	let activating = $state<{ kind: 'node' | 'device'; name: string; apps: string[]; refused: string[] } | null>(null);
 	let retiming = $state<{ kind: 'node' | 'device'; name: string; its?: number; value: string } | null>(null);
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	onMount(load);
 

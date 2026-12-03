@@ -31,6 +31,8 @@
 	import { app, DEFAULT_PROFILE, loadScreenConfig } from '#lib/state.svelte.ts';
 	import { aspects as baseAspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ZoneInput from './ZoneInput.svelte';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	const screens = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
@@ -91,7 +93,6 @@
 	// An active terminal renews its token every few hours: 3 days of silence is news.
 	const STALE = 3 * 86400;
 	const staleDays = (t: TerminalRecord) => (t.status === 'active' && t.lastSeen && Date.now() / 1000 - t.lastSeen > STALE ? Math.floor((Date.now() / 1000 - t.lastSeen) / 86400) : 0);
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	// Polled: a terminal enrolls or reports its screen while this list is open.
 	// ponytail: 3 s poll, a push from auth if it ever weighs.
@@ -294,7 +295,6 @@
 						<Table.Cell class="whitespace-normal">
 							{#if t.status === 'blocked'}
 								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
-								<Button size="sm" variant="outline" class="ml-2" onclick={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</Button>
 							{:else if stale}
 								<span class="inline-flex items-center gap-2 rounded-lg bg-warning/10 px-2.5 py-1 font-semibold text-warning">
 									<TriangleAlertIcon class="size-4" aria-hidden="true" />{m.terminal_stale({ days: stale })}
@@ -415,7 +415,7 @@
 					{#if draft.type === 'fixed'}
 						<Field.Field>
 							<Field.Label for="t-zone">{m.terminal_zone()}</Field.Label>
-							<Input id="t-zone" bind:value={draft.zone} autocomplete="off" aria-describedby="t-zone-help" />
+							<ZoneInput id="t-zone" bind:value={draft.zone} describedby="t-zone-help" />
 							<Field.Description id="t-zone-help">{m.terminal_zone_help()}</Field.Description>
 						</Field.Field>
 						<Field.Field orientation="horizontal">

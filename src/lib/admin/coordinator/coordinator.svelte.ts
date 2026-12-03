@@ -7,6 +7,7 @@
 // (AUTH-DESIGN §3.5).
 import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
+import { detail } from '../../errors';
 
 export const coordinator = $state({
 	id: 'urn:eria:coordinator:1',
@@ -32,7 +33,6 @@ const POLL_MS = 5000;
 let users = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Starts following the coordinator; returns the stop. Shared by the screens. */
 export function follow(): () => void {

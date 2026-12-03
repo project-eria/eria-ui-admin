@@ -16,6 +16,7 @@
 	import { levelLabel } from '#lib/time.ts';
 	import { functionLabel, grantLabel } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	let things = $state<ThingRights[]>([]);
@@ -23,7 +24,6 @@
 	let terminals = $state<TerminalRecord[]>([]);
 	let profiles = $state<Profile[]>([]);
 	let error = $state('');
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const adopted = $derived(things.filter((t) => t.adopted));
 	const active = $derived(terminals.filter((x) => x.status === 'active'));
 	const appsWithKey = $derived(apps.filter((a) => a.kid && a.node !== a.app));

@@ -12,6 +12,7 @@
 	import { platformLabel } from '#lib/order.ts';
 	import { act } from './coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 
 	interface Version {
 		version: string;
@@ -24,7 +25,6 @@
 	let status = $state('');
 	let error = $state('');
 	const short = (sha: string) => sha.slice(0, 4) + ' ' + sha.slice(4, 8);
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	// The one offered (the highest published), and those above it: the
 	// older ones can never be installed from here.

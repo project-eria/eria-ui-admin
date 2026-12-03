@@ -20,6 +20,7 @@
 	import { client, type ThingInfo } from '#lib/client/eria.ts';
 	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	let things = $state<ThingInfo[]>([]);
@@ -76,7 +77,7 @@
 			things = list.map((t) => ({ ...t, hidden: known.some((k) => k.id === t.id && k.hidden) }));
 			error = '';
 		} catch (e) {
-			error = m.load_error({ detail: e instanceof Error ? e.message : String(e) });
+			error = m.load_error({ detail: detail(e) });
 		}
 	}
 

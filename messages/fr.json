@@ -2,7 +2,7 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"skip_to_content": "Aller au contenu",
 	"nav_label": "Navigation principale",
-	"load_error": "Le serveur ne répond pas ({detail}). Vérifiez qu'il est démarré, puis rechargez la page.",
+	"load_error": "Lecture impossible : {detail}.",
 	"command_failed": "« {label} » : la commande a échoué ({detail}).",
 	"dismiss": "Fermer",
 	"cap_LightBasic": "Lumière",
@@ -39,7 +39,7 @@
 	"edit_save": "Enregistrer",
 	"edit_cancel": "Annuler",
 	"edit_title_required": "Donnez un titre à la page.",
-	"edit_failed": "Enregistrement refusé : {detail}",
+	"edit_failed": "Enregistrement impossible : {detail}",
 	"card_choose": "Choisir…",
 	"theme_ardoise": "Ardoise",
 	"theme_contraste": "Contraste élevé",
@@ -1606,5 +1606,8 @@
 	"todo_well": "La maison va bien",
 	"todo_well_things": "{online} objets en ligne sur {count}",
 	"todo_well_apps": "{count} modules actifs sur {nodes} nœuds",
-	"todo_loading": "Lecture de la maison…"
+	"todo_loading": "Lecture de la maison…",
+	"error_offline": "le serveur ne répond pas. Vérifiez qu'il est démarré, puis rechargez la page",
+	"error_timeout": "le serveur n'a pas répondu à temps. Réessayez dans un instant",
+	"error_refused": "le serveur refuse cette demande. La session d'administration est peut-être fermée : rouvrez-la avec la YubiKey"
 }

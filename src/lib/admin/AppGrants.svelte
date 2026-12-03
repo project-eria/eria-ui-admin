@@ -12,6 +12,7 @@
 	import type { AppRecord, ThingRights } from '#lib/client/eria.ts';
 	import { act, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 
 	let { app = $bindable(), things }: { app: AppRecord | null; things: ThingRights[] } = $props();
 
@@ -29,7 +30,7 @@
 		try {
 			await act(verb, { app: app!.app, names });
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = detail(e);
 		}
 	}
 

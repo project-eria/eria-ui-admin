@@ -21,6 +21,7 @@
 	import { app } from '#lib/state.svelte.ts';
 	import SchemaField from '#lib/SchemaField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import { clock } from '#lib/time.ts';
 
 	type Form = { href: string; op?: string | string[] };
@@ -51,7 +52,6 @@
 	const eventList = $derived(Object.entries((td?.events ?? {}) as Record<string, Affordance>));
 	const actionTitle = (name: string) => (name ? (((td?.actions ?? {}) as Record<string, Affordance>)[name]?.title ?? name) : '');
 	const show = (v: unknown) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v));
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	onMount(async () => {
 		try {

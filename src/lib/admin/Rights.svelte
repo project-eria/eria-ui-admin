@@ -27,6 +27,7 @@
 	import { covered, functionLabel, functionVerb, grantLabel, splitKey } from '#lib/grants.ts';
 	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
@@ -84,7 +85,6 @@
 	const waiting = $derived(things.filter((t) => !t.adopted));
 	const adopted = $derived(things.filter((t) => t.adopted));
 	const unsigned = $derived(adopted.filter((t) => !t.app).length);
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const places = [m.rights_local, m.rights_remote, m.rights_outside];
 	const confirms = ['never', 'outside', 'remote', 'always'] as const;
 	const confirmLabel = (c: string) => (<Record<string, () => string>>{ never: m.rights_confirm_never, outside: m.rights_confirm_outside, remote: m.rights_confirm_remote, always: m.rights_confirm_always })[c]?.() ?? c;

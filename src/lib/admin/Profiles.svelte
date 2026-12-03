@@ -23,6 +23,7 @@
 	import { day, initials, levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	const levels = Array.from({ length: 9 }, (_, i) => i);
@@ -49,7 +50,6 @@
 			.filter((e) => e && e < Date.now() / 1000 + 30 * 86400)
 			.sort()[0];
 
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	async function reload() {
 		try {

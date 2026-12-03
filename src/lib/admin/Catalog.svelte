@@ -19,6 +19,7 @@
 	import { catalogStatus, placements, validations } from '#lib/admin/coordinator/catalog.ts';
 	import DeployPanel from '#lib/admin/coordinator/DeployPanel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import { dateTime } from '#lib/time.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
@@ -104,7 +105,7 @@
 			const all = Object.values(coordinator.catalog.apps);
 			status = m.catalog_refreshed({ versions: all.reduce((n, a) => n + a.versions.length, 0), apps: all.length });
 		} catch (e) {
-			error = refreshError(e instanceof Error ? e.message : String(e));
+			error = refreshError(detail(e));
 		} finally {
 			refreshing = false;
 		}

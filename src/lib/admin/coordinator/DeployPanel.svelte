@@ -17,6 +17,7 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '../../paraglide/messages.js';
 	import { day } from '#lib/time.ts';
+	import { detail } from '#lib/errors.ts';
 
 	let {
 		name,
@@ -121,7 +122,7 @@
 			if (ondone) ondone(done);
 			else message = done;
 		} catch (e) {
-			message = m.command_failed({ label: action, detail: e instanceof Error ? e.message : String(e) });
+			message = m.command_failed({ label: action, detail: detail(e) });
 		} finally {
 			busy = false;
 		}
@@ -131,7 +132,7 @@
 		try {
 			config = (await act('readAppConfig', { app: name })) as string;
 		} catch (e) {
-			message = m.command_failed({ label: 'readAppConfig', detail: e instanceof Error ? e.message : String(e) });
+			message = m.command_failed({ label: 'readAppConfig', detail: detail(e) });
 		}
 	}
 

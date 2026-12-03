@@ -26,6 +26,7 @@
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
 	import { ago, clock, dateTime } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	let tab = $state('nodes');
@@ -43,7 +44,6 @@
 	let asking = $state<{ title: string; text: string; destructive: boolean; run: () => void; key?: string } | null>(null);
 	const print = (kid: string) => kid.slice(0, 8).replace(/(.{4})(?=.)/, '$1 ');
 
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const isAuto = (tag: string) => tag.startsWith('os:') || tag.startsWith('arch:');
 	const unix = (iso?: string) => (iso ? Date.parse(iso) / 1000 : 0);
 	// Deployable firmwares (the base one can only be undeployed).

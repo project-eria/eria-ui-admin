@@ -21,6 +21,7 @@
 	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	// An app renews its token every 10 minutes: a day of silence is news.
@@ -41,7 +42,6 @@
 	const stale = (a: AppRecord) => a.lastToken > 0 && Date.now() / 1000 - a.lastToken > STALE;
 	// The kid's first 8 characters, in two groups: what the admin compares.
 	const print = (kid: string) => kid.slice(0, 8).replace(/(.{4})(?=.)/, '$1 ');
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	onMount(() => {
 		load();

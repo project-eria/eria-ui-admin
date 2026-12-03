@@ -18,6 +18,7 @@
 	import { covered, functionLabel, grantLabel, grantOps, opLabel, type ParsedGrant } from '#lib/grants.ts';
 	import { day, levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { detail } from '#lib/errors.ts';
 
 	let {
 		profile = $bindable(),
@@ -32,7 +33,6 @@
 	const adopted = $derived(things.filter((t) => t.adopted));
 	const rooms = $derived([...new Set(adopted.flatMap((t) => t.zones))].sort());
 	const label = (g: string) => grantLabel(g, things);
-	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 	let error = $state('');
 	let removing = $state<PersonGrant | null>(null);
