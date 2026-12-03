@@ -9,6 +9,7 @@
 	import { client } from '#lib/client/eria.ts';
 	import { levelNames, setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	let error = $state('');
@@ -39,10 +40,7 @@
 	});
 </script>
 
-<div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.levels_heading()}</h1>
-	<p class="text-muted-foreground">{m.levels_help()}</p>
-</div>
+<PageHeader title={m.levels_heading()} intro={m.levels_help()} />
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 <div class="rounded-lg border bg-card p-5">

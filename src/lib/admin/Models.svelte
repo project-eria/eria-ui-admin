@@ -16,6 +16,7 @@
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let models = $state<ModelRights[]>([]);
 	let things = $state<ThingRights[]>([]);
@@ -174,10 +175,7 @@
 	}
 </script>
 
-<div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.models_heading()}</h1>
-	<p class="max-w-2xl text-muted-foreground">{m.models_intro()}</p>
-</div>
+<PageHeader title={m.models_heading()} intro={m.models_intro()} />
 <p role="status" class={status && !open ? 'rounded-lg bg-success/10 px-4 py-3 font-semibold text-success' : 'sr-only'}>{status}</p>
 <div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 

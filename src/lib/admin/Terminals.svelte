@@ -27,10 +27,11 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { client, type PendingRequest, type Profile, type Terminal, type TerminalProfile, type TerminalRecord } from '#lib/client/eria.ts';
 	import { formatName } from '#lib/profiles.ts';
-	import { ago, levelLabel } from '#lib/time.ts';
+	import { ago, clock, levelLabel } from '#lib/time.ts';
 	import { app, DEFAULT_PROFILE, loadScreenConfig } from '#lib/state.svelte.ts';
 	import { aspects as baseAspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	const screens = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
 	const kinds = ['fixed', 'phone', 'computer'] as const;
@@ -85,7 +86,7 @@
 
 	const order = { pending: 0, new: 1, blocked: 2, active: 3 };
 	const sorted = $derived([...terminals].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)));
-	const time = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const time = (unix: number) => clock(unix);
 	const minutesLeft = (r: PendingRequest) => Math.max(1, Math.round((r.expires - Date.now() / 1000) / 60));
 	// An active terminal renews its token every few hours: 3 days of silence is news.
 	const STALE = 3 * 86400;
@@ -216,10 +217,7 @@
 	}
 </script>
 
-<div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.nav_terminals()}</h1>
-	<p class="text-muted-foreground">{m.terminals_intro()}</p>
-</div>
+<PageHeader title={m.nav_terminals()} intro={m.terminals_intro()} />
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
@@ -273,9 +271,10 @@
 			<Table.Header>
 				<Table.Row>
 					<Table.Head>{m.terminal_col()}</Table.Head>
-					<Table.Head>{m.terminal_kind()}</Table.Head>
-					<Table.Head>{m.terminal_zone()}</Table.Head>
-					<Table.Head>{m.terminal_profile()}</Table.Head>
+					<!-- Narrow window (F36): name, state and actions only; the rest is in the terminal's sheet. -->
+					<Table.Head class="hidden md:table-cell">{m.terminal_kind()}</Table.Head>
+					<Table.Head class="hidden md:table-cell">{m.terminal_zone()}</Table.Head>
+					<Table.Head class="hidden md:table-cell">{m.terminal_profile()}</Table.Head>
 					<Table.Head>{m.terminal_state()}</Table.Head>
 					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
@@ -284,24 +283,24 @@
 				{#each sorted as t (t.id)}
 					{@const stale = staleDays(t)}
 					<Table.Row>
-						<Table.Head scope="row">
+						<Table.Head scope="row" class="whitespace-normal">
 							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(t)}>{t.name}</Button>
 							{#if t.id === app.terminal?.id}<span class="font-normal text-muted-foreground"> {m.terminal_this()}</span>{/if}
 							{#if t.validator}<span class="ml-1 rounded-full bg-primary px-2 py-0.5 text-sm font-semibold text-primary-foreground">{m.terminal_validator()}</span>{/if}
 						</Table.Head>
-						<Table.Cell>{kindName(t.type)}</Table.Cell>
-						<Table.Cell>{t.zone || '—'}</Table.Cell>
-						<Table.Cell>{t.status === 'active' ? profileName(t) : '—'}</Table.Cell>
-						<Table.Cell>
+						<Table.Cell class="hidden md:table-cell">{kindName(t.type)}</Table.Cell>
+						<Table.Cell class="hidden md:table-cell">{t.zone || '—'}</Table.Cell>
+						<Table.Cell class="hidden md:table-cell">{t.status === 'active' ? profileName(t) : '—'}</Table.Cell>
+						<Table.Cell class="whitespace-normal">
 							{#if t.status === 'blocked'}
 								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
 								<Button size="sm" variant="outline" class="ml-2" onclick={() => (enrolling = { existing: t })}>{m.terminal_reenroll()}</Button>
 							{:else if stale}
-								<span class="inline-flex items-center gap-2 rounded-full bg-warning/10 px-2.5 py-1 font-semibold text-warning">
+								<span class="inline-flex items-center gap-2 rounded-lg bg-warning/10 px-2.5 py-1 font-semibold text-warning">
 									<TriangleAlertIcon class="size-4" aria-hidden="true" />{m.terminal_stale({ days: stale })}
 								</span>
 							{:else if t.bioPending}
-								<span class="inline-flex items-center gap-2 rounded-full bg-warning/10 px-2.5 py-1 font-semibold text-warning">{m.terminal_bio_pending()}</span>
+								<span class="inline-flex items-center gap-2 rounded-lg bg-warning/10 px-2.5 py-1 font-semibold text-warning">{m.terminal_bio_pending()}</span>
 								<span class="text-muted-foreground"> · {m.terminal_bio_ordinary()}</span>
 							{:else if t.status === 'active'}
 								<span class="inline-flex items-center gap-2 font-semibold text-success"><span class="size-2.5 rounded-full bg-success" aria-hidden="true"></span>{statusName('active')}</span>

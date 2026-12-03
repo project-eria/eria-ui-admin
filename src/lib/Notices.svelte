@@ -10,7 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { markRead, unreadCount, visibleNotices, type Notice } from './notices.svelte.ts';
 	import { m } from './paraglide/messages.js';
-	import { getLocale } from './paraglide/runtime.js';
+	import { ago } from '#lib/time.ts';
 
 	let open = $state(false);
 	const list = $derived(visibleNotices());
@@ -19,15 +19,6 @@
 
 	const source: Record<Notice['source'], () => string> = { admin: m.notice_source_admin, house: m.notice_source_house, system: m.notice_source_system };
 
-	function ago(iso: string) {
-		const s = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
-		const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' });
-		const a = Math.abs(s);
-		if (a < 60) return rtf.format(0, 'minute');
-		if (a < 3600) return rtf.format(Math.round(s / 60), 'minute');
-		if (a < 86400) return rtf.format(Math.round(s / 3600), 'hour');
-		return rtf.format(Math.round(s / 86400), 'day');
-	}
 
 	/** Marks notices read, then keeps the focus in the panel: on the next
 	 * notice's button, or on the heading once none is left. */

@@ -19,6 +19,8 @@
 	import { act } from './coordinator/coordinator.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
+	import { clock } from '#lib/time.ts';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	// A date input's value, local time: YYYY-MM-DD.
 	const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -27,7 +29,7 @@
 		d.setDate(d.getDate() - n);
 		return iso(d);
 	};
-	const time = (unix: number) => new Date(unix * 1000).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
+	const time = (unix: number) => clock(unix);
 	const longDay = (value: string) => new Date(`${value}T12:00`).toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -113,12 +115,7 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end justify-between gap-3">
-	<div class="grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_journal()}</h1>
-		<p class="text-muted-foreground">{m.journal_intro()}</p>
-	</div>
-</div>
+<PageHeader title={m.nav_journal()} intro={m.journal_intro()} />
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>

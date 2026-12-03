@@ -14,7 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { client, type PendingRequest, type Profile, type TerminalRecord } from '#lib/client/eria.ts';
-	import { levelLabel } from '#lib/time.ts';
+	import { clock, levelLabel } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	let {
@@ -39,7 +39,7 @@
 
 	const kinds = ['fixed', 'phone', 'computer'] as const;
 	const kindName = (k: string) => (m as unknown as Record<string, () => string>)[`terminal_kind_${k}`]?.() ?? k;
-	const time = (unix: number) => new Date(unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const time = (unix: number) => clock(unix);
 	const describe = (r: PendingRequest) => [m.request_title({ time: time(r.created) }), r.device].filter(Boolean).join(' · ');
 
 	let chosen = $state('');

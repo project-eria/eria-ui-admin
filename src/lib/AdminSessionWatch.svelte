@@ -11,6 +11,7 @@
 	import { app } from '#lib/state.svelte.ts';
 	import { client } from '#lib/client/eria.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { clock } from '#lib/time.ts';
 
 	// Dev build: eria-dummy's auth runs in dev mode (ERIA_AUTH_DEV_ADMIN), 8 h idle / 24 h.
 	const DEV = import.meta.env.DEV;
@@ -52,7 +53,6 @@
 	const warnIdle = $derived(app.admin && now - app.lastGesture >= WARN_IDLE);
 	const closesAt = $derived(openedAt == null ? null : openedAt + MAX);
 	const maxSoon = $derived(app.admin && closesAt != null && now >= closesAt - MAX_NOTICE);
-	const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 	async function stay() {
 		app.lastGesture = Date.now();
@@ -70,7 +70,7 @@
 </script>
 
 {#if maxSoon && closesAt != null}
-	<p role="status" class="rounded-lg bg-warning/10 px-4 py-3 text-warning">{m.admin_max_soon({ time: time(closesAt) })}</p>
+	<p role="status" class="rounded-lg bg-warning/10 px-4 py-3 text-warning">{m.admin_max_soon({ time: clock(closesAt / 1000) })}</p>
 {/if}
 
 <Dialog.Root open={warnIdle} onOpenChange={(o) => !o && stay()}>

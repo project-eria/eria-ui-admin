@@ -19,6 +19,7 @@
 	import { app, findCoordinators, loadSaved, switchServer } from '#lib/state.svelte.ts';
 	import { colorVar, freeColor, proposedName } from '#lib/servers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let status = $state('');
 	let error = $state('');
@@ -157,13 +158,9 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_coordinators()}</h1>
-		<p class="text-muted-foreground">{m.coordinators_intro()}</p>
-	</div>
+<PageHeader title={m.nav_coordinators()} intro={m.coordinators_intro()}>
 	<Button onclick={openAdd}><PlusIcon />{m.coordinator_add()}</Button>
-</div>
+</PageHeader>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 

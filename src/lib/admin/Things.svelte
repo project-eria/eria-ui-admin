@@ -20,6 +20,7 @@
 	import { client, type ThingInfo } from '#lib/client/eria.ts';
 	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let things = $state<ThingInfo[]>([]);
 	let address = $state('');
@@ -110,11 +111,7 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_things()}</h1>
-		<p class="text-muted-foreground">{m.things_intro()}</p>
-	</div>
+<PageHeader title={m.nav_things()} intro={m.things_intro()}>
 	<Button variant="outline" busy={refreshing} onclick={reload}><RefreshCwIcon />{refreshing ? m.refreshing() : m.refresh()}</Button>
 	<Button
 		onclick={() => {
@@ -122,7 +119,7 @@
 			adding = true;
 		}}><PlusIcon />{m.thing_add()}</Button
 	>
-</div>
+</PageHeader>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>

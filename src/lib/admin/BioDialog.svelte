@@ -10,6 +10,7 @@
 	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
 	import { client, type TerminalRecord } from '#lib/client/eria.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { dateTime } from '#lib/time.ts';
 
 	let {
 		terminal,
@@ -32,7 +33,7 @@
 
 	const pending = $derived(terminal?.bioPending);
 	const print = $derived((pending?.print ?? '').replace(/(.{4})(?=.)/, '$1 '));
-	const at = $derived(pending ? new Date(pending.since * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
+	const at = $derived(pending ? dateTime(pending.since) : '');
 	const command = $derived(
 		pending && terminal ? `eria-coordinator admin-key add --name "${terminal.name} (Face ID)" --alg p256 --key ${pending.key} --expect ${pending.kid}` : ''
 	);

@@ -21,6 +21,7 @@
 	import { aspects } from '#lib/themes.ts';
 	import { formatHelp, formatName } from '#lib/profiles.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	type ServerTheme = Awaited<ReturnType<typeof client.themes>>[number];
 	let themes = $state<ServerTheme[]>([]);
@@ -108,13 +109,9 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.profiles_title()}</h1>
-		<p class="text-muted-foreground">{m.profiles_help()}</p>
-	</div>
+<PageHeader title={m.profiles_title()} intro={m.profiles_help()}>
 	<Button onclick={newProfile}><PlusIcon />{m.profiles_new()}</Button>
-</div>
+</PageHeader>
 <div role="alert" class="empty:hidden">{#if error && !creating}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 <p class="sr-only" role="status">{status}</p>
 

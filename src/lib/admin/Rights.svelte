@@ -29,6 +29,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let things = $state<ThingRights[]>([]);
 	// The apps that sign the Things' descriptions (step 3d): "Provided by".
@@ -322,13 +323,9 @@
 
 </script>
 
-<div class="flex flex-wrap items-start gap-4">
-	<div class="mr-auto grid min-w-0 flex-[1_1_26rem] gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_rights()}</h1>
-		<p class="text-muted-foreground">{m.rights_intro()}</p>
-	</div>
+<PageHeader title={m.nav_rights()} intro={m.rights_intro()}>
 	<Button variant="outline" href="/rights/simulator"><ShieldCheckIcon />{m.rights_sim_open()}</Button>
-</div>
+</PageHeader>
 <!-- Visible on the page; while the rules dialog is open, only announced. -->
 <p role="status" class={open ? 'sr-only' : 'flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden'}>
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}

@@ -23,6 +23,7 @@
 	import { day, initials, levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	const levels = Array.from({ length: 9 }, (_, i) => i);
 
@@ -102,14 +103,10 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_profiles()}</h1>
-		<p class="text-muted-foreground">{m.profiles_intro()}</p>
-	</div>
+<PageHeader title={m.nav_profiles()} intro={m.profiles_intro()}>
 	<Button variant="outline" href="/profiles/levels"><LayersIcon />{m.levels_open()}</Button>
 	<Button onclick={() => open()}><PlusIcon />{m.profile_add()}</Button>
-</div>
+</PageHeader>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 

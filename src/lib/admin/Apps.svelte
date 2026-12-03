@@ -21,6 +21,7 @@
 	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { ago } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	// An app renews its token every 10 minutes: a day of silence is news.
 	const STALE = 86400;
@@ -86,10 +87,7 @@
 	}
 </script>
 
-<div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.nav_apps()}</h1>
-	<p class="text-muted-foreground">{m.apps_intro()}</p>
-</div>
+<PageHeader title={m.nav_apps()} intro={m.apps_intro()} />
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>

@@ -11,10 +11,10 @@ const steps: [Intl.RelativeTimeFormatUnit, number][] = [
 	['minute', 60]
 ];
 
-/** Relative time of a unix timestamp (seconds); "now" under a minute. */
-export function ago(unix: number, now = Date.now() / 1000): string {
+/** Relative time (unix seconds or ISO); "now" under a minute. */
+export function ago(t: number | string, now = Date.now() / 1000): string {
 	const rtf = new Intl.RelativeTimeFormat(getLocale(), { numeric: 'auto' });
-	const delta = unix - now;
+	const delta = toDate(t).getTime() / 1000 - now;
 	for (const [unit, seconds] of steps) {
 		if (Math.abs(delta) >= seconds) return rtf.format(Math.round(delta / seconds), unit);
 	}
@@ -39,9 +39,18 @@ export function levelLabel(level: number): string {
 	return word ? `${level} · ${word}` : String(level);
 }
 
-/** A unix time to the minute: "5 nov. 2026, 12:31". */
-export const dateTime = (unix: number) =>
-	new Date(unix * 1000).toLocaleString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+// One format per need, in the app's language (critique F23): a moment is
+// dateTime, a date is day, a time of today is clock, something recent is ago.
+// A string is an ISO date (the coordinator's), a number a unix time in seconds.
+const toDate = (t: number | string) => (typeof t === 'string' ? new Date(t) : new Date(t * 1000));
 
-/** A unix time as a day: "1 févr. 2027". */
-export const day = (unix: number) => new Date(unix * 1000).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+/** A moment to the minute: "5 nov. 2026, 12:31". */
+export const dateTime = (t: number | string) =>
+	toDate(t).toLocaleString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** A day: "1 févr. 2027". */
+export const day = (t: number | string) => toDate(t).toLocaleDateString(getLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+
+/** A time of today: "12:31", or "12:31:05" for a live log. */
+export const clock = (t: number | string, seconds = false) =>
+	toDate(t).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });

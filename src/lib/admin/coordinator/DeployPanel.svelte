@@ -16,6 +16,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { m } from '../../paraglide/messages.js';
+	import { day } from '#lib/time.ts';
 
 	let {
 		name,
@@ -165,7 +166,7 @@
 					<!-- Open: what the selected version brings over the deployed one -->
 					<details open={isNew(v.version)} class="rounded-md border px-3 py-2">
 						<summary class="cursor-pointer font-semibold"
-							>v{v.version}{#if v.date}{' · '}<time datetime={v.date}>{new Date(v.date).toLocaleDateString()}</time>{/if}</summary
+							>v{v.version}{#if v.date}{' · '}<time datetime={v.date}>{day(v.date)}</time>{/if}</summary
 						>
 						<p class="mt-2 whitespace-pre-wrap break-words">{v.notes}</p>
 					</details>

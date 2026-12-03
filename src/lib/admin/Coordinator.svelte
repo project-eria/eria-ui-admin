@@ -24,8 +24,9 @@
 	import AppReleases from '#lib/admin/coordinator/AppReleases.svelte';
 	import Activation from '#lib/admin/coordinator/Activation.svelte';
 	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
-	import { ago } from '#lib/time.ts';
+	import { ago, clock, dateTime } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let tab = $state('nodes');
 	let addressInput = $state('');
@@ -120,7 +121,7 @@
 		try {
 			const text = (await coordinatorAct('readAppLog', { node, app, lines: 200 })) as string;
 			const lines = text ? text.split('\n') : [];
-			log = { node, app, lines, filter: log?.app === app && log.node === node ? log.filter : '', at: new Date().toLocaleTimeString() };
+			log = { node, app, lines, filter: log?.app === app && log.node === node ? log.filter : '', at: clock(Date.now() / 1000, true) };
 			status = m.coordinator_log_loaded({ app, count: lines.length });
 		} catch (e) {
 			error = m.command_failed({ label: 'readAppLog', detail: detail(e) });
@@ -130,10 +131,7 @@
 	}
 </script>
 
-<div class="grid gap-1">
-	<h1 class="text-2xl font-bold">{m.nav_coordinator()}</h1>
-	<p class="text-muted-foreground">{m.coordinator_intro()}</p>
-</div>
+<PageHeader title={m.nav_coordinator()} intro={m.coordinator_intro()} />
 <p class="sr-only" role="status">{status}</p>
 <div role="alert" class="grid gap-2">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
@@ -241,7 +239,7 @@
 						<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', nodeDot(info.status)]} aria-hidden="true"></span>{nodeState(info.status)}</Badge>
 						{#each info.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
 					</h2></Card.Title>
-					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.coordinator_last_seen({ date: new Date(info.lastSeen).toLocaleString() })}` : ''}</Card.Description>
+					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.coordinator_last_seen({ date: dateTime(info.lastSeen) })}` : ''}</Card.Description>
 					<Card.Action>
 						{#if info.status === 'setup'}
 							<Button busy={busyOn('acceptNode', { node })} onclick={() => ask(m.coordinator_accept(), m.coordinator_confirm_accept({ node }), () => act('acceptNode', { node }, m.coordinator_done({ action: 'acceptNode', subject: node })))}
@@ -403,7 +401,7 @@
 				<Table.Body>
 					{#each coordinator.events as ev, i (i)}
 						<Table.Row>
-							<Table.Cell><time datetime={ev.time}>{new Date(ev.time).toLocaleString()}</time></Table.Cell>
+							<Table.Cell><time datetime={ev.time}>{dateTime(ev.time)}</time></Table.Cell>
 							<Table.Cell class="font-mono">{ev.event}</Table.Cell>
 							<Table.Cell class="break-all whitespace-normal">{ev.subject}</Table.Cell>
 						</Table.Row>

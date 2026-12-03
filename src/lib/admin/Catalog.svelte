@@ -19,6 +19,8 @@
 	import { catalogStatus, placements, validations } from '#lib/admin/coordinator/catalog.ts';
 	import DeployPanel from '#lib/admin/coordinator/DeployPanel.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { dateTime } from '#lib/time.ts';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let managing = $state<string | null>(null);
 	let status = $state('');
@@ -109,16 +111,10 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-end gap-2">
-	<div class="mr-auto grid gap-1">
-		<h1 class="text-2xl font-bold">{m.nav_catalog()}</h1>
-		<p class="text-muted-foreground">
-			{coordinator.catalog.refreshedAt ? m.catalog_refreshed_at({ date: new Date(coordinator.catalog.refreshedAt).toLocaleString() }) : ''}
-		</p>
-	</div>
+<PageHeader title={m.nav_catalog()} intro={coordinator.catalog.refreshedAt ? m.catalog_refreshed_at({ date: dateTime(coordinator.catalog.refreshedAt) }) : ''}>
 	{#if updatable.length}<Button onclick={openUpdateAll}>{m.updates_open({ count: updatable.length })}</Button>{/if}
 	<Button variant="outline" busy={refreshing} onclick={refreshCatalog}><RefreshCwIcon />{refreshing ? m.refreshing() : m.catalog_refresh()}</Button>
-</div>
+</PageHeader>
 <p role="status" class="sr-only">{refreshing ? m.catalog_refreshing() : ''}</p>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}

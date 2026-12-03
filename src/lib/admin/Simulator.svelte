@@ -16,6 +16,7 @@
 	import { levelLabel } from '#lib/time.ts';
 	import { functionLabel, grantLabel } from '#lib/grants.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PageHeader from '#lib/PageHeader.svelte';
 
 	let things = $state<ThingRights[]>([]);
 	let apps = $state<AppRecord[]>([]);
@@ -106,10 +107,7 @@
 	});
 </script>
 
-<div class="grid gap-2">
-	<h1 class="text-2xl font-bold">{m.rights_sim()}</h1>
-	<p class="text-lg">{m.rights_sim_intro()}</p>
-</div>
+<PageHeader title={m.rights_sim()} intro={m.rights_sim_intro()} />
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 {#if example}

@@ -21,6 +21,7 @@
 	import { app } from '#lib/state.svelte.ts';
 	import SchemaField from '#lib/SchemaField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { clock } from '#lib/time.ts';
 
 	type Form = { href: string; op?: string | string[] };
 	type Affordance = { title?: string; description?: string; type?: string; unit?: string; readOnly?: boolean; observable?: boolean; safe?: boolean; input?: object; data?: object; uriVariables?: object; forms?: Form[] };
@@ -92,7 +93,7 @@
 			stops.set(
 				k,
 				client.subscribe(id, name, (v) => {
-					events = [{ at: new Date().toLocaleTimeString(), name, value: show(v) }, ...events].slice(0, 50);
+					events = [{ at: clock(Date.now() / 1000, true), name, value: show(v) }, ...events].slice(0, 50);
 				})
 			);
 		}
