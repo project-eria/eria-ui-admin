@@ -1371,5 +1371,226 @@
 				"countPlural=other": "Revoke {count} terminals"
 			}
 		}
-	]
+	],
+	"nav_todo": "To do",
+	"todo_summary": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 thing waits for a decision.",
+				"countPlural=other": "{count} things wait for a decision."
+			}
+		}
+	],
+	"todo_none": "Nothing waits for your approval.",
+	"todo_blocks": "Blocks the house",
+	"todo_blocks_help": "Part of the house no longer answers.",
+	"todo_agree": "Waits for your approval",
+	"todo_agree_help": "Nothing moves until you decide.",
+	"todo_watch": "To watch",
+	"todo_watch_help": "Nothing urgent, but worth settling before it gets in the way.",
+	"todo_coordinator": "The coordinator does not answer",
+	"todo_coordinator_why": "The nodes, the modules and the catalog cannot be read.",
+	"todo_node": "Node {node} is offline",
+	"todo_node_why": "Its modules no longer run.",
+	"todo_app": "{app} failed on {node}",
+	"todo_app_why": "The things it provides no longer answer.",
+	"todo_bio": "New Face ID key for “{terminal}”",
+	"todo_bio_why": "Face ID changed on this phone: check the new key's fingerprint.",
+	"todo_enroll": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 enrollment request",
+				"countPlural=other": "{count} enrollment requests"
+			}
+		}
+	],
+	"todo_enroll_why": "A terminal shows a code to type; a request expires by itself after 10 minutes.",
+	"todo_unclassified": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 thing to sort: {names}",
+				"countPlural=other": "{count} things to sort: {names}"
+			}
+		}
+	],
+	"todo_unclassified_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Until it is adopted, it only answers reads of its description.",
+				"countPlural=other": "Until they are adopted, they only answer reads of their description."
+			}
+		}
+	],
+	"todo_models": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 thing announces other models",
+				"countPlural=other": "{count} things announce other models"
+			}
+		}
+	],
+	"todo_models_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Its default rules ignore them until you accept them.",
+				"countPlural=other": "Their default rules ignore them until you accept them."
+			}
+		}
+	],
+	"todo_devices": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 device waiting",
+				"countPlural=other": "{count} devices waiting"
+			}
+		}
+	],
+	"todo_devices_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "The coordinator waits for your approval or for tags to install a firmware on it.",
+				"countPlural=other": "The coordinator waits for your approval or for tags to install a firmware on them."
+			}
+		}
+	],
+	"todo_updates": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 update in the catalog",
+				"countPlural=other": "{count} updates in the catalog"
+			}
+		}
+	],
+	"todo_unsigned": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 unsigned thing",
+				"countPlural=other": "{count} unsigned things"
+			}
+		}
+	],
+	"todo_unsigned_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "No module vouches for its description: it will be refused once the house is activated.",
+				"countPlural=other": "No module vouches for their description: they will be refused once the house is activated."
+			}
+		}
+	],
+	"todo_offline": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 thing offline: {names}",
+				"countPlural=other": "{count} things offline: {names}"
+			}
+		}
+	],
+	"todo_offline_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "It no longer answers on the network.",
+				"countPlural=other": "They no longer answer on the network."
+			}
+		}
+	],
+	"todo_go_coordinator": "See in Orchestration",
+	"todo_go_terminals": "See in Terminals",
+	"todo_go_rights": "See in Rights",
+	"todo_go_catalog": "See the catalog",
+	"todo_go_things": "See in Things",
+	"todo_well": "The house is fine",
+	"todo_well_things": "{online} things online out of {count}",
+	"todo_well_apps": "{count} modules running on {nodes} nodes",
+	"todo_loading": "Reading the house…"
 }

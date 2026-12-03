@@ -8,6 +8,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import HouseIcon from '@lucide/svelte/icons/house';
+	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import GlobeIcon from '@lucide/svelte/icons/globe';
 	import MonitorIcon from '@lucide/svelte/icons/monitor';
 	import BoxesIcon from '@lucide/svelte/icons/boxes';
@@ -61,11 +62,13 @@
 	const choosing = $derived(app.choosing || (app.server !== undefined && !server));
 	const title = m.admin_title;
 	// Screens in three groups: the house itself, the software running it, this
-	// computer. The first four also fill the bottom bar of a narrow window.
+	// computer. The first four also fill the bottom bar of a narrow window;
+	// « À traiter » opens first (routes/+page.svelte).
 	const adminGroups = [
 		{
 			label: m.nav_group_house,
 			links: [
+				{ href: '/todo', label: m.nav_todo, icon: InboxIcon },
 				{ href: '/things', label: m.nav_things, icon: CpuIcon },
 				{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
 				{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },

@@ -1385,5 +1385,226 @@
 				"countPlural=other": "Révoquer {count} terminaux"
 			}
 		}
-	]
+	],
+	"nav_todo": "À traiter",
+	"todo_summary": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 chose attend une décision.",
+				"countPlural=other": "{count} choses attendent une décision."
+			}
+		}
+	],
+	"todo_none": "Rien n'attend votre accord.",
+	"todo_blocks": "Bloque la maison",
+	"todo_blocks_help": "Une partie de la maison ne répond plus.",
+	"todo_agree": "Attend votre accord",
+	"todo_agree_help": "Rien ne bouge tant que vous n'avez pas décidé.",
+	"todo_watch": "À surveiller",
+	"todo_watch_help": "Rien d'urgent, mais à régler avant que ça gêne.",
+	"todo_coordinator": "Le coordinateur ne répond pas",
+	"todo_coordinator_why": "Les nœuds, les modules et le catalogue ne peuvent pas être lus.",
+	"todo_node": "Le nœud {node} est hors ligne",
+	"todo_node_why": "Ses modules ne tournent plus.",
+	"todo_app": "{app} est en échec sur {node}",
+	"todo_app_why": "Les objets qu'il fournit ne répondent plus.",
+	"todo_bio": "Nouvelle clé Face ID pour « {terminal} »",
+	"todo_bio_why": "Face ID a changé sur ce téléphone : vérifiez l'empreinte de la nouvelle clé.",
+	"todo_enroll": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 demande d'enrôlement",
+				"countPlural=other": "{count} demandes d'enrôlement"
+			}
+		}
+	],
+	"todo_enroll_why": "Un terminal affiche un code à saisir ; une demande expire seule au bout de 10 minutes.",
+	"todo_unclassified": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 objet à classer : {names}",
+				"countPlural=other": "{count} objets à classer : {names}"
+			}
+		}
+	],
+	"todo_unclassified_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Tant qu'il n'est pas adopté, il ne répond qu'à la lecture de sa description.",
+				"countPlural=other": "Tant qu'ils ne sont pas adoptés, ils ne répondent qu'à la lecture de leur description."
+			}
+		}
+	],
+	"todo_models": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 objet annonce d'autres modèles",
+				"countPlural=other": "{count} objets annoncent d'autres modèles"
+			}
+		}
+	],
+	"todo_models_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Ses règles par défaut n'en tiennent pas compte tant que vous ne les acceptez pas.",
+				"countPlural=other": "Leurs règles par défaut n'en tiennent pas compte tant que vous ne les acceptez pas."
+			}
+		}
+	],
+	"todo_devices": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 appareil en attente",
+				"countPlural=other": "{count} appareils en attente"
+			}
+		}
+	],
+	"todo_devices_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Le coordinateur attend votre accord ou des étiquettes pour lui installer un firmware.",
+				"countPlural=other": "Le coordinateur attend votre accord ou des étiquettes pour leur installer un firmware."
+			}
+		}
+	],
+	"todo_updates": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 mise à jour au catalogue",
+				"countPlural=other": "{count} mises à jour au catalogue"
+			}
+		}
+	],
+	"todo_unsigned": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 objet non signé",
+				"countPlural=other": "{count} objets non signés"
+			}
+		}
+	],
+	"todo_unsigned_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Aucun module ne garantit sa description : il sera refusé quand la maison sera activée.",
+				"countPlural=other": "Aucun module ne garantit leur description : ils seront refusés quand la maison sera activée."
+			}
+		}
+	],
+	"todo_offline": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "1 objet hors ligne : {names}",
+				"countPlural=other": "{count} objets hors ligne : {names}"
+			}
+		}
+	],
+	"todo_offline_why": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Il ne répond plus sur le réseau.",
+				"countPlural=other": "Ils ne répondent plus sur le réseau."
+			}
+		}
+	],
+	"todo_go_coordinator": "Voir dans Orchestration",
+	"todo_go_terminals": "Voir dans Terminaux",
+	"todo_go_rights": "Voir dans Droits",
+	"todo_go_catalog": "Voir le catalogue",
+	"todo_go_things": "Voir dans Objets",
+	"todo_well": "La maison va bien",
+	"todo_well_things": "{online} objets en ligne sur {count}",
+	"todo_well_apps": "{count} modules actifs sur {nodes} nœuds",
+	"todo_loading": "Lecture de la maison…"
 }
