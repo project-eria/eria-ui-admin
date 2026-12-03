@@ -531,7 +531,7 @@
 			{@const t = open}
 			<Dialog.Header>
 				<Dialog.Title>{m.rights_of({ name: t.title || t.id })}</Dialog.Title>
-				<Dialog.Description>{m.rights_of_text()}</Dialog.Description>
+				<Dialog.Description>{m.rights_of_text()} <a href="/things/{encodeURIComponent(t.id)}" class="underline underline-offset-4">{m.rights_see_thing()}</a></Dialog.Description>
 			</Dialog.Header>
 			<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 			<div><Button variant="outline" href="/rights/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>

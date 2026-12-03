@@ -236,14 +236,13 @@
 								<Table.Head>{m.rights_function()}</Table.Head>
 								{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
 								<Table.Head>{m.rights_confirm()}</Table.Head>
-								<Table.Head><span class="sr-only">{m.models_unset()}</span></Table.Head>
 							</Table.Row>
 						</Table.Header>
 						<Table.Body>
 							{#each x.functions as f (f.key)}
 								{@const r = shownRule(f)}
 								<Table.Row>
-									<Table.Head scope="row" class="whitespace-normal">
+									<Table.Head scope="row" class="min-w-48 whitespace-normal">
 										<span class="grid">
 											<span class="font-semibold">{functionLabel(f.key)}</span>
 											{#if f.key in draft}
@@ -253,27 +252,27 @@
 											{:else}<span class="text-sm font-normal text-muted-foreground">{m.models_eria()}</span>{/if}
 											{#if confirmed(r)}<span class="text-sm font-normal text-muted-foreground">{m.rights_confirmed_hint()}</span>{/if}
 										</span>
+										<!-- Under the state it undoes, rather than in a column of its own (critique F35). -->
+										{#if f.key in draft ? draft[f.key] !== null : f.rule}
+											<Button variant="link" size="sm" class="h-auto min-h-(--control-h-sm) justify-self-start p-0 text-sm font-normal underline" onclick={() => unset(f)}>
+												{m.models_unset()}<span class="sr-only"> {functionLabel(f.key)}</span>
+											</Button>
+										{/if}
 									</Table.Head>
 									{#each places as p, i (p)}
 										<Table.Cell>
-											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(f, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
+											<!-- As wide as their longest choice, never cut (critique F35); the table scrolls instead. -->
+											<NativeSelect.Root class="w-max" aria-label={`${functionLabel(f.key)}, ${p()}`} value={String(r.l[i])} onchange={(e) => change(f, (n) => (n.l[i] = Number(e.currentTarget.value)))}>
 												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(r, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
 									{/each}
 									<Table.Cell>
 										{#if isCommand(f.key)}
-											<NativeSelect.Root aria-label={`${functionLabel(f.key)}, ${m.rights_confirm()}`} value={r.c ?? 'never'} onchange={(e) => change(f, (n) => (n.c = e.currentTarget.value as Rule['c']))}>
+											<NativeSelect.Root class="w-max" aria-label={`${functionLabel(f.key)}, ${m.rights_confirm()}`} value={r.c ?? 'never'} onchange={(e) => change(f, (n) => (n.c = e.currentTarget.value as Rule['c']))}>
 												{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										{:else}—{/if}
-									</Table.Cell>
-									<Table.Cell>
-										{#if f.key in draft ? draft[f.key] !== null : f.rule}
-											<Button variant="ghost" size="sm" onclick={() => unset(f)}>
-												{m.models_unset()}<span class="sr-only"> {functionLabel(f.key)}</span>
-											</Button>
-										{/if}
 									</Table.Cell>
 								</Table.Row>
 							{/each}

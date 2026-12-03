@@ -10,7 +10,6 @@
 	import { goto } from '$app/navigation';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
-	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
@@ -21,6 +20,7 @@
 	import { app } from '#lib/state.svelte.ts';
 	import SchemaField from '#lib/SchemaField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { crumb } from '#lib/crumb.svelte.ts';
 	import { detail } from '#lib/errors.ts';
 	import { clock } from '#lib/time.ts';
 
@@ -78,7 +78,8 @@
 		return form.url.toString();
 	}
 	const affordance = (kind: 'properties' | 'actions', name: string) => ((td?.[kind] ?? {}) as Record<string, Affordance>)[name];
-	onDestroy(() => stops.forEach((stop) => stop()));
+	onDestroy(() => (stops.forEach((stop) => stop()), (crumb.label = '')));
+	$effect(() => void (crumb.label = info?.title ?? id));
 
 	async function read(name: string, quiet = false) {
 		try {
@@ -146,14 +147,6 @@
 	}
 </script>
 
-<Breadcrumb.Root aria-label={m.thing_breadcrumb()}>
-	<Breadcrumb.List>
-		<Breadcrumb.Item><Breadcrumb.Link href="/things">{m.nav_things()}</Breadcrumb.Link></Breadcrumb.Item>
-		<Breadcrumb.Separator />
-		<Breadcrumb.Item><Breadcrumb.Page>{info?.title ?? id}</Breadcrumb.Page></Breadcrumb.Item>
-	</Breadcrumb.List>
-</Breadcrumb.Root>
-
 <div class="flex flex-wrap items-start gap-3">
 	<div class="mr-auto grid gap-1">
 		<h1 class="flex flex-wrap items-center gap-2 text-2xl font-bold">
@@ -170,6 +163,8 @@
 			<Button variant="ghost" size="icon-sm" aria-label={m.copy_id()} onclick={() => copy(id)}><CopyIcon /></Button>
 		</p>
 	</div>
+	<!-- The same object in Droits, one click away (critique F16). -->
+	<Button variant="outline" href="/rights?thing={encodeURIComponent(id)}">{m.thing_see_rights()}</Button>
 	{#if info?.manual}
 		<Button variant="outline" class="border-destructive text-destructive" onclick={() => (forgetting = true)}>{m.thing_forget()}</Button>
 	{/if}

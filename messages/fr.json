@@ -679,7 +679,7 @@
 	"models_apply_own": "Gardent leur propre règle sur au moins une de ces fonctions ({n}) : {names}.",
 	"models_and_others": "{names} et {n} autres",
 	"models_apply_none": "Aucun objet ne change aussitôt.",
-	"models_unset": "Retirer",
+	"models_unset": "Effacer le réglage",
 	"models_unsaved": "Modifié, non enregistré",
 	"models_discard": "Annuler les changements",
 	"models_save": "Enregistrer ({n})",
@@ -1613,5 +1613,7 @@
 	"retry": "Réessayer",
 	"loading": "Lecture…",
 	"terminal_profiles_none": "Aucune configuration d'écran.",
-	"models_no_change": "Aucun changement"
+	"models_no_change": "Aucun changement",
+	"thing_see_rights": "Voir ses droits",
+	"rights_see_thing": "Voir la fiche de l'objet"
 }

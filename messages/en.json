@@ -679,7 +679,7 @@
 	"models_apply_own": "Keep their own rule on at least one of these functions ({n}): {names}.",
 	"models_and_others": "{names} and {n} others",
 	"models_apply_none": "No thing changes at once.",
-	"models_unset": "Remove",
+	"models_unset": "Clear the setting",
 	"models_unsaved": "Changed, not saved",
 	"models_discard": "Discard the changes",
 	"models_save": "Save ({n})",
@@ -1599,5 +1599,7 @@
 	"retry": "Try again",
 	"loading": "Reading…",
 	"terminal_profiles_none": "No screen configuration.",
-	"models_no_change": "No change"
+	"models_no_change": "No change",
+	"thing_see_rights": "See its rights",
+	"rights_see_thing": "See the thing's sheet"
 }

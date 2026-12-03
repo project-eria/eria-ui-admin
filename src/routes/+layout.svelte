@@ -27,6 +27,7 @@
 	import EyeIcon from '@lucide/svelte/icons/eye';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
+	import { crumb } from '#lib/crumb.svelte.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -111,7 +112,10 @@
 	];
 	// The group of the current screen heads the breadcrumb.
 	const currentGroup = $derived(groups.find((g) => g.links.some((l) => l.href === current?.href)));
-	const sub = $derived(subpages.find((l) => path === l.href || path.startsWith(`${l.href}/`)));
+	// A sheet under its list (an object): the third crumb is its name.
+	const sub = $derived(
+		subpages.find((l) => path === l.href || path.startsWith(`${l.href}/`)) ?? (crumb.label && current && path !== current.href ? { href: path, label: () => crumb.label } : undefined)
+	);
 
 	// The sidebar state is remembered on this computer (shadcn's cookie).
 	const sidebarOpen = typeof document !== 'undefined' ? !document.cookie.includes('sidebar_state=false') : true;
