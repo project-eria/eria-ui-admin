@@ -18,12 +18,15 @@
 		before = [],
 		sign,
 		back,
+		action,
 		busy = $bindable(false)
 	}: {
 		before?: string[];
 		/** Signs with the PIN; rejects with a `yubikey:…` code, or a message. */
 		sign: (pin: string) => Promise<void>;
 		back: { label: string; run: () => void };
+		/** The submit button, naming what is signed; « Continuer » by default. */
+		action?: string;
 		busy?: boolean;
 	} = $props();
 
@@ -94,7 +97,7 @@
 			</Field.Field>
 			<div class="flex justify-end gap-2">
 				<Button type="button" variant="outline" disabled={busy} onclick={back.run}>{back.label}</Button>
-				<Button type="submit" disabled={busy || pin === ''}>{m.admin_login_next()}</Button>
+				<Button type="submit" disabled={busy || pin === ''}>{action ?? m.admin_login_next()}</Button>
 			</div>
 		</form>
 	{:else if phase === 'touch'}

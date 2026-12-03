@@ -118,7 +118,6 @@
 		<h1 class="text-2xl font-bold">{m.nav_journal()}</h1>
 		<p class="text-muted-foreground">{m.journal_intro()}</p>
 	</div>
-	<Button variant="outline" onclick={() => (erasing = true)}>{m.journal_erase()}</Button>
 </div>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
@@ -190,6 +189,7 @@
 	</div>
 {/if}
 <p class="text-sm text-muted-foreground">{m.journal_footer()}</p>
+<Button variant="outline" class="justify-self-start border-destructive text-destructive" onclick={() => (erasing = true)}>{m.journal_erase()}</Button>
 
 <Dialog.Root open={shown !== null} onOpenChange={(o) => !o && (shown = null)}>
 	<Dialog.Content class="sm:max-w-xl">

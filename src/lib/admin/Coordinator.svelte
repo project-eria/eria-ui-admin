@@ -285,7 +285,7 @@
 													>{busyOn('startApp', { node, app }) ? m.coordinator_starting() : m.coordinator_start()}<span class="sr-only"> {app}</span></Button
 												>
 											{:else}
-												<Button size="sm" variant="outline" busy={busyOn('stopApp', { node, app })} onclick={() => act('stopApp', { node, app }, m.coordinator_done({ action: 'stopApp', subject: app }))}
+												<Button size="sm" variant="outline" busy={busyOn('stopApp', { node, app })} onclick={() => ask(m.coordinator_stop_heading({ app }), m.coordinator_confirm_stop({ app, node }), () => act('stopApp', { node, app }, m.coordinator_done({ action: 'stopApp', subject: app })), true)}
 													>{busyOn('stopApp', { node, app }) ? m.coordinator_stopping() : m.coordinator_stop()}<span class="sr-only"> {app}</span></Button
 												>
 											{/if}

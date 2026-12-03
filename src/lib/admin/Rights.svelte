@@ -12,6 +12,7 @@
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import ChevronIcon from '@lucide/svelte/icons/chevron-right';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
@@ -36,6 +37,9 @@
 	let status = $state('');
 	let error = $state('');
 	let open = $state<ThingRights | null>(null);
+	// Announced object asked to be forgotten; kept while the dialog closes.
+	let forgetting = $state<ThingRights | null>(null);
+	let forgetOpen = $state(false);
 	let shownState = $state(''); // '' = normal, else the state whose overrides are edited
 	let zones = $state('');
 	let setpointDelay = $state(''); // seconds, empty = the default
@@ -339,7 +343,7 @@
 						<span class="font-mono text-sm text-muted-foreground">{t.id}</span>
 						<span class="text-sm">{t.seenTypes.length ? t.seenTypes.join(', ') : m.rights_no_type()}{#if roomsOf(t).proposed.length} · {m.rights_installed_in({ rooms: roomsOf(t).proposed.join(', ') })}{/if}</span>
 					</div>
-					<Button variant="outline" onclick={() => act(() => client.forgetThingRights(t.id), m.rights_forgotten({ name: t.title }))}>{m.rights_forget()}</Button>
+					<Button variant="outline" onclick={() => ((forgetting = t), (forgetOpen = true))}>{m.rights_forget()}<span class="sr-only"> {t.title || t.id}</span></Button>
 					<Button onclick={() => askAdopt(t)}>{m.rights_adopt_ask()}<span class="sr-only"> {t.title}</span></Button>
 				</li>
 			{/each}
@@ -764,3 +768,23 @@
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
+
+<AlertDialog.Root bind:open={forgetOpen}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.rights_forget_heading({ name: forgetting?.title || forgetting?.id || '' })}</AlertDialog.Title>
+			<AlertDialog.Description>{m.rights_forget_text()}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant="destructive"
+				onclick={() => {
+					const t = forgetting!;
+					forgetOpen = false;
+					void act(() => client.forgetThingRights(t.id), m.rights_forgotten({ name: t.title || t.id }));
+				}}>{m.rights_forget()}</AlertDialog.Action
+			>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

@@ -385,7 +385,12 @@
 			<Dialog.Title class="text-xl">{m.revoke_all_heading()}</Dialog.Title>
 			<Dialog.Description>{m.revoke_all_text()}</Dialog.Description>
 		</Dialog.Header>
-		<YubikeyPrompt sign={revokeAll} back={{ label: m.edit_cancel(), run: () => (revoking = false) }} bind:busy={revokeBusy} />
+		<YubikeyPrompt
+			sign={revokeAll}
+			action={m.revoke_all_confirm({ count: terminals.filter((t) => t.id !== app.terminal?.id).length })}
+			back={{ label: m.edit_cancel(), run: () => (revoking = false) }}
+			bind:busy={revokeBusy}
+		/>
 	</Dialog.Content>
 </Dialog.Root>
 

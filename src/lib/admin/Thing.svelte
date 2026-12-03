@@ -23,7 +23,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Form = { href: string; op?: string | string[] };
-	type Affordance = { title?: string; description?: string; type?: string; unit?: string; readOnly?: boolean; observable?: boolean; input?: object; data?: object; uriVariables?: object; forms?: Form[] };
+	type Affordance = { title?: string; description?: string; type?: string; unit?: string; readOnly?: boolean; observable?: boolean; safe?: boolean; input?: object; data?: object; uriVariables?: object; forms?: Form[] };
 
 	const id = $derived(decodeURIComponent(page.params.id!));
 	let info = $state<ThingInfo>();
@@ -31,6 +31,10 @@
 	let error = $state('');
 	let status = $state('');
 	let forgetting = $state(false);
+	// Action waiting for its confirmation; the name stays while the dialog closes.
+	let invoking = $state('');
+	let confirmOpen = $state(false);
+	let cancelInvoke = $state<HTMLElement | null>(null);
 
 	let values = $state<Record<string, unknown>>({});
 	let edits = $state<Record<string, unknown>>({});
@@ -44,6 +48,7 @@
 	const props = $derived(Object.entries((td?.properties ?? {}) as Record<string, Affordance>));
 	const actions = $derived(Object.entries((td?.actions ?? {}) as Record<string, Affordance>));
 	const eventList = $derived(Object.entries((td?.events ?? {}) as Record<string, Affordance>));
+	const actionTitle = (name: string) => (name ? (((td?.actions ?? {}) as Record<string, Affordance>)[name]?.title ?? name) : '');
 	const show = (v: unknown) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v));
 	const detail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -105,8 +110,14 @@
 		}
 	}
 
-	async function invoke(e: SubmitEvent, name: string) {
+	// WoT: an action is unsafe unless its description says `safe` (no effect on the world).
+	function ask(e: SubmitEvent, name: string, a: Affordance) {
 		e.preventDefault();
+		if (a.safe) void invoke(name);
+		else (invoking = name), (confirmOpen = true);
+	}
+
+	async function invoke(name: string) {
 		try {
 			const out = await client.thingCall('POST', href(affordance('actions', name), 'invokeaction'), $state.snapshot(inputs[name]));
 			results[`a:${name}`] = m.thing_invoked({ name, result: show(out) });
@@ -233,7 +244,7 @@
 						{#if a.description}<Card.Description>{a.description}</Card.Description>{/if}
 					</Card.Header>
 					<Card.Content class="px-4">
-						<form onsubmit={(e) => invoke(e, name)} class="flex flex-wrap items-end gap-2">
+						<form onsubmit={(e) => ask(e, name, a)} class="flex flex-wrap items-end gap-2">
 							{#if a.input}<SchemaField schema={a.input} id="i-{name}" label={m.thing_input()} bind:value={inputs[name]} />{/if}
 							<Button type="submit">{m.thing_invoke()}<span class="sr-only"> {name}</span></Button>
 						</form>
@@ -279,6 +290,25 @@
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
 			<AlertDialog.Action variant="destructive" onclick={forget}>{m.thing_forget()}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
+
+<AlertDialog.Root bind:open={confirmOpen}>
+	<!-- A command on the real house: the focus starts on Cancel (A11Y-DECISIONS). -->
+	<AlertDialog.Content onOpenAutoFocus={(e) => (e.preventDefault(), cancelInvoke?.focus())}>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{m.thing_invoke_heading({ action: actionTitle(invoking) })}</AlertDialog.Title>
+			<AlertDialog.Description>{m.thing_invoke_text({ name: info?.title ?? id })}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel bind:ref={cancelInvoke}>{m.edit_cancel()}</AlertDialog.Cancel>
+			<AlertDialog.Action
+				onclick={() => {
+					confirmOpen = false;
+					void invoke(invoking);
+				}}>{m.thing_invoke()}</AlertDialog.Action
+			>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

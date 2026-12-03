@@ -71,7 +71,7 @@
 	"thing_hidden": "Hidden from people",
 	"thing_manual": "Added by address",
 	"thing_add": "Add a device",
-	"thing_address": "Address of the description (TD) or of the device",
+	"thing_address": "Address of the device or of its technical description (TD)",
 	"thing_address_help": "For example 192.168.1.42:8080, or the full URL of its description.",
 	"thing_address_required": "Type an address.",
 	"thing_added": "Device {id} added.",
@@ -80,7 +80,7 @@
 	"thing_properties": "Properties",
 	"thing_actions": "Actions",
 	"thing_events": "Events",
-	"thing_td": "Raw description (TD)",
+	"thing_td": "Technical description (TD)",
 	"thing_none": "None.",
 	"thing_read": "Read",
 	"thing_follow": "Follow",
@@ -88,7 +88,7 @@
 	"thing_new_value": "New value",
 	"thing_written": "{name} written.",
 	"thing_input": "Input",
-	"thing_invoke": "Invoke",
+	"thing_invoke": "Run",
 	"thing_invoked": "{name} invoked: {result}",
 	"json_invalid": "Invalid JSON.",
 	"nav_coordinator": "Orchestration",
@@ -268,7 +268,7 @@
 	"profile_level_help": "1 = parents, 9 = guest. Admin mode manages the house, never the devices.",
 	"level_admin": "Admin mode",
 	"server_manual": "Type an address",
-	"things_intro": "Things announced on the coordinator's network, and those added by hand on this computer.",
+	"things_intro": "Devices announced on the coordinator's network, and those added by hand on this computer.",
 	"things_online": "Online",
 	"things_offline": "Offline",
 	"things_manual": "Added by hand",
@@ -417,7 +417,7 @@
 	"coordinator_address_example": "For example http://192.168.1.11:2021",
 	"coordinator_choose": "Choose a coordinator or type its address.",
 	"coordinator_submit": "Use this coordinator",
-	"nav_coordinators": "Coordinators",
+	"nav_coordinators": "ERIA networks",
 	"admin_server_searching": "Looking for this coordinator's server…",
 	"admin_server_none": "No eria-ui-server found for this coordinator. Profiles, Terminals and hidden Devices need one.",
 	"admin_server_address": "Server address",
@@ -430,8 +430,8 @@
 	"coordinator_already": "Coordinators already added are not listed.",
 	"coordinator_remove_body": "This computer will forget this coordinator, its token and the connection to its server. The coordinator itself is not touched; it can be added again.",
 	"coordinator_by_server": "Coordinator searched on its server's network",
-	"thing_not_found": "This Thing is no longer announced on the network.",
-	"thing_no_http": "This Thing has no HTTP address for that.",
+	"thing_not_found": "This device is no longer announced on the network.",
+	"thing_no_http": "This device has no HTTP address for that.",
 	"thing_follow_needs_server": "Following live goes through the server, which is not reached.",
 	"enroll_heading": "Enroll this terminal",
 	"enroll_text": "Give this code to the administrator. They type it in “Terminals”, and this terminal opens by itself.",
@@ -650,7 +650,21 @@
 	"models_unused": "Other models ({n}) · no device",
 	"models_note": "A device of two models takes the stricter rule of the two. Functions outside a model are set on the device, or by group.",
 	"models_of": "Rights of the model {model}",
-	"models_of_text": "{n} devices. Set the functions, then save: one confirmation for all the changes.",
+	"models_of_text": [
+		{
+			"declarations": [
+				"input n",
+				"local nPlural = n: plural"
+			],
+			"selectors": [
+				"nPlural"
+			],
+			"match": {
+				"nPlural=one": "{n} device. Set the functions, then save: one confirmation for all the changes.",
+				"nPlural=other": "{n} devices. Set the functions, then save: one confirmation for all the changes."
+			}
+		}
+	],
 	"models_things_of": "Devices of this model ({n})",
 	"models_own_text": "Following the model: {follow}. With an own rule on a function: {own}, it comes before the model.",
 	"models_own": "own rule",
@@ -760,7 +774,7 @@
 	"app_node": "Node",
 	"app_key": "Key",
 	"app_activity": "Activity",
-	"app_things": "Things",
+	"app_things": "Devices",
 	"app_device": "ESP32 device",
 	"app_cut": "Cut",
 	"app_device_no_token": "Asks for no token",
@@ -770,7 +784,7 @@
 	"app_token": "token {when}",
 	"app_actions": "Actions for {name}",
 	"app_cut_action": "Cut the app",
-	"app_release": "Free its Things…",
+	"app_release": "Free its devices…",
 	"apps_servers": "eria-ui-server",
 	"apps_server_in": "Inside",
 	"apps_server_out": "Outside",
@@ -778,20 +792,20 @@
 	"apps_servers_text": "Their identity is their certificate's key, not an app key: they are not cut here. If in doubt, replace their certificate with",
 	"app_cut_heading": "Cut {name}?",
 	"app_cut_on": "On {node} · key",
-	"app_cut_1": "Its key is retired and its token revoked at once: its commands to the other Things are refused.",
+	"app_cut_1": "Its key is retired and its token revoked at once: its commands to the other devices are refused.",
 	"app_cut_2": "It keeps running on its node, but can no longer ask the house for anything.",
-	"app_cut_3": "Its Things ({count}) stay its own: nobody else can pass for them.",
+	"app_cut_3": "Its devices ({count}) stay its own: nobody else can pass for them.",
 	"app_cut_4": "It only comes back if the coordinator deploys it again: a new key is then registered.",
 	"app_cut_hint": "To simply stop it, use Stop in the Orchestration page instead. Cutting is for when you doubt the app or its node.",
 	"app_cut_done": "{name} is cut.",
-	"app_release_heading": "Free the Things of {name}?",
-	"app_release_count": "Cut app · Things: {count}",
-	"app_release_1": "These Things belong to no app any more.",
+	"app_release_heading": "Free the devices of {name}?",
+	"app_release_count": "Cut app · Devices: {count}",
+	"app_release_1": "These devices belong to no app any more.",
 	"app_release_2": "The first app that sends their signed description takes them: its new version, or the device that replaces it.",
 	"app_release_3": "Their rights and their room are kept.",
 	"app_release_hint": "Do it just before installing the replacement, then check in Rights, column Provided by.",
 	"app_release_button": "Free ({count})",
-	"app_release_done": "Things of {name} freed: {count}.",
+	"app_release_done": "Devices of {name} freed: {count}.",
 	"rights_provider": "Signed by",
 	"rights_no_app": "Unsigned",
 	"rights_unsigned": [
@@ -828,8 +842,22 @@
 	"grants_of": "Extra rights of {name}",
 	"grants_of_text": "Level {level}. On what a right covers, the person passes as a parent: confirmation included, never where everyone is blocked.",
 	"grants_none": "No extra right.",
-	"grant_covers": "Covers {count} Things: {things}.",
-	"grant_covers_none": "Covers no Thing today.",
+	"grant_covers": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Covers 1 device: {things}.",
+				"countPlural=other": "Covers {count} devices: {things}."
+			}
+		}
+	],
+	"grant_covers_none": "Covers no device today.",
 	"grant_until": "Expires {when} (confirmed command)",
 	"grant_since": "Given {when} · no deadline",
 	"grant_expired": "Expired {when}: it no longer counts.",
@@ -841,13 +869,13 @@
 	"grant_give": "Give a right",
 	"grant_give_to": "Give {name} a right",
 	"grant_on": "On",
-	"grant_scope_thing": "A Thing",
+	"grant_scope_thing": "A device",
 	"grant_scope_room": "A room",
 	"grant_for": "To",
 	"grant_preview": "What {name} will be able to do",
-	"grant_not_confirmable": "Not the commands that need a confirmation: only an exact right on a Thing covers them.",
-	"grant_room_grows": "A Thing added to the room will extend it; you will be told.",
-	"grant_thing_grows": "Also covers the functions this Thing gains later.",
+	"grant_not_confirmable": "Not the commands that need a confirmation: only an exact right on a device covers them.",
+	"grant_room_grows": "A device added to the room will extend it; you will be told.",
+	"grant_thing_grows": "Also covers the functions this device gains later.",
 	"grant_confirmable": "These commands need a confirmation.",
 	"grant_confirmable_text": "The right expires within 90 days at most; you can extend it.",
 	"grant_until_label": "Until",
@@ -896,12 +924,12 @@
 	"order_grant_row": "Right",
 	"order_grants_reopen": "This version asks for a right that would give back all or part of a right you revoked: {grants}",
 	"app_grants": "Rights on others",
-	"app_grant_things": "(Things: {count})",
+	"app_grant_things": "(devices: {count})",
 	"app_grant_confirmable": "confirmed command · 5 min tokens",
 	"app_grants_none": "None",
 	"app_grants_device": "None (a device has none)",
 	"apps_grants_note": "Revoke a right from an app's list of rights: it keeps running without it. Cutting the app retires its key.",
-	"apps_servers_grants": "Rights: view, in every room and on the Things without a room. Computed by auth at each token: nothing to accept.",
+	"apps_servers_grants": "Rights: view, in every room and on the devices without a room. Computed by auth at each token: nothing to accept.",
 	"order_grants_heading": "This version asks for extra rights: {count}",
 	"order_grant_only_confirmable": "nothing: its commands need a confirmation, which this right does not cover",
 	"order_grants_kept": "Rights already accepted ({count})",
@@ -913,7 +941,7 @@
 	"nav_journal": "Journal",
 	"journal_intro": "What the house noted: connections, refusals, commands, administration, devices. Your reading is noted too.",
 	"journal_day": "Day",
-	"journal_sort": "Kind",
+	"journal_sort": "Category",
 	"journal_sort_all": "Everything",
 	"journal_sort_sessions": "Connections and sessions",
 	"journal_sort_commands": "Commands",
@@ -1319,5 +1347,29 @@
 	"terminal_profile_default": "Default",
 	"terminal_profile_help": "Only the configurations of its screen's format are offered.",
 	"terminal_aspect_profile": "The configuration's ({name})",
-	"terminal_aspect_help": "A lighter aspect for a slow terminal, without copying its pages."
+	"terminal_aspect_help": "A lighter aspect for a slow terminal, without copying its pages.",
+	"nav_group_house": "House",
+	"nav_group_software": "Software",
+	"nav_group_computer": "This computer",
+	"thing_invoke_heading": "Run “{action}”?",
+	"thing_invoke_text": "{name} gets the command at once: it acts on the real house.",
+	"coordinator_stop_heading": "Stop {app}",
+	"coordinator_confirm_stop": "{app} stops on {node}: the things it provides will not answer until you start it again.",
+	"rights_forget_heading": "Forget “{name}”?",
+	"rights_forget_text": "It leaves the list with its rules. If it announces itself again, it comes back among the things to sort.",
+	"revoke_all_confirm": [
+		{
+			"declarations": [
+				"input count",
+				"local countPlural = count: plural"
+			],
+			"selectors": [
+				"countPlural"
+			],
+			"match": {
+				"countPlural=one": "Revoke 1 terminal",
+				"countPlural=other": "Revoke {count} terminals"
+			}
+		}
+	]
 }

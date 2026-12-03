@@ -60,22 +60,39 @@
 	// The choice screen: no coordinator, or another one asked.
 	const choosing = $derived(app.choosing || (app.server !== undefined && !server));
 	const title = m.admin_title;
-	const adminLinks = [
-		{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
-		{ href: '/apps', label: m.nav_apps, icon: BoxesIcon },
-		{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
-		{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
-		{ href: '/things', label: m.nav_things, icon: CpuIcon },
-		{ href: '/journal', label: m.nav_journal, icon: ScrollTextIcon },
-		{ href: '/coordinator', label: m.nav_coordinator, icon: NetworkIcon },
-		{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon },
-		{ href: '/servers', label: m.nav_coordinators, icon: ServerIcon }
+	// Screens in three groups: the house itself, the software running it, this
+	// computer. The first four also fill the bottom bar of a narrow window.
+	const adminGroups = [
+		{
+			label: m.nav_group_house,
+			links: [
+				{ href: '/things', label: m.nav_things, icon: CpuIcon },
+				{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
+				{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
+				{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
+				{ href: '/journal', label: m.nav_journal, icon: ScrollTextIcon }
+			]
+		},
+		{
+			label: m.nav_group_software,
+			links: [
+				{ href: '/coordinator', label: m.nav_coordinator, icon: NetworkIcon },
+				{ href: '/apps', label: m.nav_apps, icon: BoxesIcon },
+				{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon }
+			]
+		},
+		{ label: m.nav_group_computer, links: [{ href: '/servers', label: m.nav_coordinators, icon: ServerIcon }] }
 	];
 	// Nothing but the sign-in without the admin session, except the list of
 	// coordinators, to choose one: the coordinator's own screens ask it with the
 	// admin token (§3.5).
 	const coordinatorLinks = ['/servers'];
-	const links = $derived(app.admin ? adminLinks : adminLinks.filter((l) => coordinatorLinks.includes(l.href)));
+	const groups = $derived(
+		app.admin
+			? adminGroups
+			: adminGroups.map((g) => ({ ...g, links: g.links.filter((l) => coordinatorLinks.includes(l.href)) })).filter((g) => g.links.length)
+	);
+	const links = $derived(groups.flatMap((g) => g.links));
 	const path = $derived(page.url.pathname);
 	const onCoordinator = $derived(coordinatorLinks.some((h) => path === h || path.startsWith(`${h}/`)));
 	const gated = $derived(!app.admin && !onCoordinator);
@@ -89,6 +106,8 @@
 		{ href: '/rights/simulator', label: m.rights_sim },
 		{ href: '/profiles/levels', label: m.levels_heading }
 	];
+	// The group of the current screen heads the breadcrumb.
+	const currentGroup = $derived(groups.find((g) => g.links.some((l) => l.href === current?.href)));
 	const sub = $derived(subpages.find((l) => path === l.href || path.startsWith(`${l.href}/`)));
 
 	// The sidebar state is remembered on this computer (shadcn's cookie).
@@ -316,10 +335,12 @@
 				</Sidebar.Menu>
 			</Sidebar.Header>
 			<Sidebar.Content>
-				<Sidebar.Group>
-					<Sidebar.GroupLabel>{m.nav_admin()}</Sidebar.GroupLabel>
-					{@render navLinks(links)}
-				</Sidebar.Group>
+				{#each groups as group (group.label)}
+					<Sidebar.Group>
+						<Sidebar.GroupLabel>{group.label()}</Sidebar.GroupLabel>
+						{@render navLinks(group.links)}
+					</Sidebar.Group>
+				{/each}
 			</Sidebar.Content>
 			<Sidebar.Footer>
 				{#if app.terminal}
@@ -349,7 +370,7 @@
 				<Separator orientation="vertical" class="mr-2 data-[orientation=vertical]:h-4" />
 				<Breadcrumb.Root>
 					<Breadcrumb.List>
-						<Breadcrumb.Item class="hidden md:block">{m.nav_admin()}</Breadcrumb.Item>
+						<Breadcrumb.Item class="hidden md:block">{(currentGroup?.label ?? m.nav_admin)()}</Breadcrumb.Item>
 						{#if current}
 							<Breadcrumb.Separator class="hidden md:block" />
 							{#if sub}
