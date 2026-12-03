@@ -342,7 +342,7 @@
 					<div class="mr-auto grid">
 						<span class="font-semibold">{t.title || t.id}</span>
 						<span class="font-mono text-sm text-muted-foreground">{t.id}</span>
-						<span class="text-sm">{t.seenTypes.length ? t.seenTypes.join(', ') : m.rights_no_type()}{#if roomsOf(t).proposed.length} · {m.rights_installed_in({ rooms: roomsOf(t).proposed.join(', ') })}{/if}</span>
+						<span class="text-sm">{t.seenTypes.length ? t.seenTypes.join(', ') : m.rights_no_type()}{#if roomsOf(t).proposed.length}{' · '}{m.rights_installed_in({ rooms: roomsOf(t).proposed.join(', ') })}{/if}</span>
 					</div>
 					<Button variant="outline" onclick={() => ((forgetting = t), (forgetOpen = true))}>{m.rights_forget()}<span class="sr-only"> {t.title || t.id}</span></Button>
 					<Button onclick={() => askAdopt(t)}>{m.rights_adopt_ask()}<span class="sr-only"> {t.title}</span></Button>

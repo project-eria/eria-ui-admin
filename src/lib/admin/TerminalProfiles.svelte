@@ -15,6 +15,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { client, type ProfileFormat, type TerminalProfile, type TerminalRole } from '#lib/client/eria.ts';
 	import { app, DEFAULT_PROFILE, loadScreenConfig, pagesOf, PROFILE_FORMATS } from '#lib/state.svelte.ts';
@@ -28,10 +29,11 @@
 	let themes = $state<ServerTheme[]>([]);
 	// From auth with the admin token, read again after each change.
 	let profiles = $state<TerminalProfile[]>([]);
-	const load = async () => (profiles = (await loadScreenConfig()).terminalProfiles);
+	let loaded = $state(false);
+	const load = async () => ((profiles = (await loadScreenConfig()).terminalProfiles), (loaded = true));
 	onMount(async () => {
 		themes = (await client.themes().catch(() => [])).filter((t) => !t.error);
-		await load().catch(failed);
+		await load().catch((e: unknown) => ((error = m.load_error({ detail: detail(e) })), (loaded = true)));
 	});
 	const themeLabel = (p: TerminalProfile) => {
 		if (!p.theme) return `Base · ${aspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect}`;
@@ -144,6 +146,12 @@
 					{#if p.id !== DEFAULT_PROFILE}
 						<Button variant="outline" size="sm" class="border-destructive text-destructive" onclick={() => (deleting = p)}>{m.profiles_delete()}<span class="sr-only"> {p.name}</span></Button>
 					{/if}
+				</Table.Cell>
+			</Table.Row>
+		{:else}
+			<Table.Row>
+				<Table.Cell colspan={6} class="text-muted-foreground">
+					{#if loaded}{m.terminal_profiles_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}
 				</Table.Cell>
 			</Table.Row>
 		{/each}

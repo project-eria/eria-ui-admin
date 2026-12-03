@@ -152,6 +152,7 @@
 							<DropdownMenu.Content align="end">
 								<DropdownMenu.Item onSelect={() => open(p)}>{m.terminal_edit()}</DropdownMenu.Item>
 								{#if p.level !== 0}<DropdownMenu.Item onSelect={() => (granting = p)}>{m.grants_menu()}</DropdownMenu.Item>{/if}
+								<DropdownMenu.Separator />
 								<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = p)}>{m.profile_delete()}</DropdownMenu.Item>
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>

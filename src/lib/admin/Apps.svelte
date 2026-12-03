@@ -170,7 +170,7 @@
 			</Table.Body>
 		</Table.Root>
 	</div>
-	<p class="text-sm text-muted-foreground">{m.apps_note()} {m.apps_grants_note()}</p>
+	<p class="max-w-prose text-sm text-muted-foreground">{m.apps_note()} {m.apps_grants_note()}</p>
 </section>
 
 <section aria-labelledby="servers" class="grid gap-3">

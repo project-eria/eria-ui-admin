@@ -1595,5 +1595,9 @@
 	"todo_loading": "Reading the house…",
 	"error_offline": "the server does not answer. Check that it is running, then reload the page",
 	"error_timeout": "the server did not answer in time. Try again in a moment",
-	"error_refused": "the server refuses this request. The admin session may be closed: open it again with the YubiKey"
+	"error_refused": "the server refuses this request. The admin session may be closed: open it again with the YubiKey",
+	"retry": "Try again",
+	"loading": "Reading…",
+	"terminal_profiles_none": "No screen configuration.",
+	"models_no_change": "No change"
 }

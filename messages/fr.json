@@ -1609,5 +1609,9 @@
 	"todo_loading": "Lecture de la maison…",
 	"error_offline": "le serveur ne répond pas. Vérifiez qu'il est démarré, puis rechargez la page",
 	"error_timeout": "le serveur n'a pas répondu à temps. Réessayez dans un instant",
-	"error_refused": "le serveur refuse cette demande. La session d'administration est peut-être fermée : rouvrez-la avec la YubiKey"
+	"error_refused": "le serveur refuse cette demande. La session d'administration est peut-être fermée : rouvrez-la avec la YubiKey",
+	"retry": "Réessayer",
+	"loading": "Lecture…",
+	"terminal_profiles_none": "Aucune configuration d'écran.",
+	"models_no_change": "Aucun changement"
 }

@@ -11,6 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import LoadError from '#lib/LoadError.svelte';
 
 	let error = $state('');
 	let names = $state<string[]>([]);
@@ -30,18 +31,20 @@
 	}
 
 
-	onMount(async () => {
+	async function load() {
 		try {
 			setLevelNames(await client.levels());
+			error = '';
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
 		names = Array.from({ length: 10 }, (_, i) => levelNames[i] ?? '');
-	});
+	}
+	onMount(load);
 </script>
 
 <PageHeader title={m.levels_heading()} intro={m.levels_help()} />
-<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<LoadError {error} retry={load} />
 
 <div class="rounded-lg border bg-card p-5">
 	<form onsubmit={saveLevels} class="grid gap-3">

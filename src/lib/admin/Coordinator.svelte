@@ -18,7 +18,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { act as coordinatorAct, follow, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
+	import { act as coordinatorAct, follow, refresh, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
 	import type { NodeInfo } from '#lib/admin/coordinator/types.ts';
 	import { validations } from '#lib/admin/coordinator/catalog.ts';
 	import AppReleases from '#lib/admin/coordinator/AppReleases.svelte';
@@ -137,6 +137,7 @@
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
 	{#if coordinator.error}<p class="font-semibold text-destructive">{m.coordinator_unreachable({ detail: coordinator.error })}</p>{/if}
 </div>
+{#if coordinator.error}<Button variant="outline" class="justify-self-start" onclick={refresh}>{m.retry()}</Button>{/if}
 
 {#each failed as a (`${a.node}/${a.app}`)}
 	<Alert.Root variant="destructive">

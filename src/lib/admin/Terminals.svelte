@@ -292,7 +292,7 @@
 						<Table.Cell class="hidden md:table-cell">{kindName(t.type)}</Table.Cell>
 						<Table.Cell class="hidden md:table-cell">{t.zone || '—'}</Table.Cell>
 						<Table.Cell class="hidden md:table-cell">{t.status === 'active' ? profileName(t) : '—'}</Table.Cell>
-						<Table.Cell class="whitespace-normal">
+						<Table.Cell class="min-w-36 whitespace-normal">
 							{#if t.status === 'blocked'}
 								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
 							{:else if stale}
@@ -334,6 +334,7 @@
 										{:else if t.status === 'blocked'}
 											<DropdownMenu.Item onSelect={() => act(t, 'unblock')}>{m.terminal_unblock()}</DropdownMenu.Item>
 										{/if}
+										<DropdownMenu.Separator />
 										<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = t)}>{m.terminal_delete()}</DropdownMenu.Item>
 									</DropdownMenu.Group>
 								</DropdownMenu.Content>

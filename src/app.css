@@ -55,7 +55,7 @@
 	--server-teal: #0f7c80;
 	--server-amber: #a87400;
 	--server-slate: #5b6873;
-	--warning: #8a5a00;
+	--warning: #7a4f00; /* 5.1:1 on bg-warning/10 over the page (critique F40) */
 	--focus-width: 3px;
 	--glow: 0 0 1.5rem -0.25rem var(--lit);
 	color-scheme: light;
@@ -264,6 +264,10 @@
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	/* No single word left alone on a paragraph's last line (critique F42). */
+	p {
+		text-wrap: pretty;
 	}
 	:focus-visible {
 		outline: var(--focus-width) solid var(--ring);

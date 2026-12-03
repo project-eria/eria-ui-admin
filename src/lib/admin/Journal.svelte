@@ -22,6 +22,7 @@
 	import { detail } from '#lib/errors.ts';
 	import { clock } from '#lib/time.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import LoadError from '#lib/LoadError.svelte';
 
 	// A date input's value, local time: YYYY-MM-DD.
 	const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -42,6 +43,7 @@
 	let error = $state('');
 	let status = $state('');
 	let reads = $state(0); // bumped to read the day again
+	let readFailed = $state(false); // the error is a read: trying again makes sense
 
 	const sorts: [Sort, () => string][] = [
 		['all', m.journal_sort_all],
@@ -60,7 +62,8 @@
 			.reverse()
 	);
 
-	onMount(async () => {
+	onMount(loadNames);
+	async function loadNames() {
 		try {
 			const [people, terminals, apps, things] = await Promise.all([client.profiles(), client.terminalRecords(), client.apps(), client.thingRights()]);
 			names = {
@@ -71,8 +74,10 @@
 			};
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
+			readFailed = true;
 		}
-	});
+	}
+	const again = () => (loadNames(), reads++);
 
 	// The day's lines, again when the day changes: a local day spans two UTC days at most.
 	$effect(() => {
@@ -82,8 +87,8 @@
 		const to = new Date(from);
 		to.setDate(to.getDate() + 1);
 		client.journal(from.getTime() / 1000, to.getTime() / 1000).then(
-			(l) => ((lines = l), (error = '')),
-			(e) => (error = m.load_error({ detail: detail(e) }))
+			(l) => ((lines = l), (error = ''), (readFailed = false)),
+			(e) => ((error = m.load_error({ detail: detail(e) })), (readFailed = true))
 		);
 	});
 
@@ -111,6 +116,7 @@
 			reads++;
 		} catch (err) {
 			error = m.edit_failed({ detail: detail(err) });
+			readFailed = false;
 		}
 	}
 </script>
@@ -119,7 +125,7 @@
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
-<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<LoadError {error} retry={readFailed ? again : undefined} />
 
 <form class="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4" onsubmit={(e) => e.preventDefault()}>
 	<div class="grid gap-1.5">

@@ -296,7 +296,7 @@
 				{#if owners.length}<Button variant="outline" onclick={() => (askFollow = true)}>{m.models_follow_all()}</Button>{/if}
 				{#if drafted.length}<Button variant="outline" onclick={() => (draft = {})}>{m.models_discard()}</Button>{/if}
 				<Button variant="outline" onclick={() => openModel(null)}>{m.close_action()}</Button>
-				<Button onclick={() => (asking = true)} disabled={!drafted.length}>{m.models_save({ n: drafted.length })}</Button>
+				<Button onclick={() => (asking = true)} disabled={!drafted.length}>{drafted.length ? m.models_save({ n: drafted.length }) : m.models_no_change()}</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>
