@@ -84,6 +84,9 @@
 
 	const waiting = $derived(things.filter((t) => !t.adopted));
 	const adopted = $derived(things.filter((t) => t.adopted));
+	// The id only where the name does not tell two objects apart (critique F30):
+	// it is on the object's sheet otherwise.
+	const twins = $derived(new Set(adopted.map((t) => t.title).filter((n, i, all) => n && all.indexOf(n) !== i)));
 	const unsigned = $derived(adopted.filter((t) => !t.app).length);
 	const places = [m.rights_local, m.rights_remote, m.rights_outside];
 	const confirms = ['never', 'outside', 'remote', 'always'] as const;
@@ -359,6 +362,14 @@
 			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" /><span><strong>{m.rights_unsigned({ count: unsigned })}</strong> {m.rights_unsigned_text()}</span>
 		</p>
 	{/if}
+	<!-- What waits for a decision first, above the filters (critique F30). -->
+	{#if toAccept.length}
+		<div class="flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
+			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" />
+			<span class="flex-1">{m.rights_models_waiting({ n: toAccept.length })}</span>
+			<Button variant="outline" onclick={() => (accepting = toAccept)}>{m.rights_models_accept_n({ n: toAccept.length })}</Button>
+		</div>
+	{/if}
 	{#if adopted.length}<p class="text-sm text-muted-foreground">{m.rights_legend()}</p>{/if}
 	{#if adopted.length}
 		<form class="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4" aria-label={m.rights_filters()} onsubmit={(e) => e.preventDefault()}>
@@ -402,13 +413,6 @@
 			{#if filtering}<Button variant="outline" onclick={clearFilters}>{m.rights_filters_clear()}</Button>{/if}
 		</form>
 		<p class="text-muted-foreground" aria-live="polite">{m.rights_shown({ shown: shown.length, total: adopted.length })}</p>
-		{#if toAccept.length}
-			<div class="flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
-				<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" />
-				<span class="flex-1">{m.rights_models_waiting({ n: toAccept.length })}</span>
-				<Button variant="outline" onclick={() => (accepting = toAccept)}>{m.rights_models_accept_n({ n: toAccept.length })}</Button>
-			</div>
-		{/if}
 	{/if}
 	<div class="overflow-hidden rounded-lg border bg-card">
 		<Table.Root>
@@ -427,7 +431,7 @@
 					<Table.Row>
 						<Table.Head scope="row">
 							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => show(t)}>{t.title || t.id}</Button>
-							{#if t.title}<span class="block font-mono text-sm font-normal whitespace-normal text-muted-foreground">{#each t.id.replace(/^urn:/, '').split(':') as part, i (i)}{#if i}:<wbr />{/if}{part}{/each}</span>{/if}
+							{#if t.title && twins.has(t.title)}<span class="block font-mono text-sm font-normal whitespace-normal text-muted-foreground">{#each t.id.replace(/^urn:/, '').split(':') as part, i (i)}{#if i}:<wbr />{/if}{part}{/each}</span>{/if}
 						</Table.Head>
 						<Table.Cell>{t.zones.join(', ') || '—'}</Table.Cell>
 						<Table.Cell class="whitespace-normal">
