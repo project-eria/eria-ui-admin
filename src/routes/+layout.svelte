@@ -76,7 +76,7 @@
 				{ href: '/apps', label: m.nav_apps, icon: BoxesIcon }
 			]
 		},
-		{ label: m.nav_group_computer, links: [{ href: '/settings', label: m.nav_settings, icon: SettingsIcon }] }
+		{ label: m.nav_group_settings, links: [{ href: '/settings', label: m.nav_settings, icon: SettingsIcon }] }
 	];
 	// Nothing but the sign-in without the admin session, except this
 	// computer's settings and the list of coordinators, to choose one: the

@@ -17,14 +17,14 @@
 
 	// A line: its value now, what waits (in the warning color), and its button:
 	// a link, or an action of this page.
-	type Line = { name: string; now: string; alert?: string; go: string; href?: string; run?: () => void };
+	type Line = { name: string; now: string; alert?: string; go?: string; href?: string; run?: () => void };
 
 	let displayOpen = $state(false);
-	let lastBackup = $state(0);
 	// The app's releases, newest first: the one offered is the highest published.
 	let releases = $state<{ version: string; published?: boolean }[] | null>(null);
 	const offered = $derived(releases?.find((v) => v.published)?.version);
 	const newest = $derived(releases?.[0]?.version);
+	let lastBackup = $state(0); // unix milliseconds, 0: none known
 	// Once the session is known (it comes after the page on a reload).
 	$effect(() => {
 		if (!app.admin) return;
@@ -74,7 +74,8 @@
 			go: m.settings_open(),
 			href: page('app')
 		},
-		{ name: m.settings_backup(), now: lastBackup ? m.settings_backup_now({ when: ago(lastBackup) }) : m.settings_backup_none(), go: m.settings_open(), href: page('activation') }
+		// Said only: restoring shows in the Activation tab while auth is down, nowhere else.
+		{ name: m.settings_backup(), now: lastBackup ? m.settings_backup_now({ when: ago(lastBackup / 1000) }) : m.settings_backup_none() }
 	]);
 
 	const word = (key: string) => (m as unknown as Record<string, () => string>)[key]?.() ?? '';
@@ -109,7 +110,7 @@
 							{l.now}{#if l.alert}{' · '}<span class="font-semibold text-warning">{l.alert}</span>{/if}
 						</p>
 					</div>
-					<Button variant="outline" size="sm" href={l.href} onclick={l.run}>{l.go}<span class="sr-only"> : {l.name}</span></Button>
+					{#if l.go}<Button variant="outline" size="sm" href={l.href} onclick={l.run}>{l.go}<span class="sr-only"> : {l.name}</span></Button>{/if}
 				</li>
 			{/each}
 			{#if id === 's-here'}
@@ -134,7 +135,6 @@
 				<p class="text-muted-foreground">{m.settings_danger_text()}</p>
 			</div>
 			<Button variant="outline" class="border-destructive text-destructive" href="/terminals#revoke">{m.revoke_all_heading()}…</Button>
-			<Button variant="outline" class="border-destructive text-destructive" href={page('activation')}>{m.settings_restore()}</Button>
 		</section>
 	{/if}
 </div>

@@ -760,7 +760,7 @@
 	"app_cut_2": "It keeps running on its node, but can no longer ask the house for anything.",
 	"app_cut_3": "Its things ({count}) stay its own: nobody else can pass for them.",
 	"app_cut_4": "It only comes back if the coordinator deploys it again: a new key is then registered.",
-	"app_cut_hint": "To simply stop it, use Stop in the Orchestration page instead. Cutting is for when you doubt the module or its node.",
+	"app_cut_hint": "To simply stop it, use Stop in the module's menu instead. Cutting is for when you doubt the module or its node.",
 	"app_cut_done": "{name} is cut.",
 	"app_release_heading": "Free the things of {name}?",
 	"app_release_count": "Cut module · Things: {count}",
@@ -787,7 +787,7 @@
 			}
 		}
 	],
-	"rights_unsigned_text": "No module vouches for their description. Once the house is activated (Activation tab of the Orchestration), auth will refuse them: install them through an agent so they are signed.",
+	"rights_unsigned_text": "No module vouches for their description. Once the house is activated (Settings › Coordinator, Activation tab), auth will refuse them: install them through an agent so they are signed.",
 	"coordinator_confirm_accept_device": "Accept the device “{id}”? The coordinator will be able to install a firmware on it. Only do it if this device really is yours.",
 	"device_key": "Device key",
 	"order_grants_added": "Extra rights asked",
@@ -1659,7 +1659,7 @@
 	"settings_devices_waiting": "waiting: {count}",
 	"settings_releases": "App releases",
 	"settings_releases_now": "What the house's computers are offered.",
-	"settings_backup": "Backup and restore of auth",
+	"settings_backup": "Backup of auth",
 	"settings_backup_now": "Last backup {when}",
 	"settings_backup_none": "No backup known",
 	"settings_network_used": "{name} (in use)",
@@ -1669,8 +1669,7 @@
 	"settings_session_closed": "Closed",
 	"settings_terminal": "This terminal",
 	"settings_danger": "In case of serious doubt",
-	"settings_danger_text": "Revoke every terminal, or restore auth after a compromise. Validated by the YubiKey.",
-	"settings_restore": "Restore auth…",
+	"settings_danger_text": "Every terminal but this computer will have to be enrolled again. Validated by the YubiKey. If auth no longer answers, its restore opens in Coordinator, Activation tab.",
 	"journal_sentence_on": "on {name}",
 	"settings_releases_offered": "Published: {version}",
 	"settings_releases_none": "No release published",
@@ -1680,5 +1679,7 @@
 	"rights_none_short": "none",
 	"rights_zone_invalid": "“{zone}” is not a room name: lowercase, digits and hyphens, 32 characters at most.",
 	"rights_zones_too_many": "Eight rooms at most.",
-	"rights_zones_known": "Already used: {zones}."
+	"rights_zones_known": "Already used: {zones}.",
+	"todo_go_devices": "See the devices",
+	"nav_group_settings": "Configuration"
 }

@@ -187,7 +187,7 @@
 		<InputGroup.Addon><SearchIcon /></InputGroup.Addon>
 		<InputGroup.Input type="search" bind:value={search} aria-label={m.things_search()} placeholder={m.things_search()} />
 	</InputGroup.Root>
-	<ToggleGroup.Root type="single" variant="outline" value={filter} onValueChange={(v) => (filter = v || 'all')} aria-label={m.things_filter()}>
+	<ToggleGroup.Root type="single" variant="outline" class="flex-wrap" value={filter} onValueChange={(v) => (filter = v || 'all')} aria-label={m.things_filter()}>
 		<!-- The counts live in the filters they open (critique F29). -->
 		<ToggleGroup.Item value="all">{m.filter_all()}{@render count(things.length)}</ToggleGroup.Item>
 		<ToggleGroup.Item value="todo">{m.things_todo()}{@render count(todoCount)}</ToggleGroup.Item>
@@ -195,7 +195,7 @@
 		<ToggleGroup.Item value="hidden">{m.things_hidden()}{@render count(hidden)}</ToggleGroup.Item>
 		<ToggleGroup.Item value="manual">{m.things_manual_short()}{@render count(manual)}</ToggleGroup.Item>
 	</ToggleGroup.Root>
-	<ToggleGroup.Root type="single" variant="outline" value={group} onValueChange={(v) => (group = v || 'none')} aria-label={m.things_group()}>
+	<ToggleGroup.Root type="single" variant="outline" class="flex-wrap" value={group} onValueChange={(v) => (group = v || 'none')} aria-label={m.things_group()}>
 		<ToggleGroup.Item value="none">{m.group_none()}</ToggleGroup.Item>
 		<ToggleGroup.Item value="capability">{m.group_capability()}</ToggleGroup.Item>
 		<ToggleGroup.Item value="room">{m.group_room()}</ToggleGroup.Item>
@@ -233,7 +233,8 @@
 					<Table.Head>{m.thing_col()}</Table.Head>
 					<Table.Head class="hidden md:table-cell">{m.things_room()}</Table.Head>
 					<Table.Head>{m.terminal_state()}</Table.Head>
-					<Table.Head>{m.things_rights()}</Table.Head>
+					<!-- Narrow window: the rights are said under the name (critique F2). -->
+					<Table.Head class="hidden md:table-cell">{m.things_rights()}</Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
@@ -243,6 +244,7 @@
 							<a href={sheet(t)} class="inline-flex min-h-(--control-h) items-center font-semibold underline underline-offset-4">{t.title}</a>
 							<span class="block text-sm font-normal text-muted-foreground">{capabilities(t.id) || t.rights?.types.join(', ') || ''}</span>
 							{#if twins.has(t.title)}<span class="block font-mono text-xs font-normal break-all text-muted-foreground">{t.id}</span>{/if}
+							<span class="mt-1 block font-normal md:hidden">{@render rightsCell(t)}</span>
 						</Table.Head>
 						<Table.Cell class="hidden md:table-cell">{rooms(t).join(', ') || '—'}</Table.Cell>
 						<Table.Cell class="whitespace-normal">
@@ -252,7 +254,7 @@
 								{#if t.manual}<Badge variant="secondary">{m.thing_manual()}</Badge>{/if}
 							</span>
 						</Table.Cell>
-						<Table.Cell class="whitespace-normal">{@render rightsCell(t)}</Table.Cell>
+						<Table.Cell class="hidden whitespace-normal md:table-cell">{@render rightsCell(t)}</Table.Cell>
 					</Table.Row>
 				{:else}
 					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>

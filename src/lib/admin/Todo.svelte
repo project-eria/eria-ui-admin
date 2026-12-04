@@ -77,7 +77,7 @@
 			case 'models':
 				return { icon: LayersIcon, fact: m.todo_models({ count: i.count }), why: m.todo_models_why({ count: i.count }), go: m.todo_go_rights(), href: '/things?filter=todo' };
 			case 'devices':
-				return { icon: HardDriveIcon, fact: m.todo_devices({ count: i.count }), why: m.todo_devices_why({ count: i.count }), go: m.todo_go_coordinator(), href: '/settings/coordinator?tab=devices' };
+				return { icon: HardDriveIcon, fact: m.todo_devices({ count: i.count }), why: m.todo_devices_why({ count: i.count }), go: m.todo_go_devices(), href: '/settings/coordinator?tab=devices' };
 			case 'updates':
 				return { icon: PackageIcon, fact: m.todo_updates({ count: i.names.length }), why: list(i.names), go: m.todo_go_catalog(), href: '/apps/catalog' };
 			case 'unsigned':

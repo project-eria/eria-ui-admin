@@ -54,7 +54,8 @@
 	let themes = $state<Awaited<ReturnType<typeof client.themes>>>([]);
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
-	let error = $state('');
+	let error = $state(''); // an action that failed: stays until the next action
+	let loadError = $state(''); // the periodic read: cleared by the next one that works
 	let requests = $state<PendingRequest[]>([]);
 	// RequestDialog: the request typed for (from the list), or the terminal enrolled again.
 	let enrolling = $state<{ request?: string; existing?: Row } | null>(null);
@@ -147,9 +148,9 @@
 			termProfiles = config.terminalProfiles;
 			terminals = records.map((t) => ({ ...t, screen: config.terminals.find((s) => s.id === t.id) }));
 			profiles = people.filter((p) => (p.level ?? 9) > 0);
-			error = '';
+			loadError = '';
 		} catch (e) {
-			error = m.load_error({ detail: detail(e) });
+			loadError = m.load_error({ detail: detail(e) });
 		}
 	}
 
@@ -187,10 +188,12 @@
 		try {
 			if (editing.status === 'active') await client.setScreen(editing.id, draft.screen, draft.home, draft.profile, draft.aspect);
 			if (changed) await client.updateTerminal(editing.id, settings);
+			error = '';
 			status = m.terminal_saved({ name: settings.name });
 			editing = null;
 			await load();
 		} catch (err) {
+			status = '';
 			error = m.edit_failed({ detail: detail(err) });
 		}
 	}
@@ -198,15 +201,18 @@
 	async function act(t: Row, op: 'block' | 'unblock' | 'reset-counter') {
 		try {
 			await client.terminalOp(t.id, op);
+			error = '';
 			status = m.terminal_done({ name: t.name });
 			await load();
 		} catch (err) {
+			status = '';
 			error = m.edit_failed({ detail: detail(err) });
 		}
 	}
 
 	async function enrolled(t: TerminalRecord) {
 		enrolling = null;
+		error = '';
 		status = m.enroll_admin_done({ name: t.name });
 		await load();
 	}
@@ -215,6 +221,7 @@
 		const t = validatorFor!;
 		await client.setValidator(t.id, pin);
 		validatorFor = null;
+		error = '';
 		status = m.validator_done({ name: t.name });
 		await load();
 	}
@@ -222,15 +229,18 @@
 	async function unmakeValidator(t: Row) {
 		try {
 			await client.removeValidator(t.id);
+			error = '';
 			status = m.terminal_done({ name: t.name });
 			await load();
 		} catch (err) {
+			status = '';
 			error = m.edit_failed({ detail: detail(err) });
 		}
 	}
 
 	async function bioDone(text: string) {
 		bioFor = null;
+		error = '';
 		status = text;
 		await load();
 	}
@@ -238,6 +248,7 @@
 	async function revokeAll(pin: string) {
 		const { revoked } = await client.revokeAll(pin);
 		revoking = false;
+		error = '';
 		status = m.revoke_all_done({ count: revoked });
 		await load();
 	}
@@ -247,9 +258,11 @@
 		deleting = null;
 		try {
 			await client.deleteTerminal(t.id);
+			error = '';
 			status = m.terminal_done({ name: t.name });
 			await load();
 		} catch (err) {
+			status = '';
 			error = m.edit_failed({ detail: detail(err) });
 		}
 	}
@@ -261,7 +274,10 @@
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
-<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<div role="alert" class="grid gap-2 empty:hidden">
+	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
+	{#if loadError}<p class="font-semibold text-destructive">{loadError}</p>{/if}
+</div>
 
 {#if bioPending.length}
 	<section aria-labelledby="bio" class="grid gap-3">

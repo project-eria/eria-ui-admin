@@ -774,7 +774,7 @@
 	"app_cut_2": "Il continue de tourner sur son nœud, mais ne peut plus rien demander à la maison.",
 	"app_cut_3": "Ses objets ({count}) restent à lui : personne d'autre ne peut se faire passer pour eux.",
 	"app_cut_4": "Il revient seulement si le coordinateur le redéploie : une nouvelle clé est alors enregistrée.",
-	"app_cut_hint": "Pour l'arrêter simplement, utilisez plutôt Arrêter dans la page Orchestration. Couper sert en cas de doute sur le module ou sur son nœud.",
+	"app_cut_hint": "Pour l'arrêter simplement, utilisez plutôt Arrêter dans le menu du module. Couper sert en cas de doute sur le module ou sur son nœud.",
 	"app_cut_done": "{name} est coupé.",
 	"app_release_heading": "Libérer les objets de {name} ?",
 	"app_release_count": "Module coupé · Objets concernés : {count}",
@@ -801,7 +801,7 @@
 			}
 		}
 	],
-	"rights_unsigned_text": "Aucun module ne garantit leur description. Quand la maison sera activée (onglet Activation de l'Orchestration), auth les refusera : installez-les par un agent pour qu'ils soient signés.",
+	"rights_unsigned_text": "Aucun module ne garantit leur description. Quand la maison sera activée (Réglages › Coordinateur, onglet Activation), auth les refusera : installez-les par un agent pour qu'ils soient signés.",
 	"coordinator_confirm_accept_device": "Accepter l'appareil « {id} » ? Le coordinateur pourra y installer un firmware. Faites-le seulement si cet appareil est bien le vôtre.",
 	"device_key": "Clé de l'appareil",
 	"order_grants_added": "Droits demandés en plus",
@@ -1673,7 +1673,7 @@
 	"settings_devices_waiting": "en attente : {count}",
 	"settings_releases": "Versions de l'application",
 	"settings_releases_now": "Ce que les ordinateurs de la maison se voient proposer.",
-	"settings_backup": "Sauvegarde et restauration d'auth",
+	"settings_backup": "Sauvegarde d'auth",
 	"settings_backup_now": "Dernière sauvegarde {when}",
 	"settings_backup_none": "Aucune sauvegarde connue",
 	"settings_network_used": "{name} (utilisé)",
@@ -1683,8 +1683,7 @@
 	"settings_session_closed": "Fermée",
 	"settings_terminal": "Ce terminal",
 	"settings_danger": "En cas de doute sérieux",
-	"settings_danger_text": "Révoquer tous les terminaux, ou restaurer auth après une compromission. Validé par la YubiKey.",
-	"settings_restore": "Restaurer auth…",
+	"settings_danger_text": "Tous les terminaux, sauf cet ordinateur, devront être enrôlés à nouveau. Validé par la YubiKey. Si auth ne répond plus, sa restauration s'ouvre dans Coordinateur, onglet Activation.",
 	"journal_sentence_on": "sur {name}",
 	"settings_releases_offered": "Publiée : {version}",
 	"settings_releases_none": "Aucune version publiée",
@@ -1694,5 +1693,7 @@
 	"rights_none_short": "aucun",
 	"rights_zone_invalid": "« {zone} » n'est pas un nom de pièce : minuscules, chiffres et tirets, 32 caractères au plus.",
 	"rights_zones_too_many": "Huit pièces au plus.",
-	"rights_zones_known": "Déjà utilisées : {zones}."
+	"rights_zones_known": "Déjà utilisées : {zones}.",
+	"todo_go_devices": "Voir les appareils",
+	"nav_group_settings": "Configuration"
 }

@@ -42,7 +42,8 @@
 	let things = $state<ThingRights[]>([]); // what the grants cover
 	let servers = $state({ interieur: 0, exterieur: 0 });
 	let status = $state('');
-	let error = $state('');
+	let error = $state(''); // an action that failed: stays until the next action
+	let loadError = $state(''); // the periodic read: cleared by the next one that works
 	let cutting = $state<AppRecord | null>(null);
 	let releasing = $state<AppRecord | null>(null);
 	let granting = $state<AppRecord | null>(null); // the app whose rights panel is open
@@ -109,9 +110,9 @@
 	async function load() {
 		try {
 			[apps, servers, things] = await Promise.all([client.apps(), client.relayTokens(), client.thingRights().catch(() => things)]);
-			error = '';
+			loadError = '';
 		} catch (e) {
-			error = m.load_error({ detail: detail(e) });
+			loadError = m.load_error({ detail: detail(e) });
 		}
 	}
 
@@ -120,9 +121,11 @@
 		cutting = null;
 		try {
 			await client.retireApp(a.id);
+			error = '';
 			status = m.app_cut_done({ name: a.app });
 			await load();
 		} catch (e) {
+			status = '';
 			error = m.edit_failed({ detail: detail(e) });
 		}
 	}
@@ -132,9 +135,11 @@
 		releasing = null;
 		try {
 			const count = await client.releaseApp(a.id);
+			error = '';
 			status = m.app_release_done({ name: a.app, count });
 			await load();
 		} catch (e) {
+			status = '';
 			error = m.edit_failed({ detail: detail(e) });
 		}
 	}
@@ -146,8 +151,10 @@
 	async function act(name: string, value: Record<string, unknown>, subject: string) {
 		try {
 			await coordinatorAct(name, value);
+			error = '';
 			status = m.coordinator_done({ action: name, subject });
 		} catch (e) {
+			status = '';
 			error = m.command_failed({ label: name, detail: detail(e) });
 		}
 	}
@@ -163,8 +170,10 @@
 			const text = (await coordinatorAct('readAppLog', { node, app, lines: 200 })) as string;
 			const lines = text ? text.split('\n') : [];
 			log = { node, app, lines, filter: log?.app === app && log.node === node ? log.filter : '', at: clock(Date.now() / 1000, true) };
+			error = '';
 			status = m.coordinator_log_loaded({ app, count: lines.length });
 		} catch (e) {
+			status = '';
 			error = m.command_failed({ label: 'readAppLog', detail: detail(e) });
 		} finally {
 			logLoading = false;
@@ -198,6 +207,7 @@
 </p>
 <div role="alert" class="grid gap-2 empty:hidden">
 	{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}
+	{#if loadError}<p class="font-semibold text-destructive">{loadError}</p>{/if}
 	{#if coordinator.error}<p class="font-semibold text-destructive">{m.coordinator_unreachable({ detail: coordinator.error })}</p>{/if}
 </div>
 {#if coordinator.error}<Button variant="outline" class="justify-self-start" onclick={refresh}>{m.retry()}</Button>{/if}
