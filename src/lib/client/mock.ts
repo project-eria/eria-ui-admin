@@ -270,7 +270,7 @@ function coordinatorAction(name: string): unknown {
 				}
 			};
 		case 'events':
-			return [{ time: now, event: 'deployApp', subject: 'gateway-knx' }];
+			return [{ time: now, event: 'appInstalled', subject: 'gateway-knx@pi-garage' }, { time: now, event: 'nodeDown', subject: 'etage' }];
 		case 'deployments':
 			return {
 				'gateway-knx': { version: '1.8.2', placement: { node: 'pi-garage' } },

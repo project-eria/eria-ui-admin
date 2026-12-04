@@ -96,7 +96,6 @@
 <Tabs.Root bind:value={tab} class="gap-4">
 	<Tabs.List class="h-auto flex-wrap">
 		<Tabs.Trigger value="devices">{m.coordinator_devices()}</Tabs.Trigger>
-		<Tabs.Trigger value="events">{m.coordinator_events()}</Tabs.Trigger>
 		<Tabs.Trigger value="access">{m.coordinator_address()}</Tabs.Trigger>
 		<Tabs.Trigger value="app">{m.release_title()}</Tabs.Trigger>
 		<Tabs.Trigger value="activation">{m.activation_title()}</Tabs.Trigger>
@@ -175,32 +174,6 @@
 		{:else}
 			<p class="text-muted-foreground">{m.thing_none()}</p>
 		{/each}
-	</Tabs.Content>
-
-	<Tabs.Content value="events">
-		<Card.Root class="py-0">
-			<Table.Root>
-				<Table.Caption class="sr-only">{m.coordinator_events()}</Table.Caption>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.coordinator_when()}</Table.Head>
-						<Table.Head>{m.coordinator_event()}</Table.Head>
-						<Table.Head>{m.coordinator_subject()}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each coordinator.events as ev, i (i)}
-						<Table.Row>
-							<Table.Cell><time datetime={ev.time}>{dateTime(ev.time)}</time></Table.Cell>
-							<Table.Cell class="font-mono">{ev.event}</Table.Cell>
-							<Table.Cell class="break-all whitespace-normal">{ev.subject}</Table.Cell>
-						</Table.Row>
-					{:else}
-						<Table.Row><Table.Cell colspan={3} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		</Card.Root>
 	</Tabs.Content>
 
 	<Tabs.Content value="access">

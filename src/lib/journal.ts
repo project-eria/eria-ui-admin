@@ -90,3 +90,18 @@ export function describe(l: JournalLine, n: Names): Described {
 		keep: l.keep >= 365 ? m.journal_keep_year() : m.journal_keep_month()
 	};
 }
+
+/** The filters of the journal screen: what people did, what the software did, what the admin did. */
+export type Kind = 'people' | 'software' | 'admin';
+export const kindOf = (type: string): Kind => ({ sessions: 'people', commands: 'people', devices: 'software', admin: 'admin', all: 'admin' })[sortOf(type)] as Kind;
+
+/** An event of the coordinator's own journal (nodes, modules, devices), in words. */
+export function describeEvent(event: string, subject: string): { who: string; what: string; failed: boolean } {
+	// A module's subject is "app@node".
+	const [who, node] = subject.split('@');
+	return {
+		who: who || m.journal_coordinator(),
+		what: say(`journal_event_${event}`)?.({ node: node ?? '' }) ?? event,
+		failed: ['nodeDown', 'appBlocked', 'deployFailed'].includes(event)
+	};
+}

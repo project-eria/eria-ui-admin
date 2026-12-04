@@ -1,22 +1,27 @@
 <script lang="ts">
-	// Journal (admin session, design « Écrans journal », AUTH-DESIGN §4.5,
-	// step 5e-6): one day of auth's journal, said in plain words; a line's
-	// detail with what its session got or tried; whole days erased by an
-	// order the admin validates on the phone, here and in the coordinator's copy.
-	// Each reading is journaled by auth.
+	// Journal (admin session, AUTH-DESIGN §4.5, step 5e-6): one day in one
+	// timeline, said in plain words — auth's journal (people, terminals,
+	// administration, Things) and the coordinator's own events (nodes, modules,
+	// devices; only its latest, it keeps them in memory). A line's detail with
+	// what its session got or tried; whole days erased by an order the admin
+	// validates on the phone, here and in the coordinator's copy. Each reading
+	// is journaled by auth.
 	import { onMount } from 'svelte';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
+	import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
+	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+	import SearchIcon from '@lucide/svelte/icons/search';
+	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type JournalLine } from '#lib/client/eria.ts';
-	import { describe, sessionOf, sortOf, type Names, type Sort } from '#lib/journal.ts';
-	import { act } from './coordinator/coordinator.svelte.ts';
+	import { describe, describeEvent, kindOf, sessionOf, type Kind, type Names } from '#lib/journal.ts';
+	import { act, coordinator, follow } from './coordinator/coordinator.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
@@ -35,9 +40,8 @@
 	const longDay = (value: string) => new Date(`${value}T12:00`).toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 	let dayValue = $state(iso(new Date()));
-	let sort = $state<Sort>('all');
+	let filter = $state('all');
 	let search = $state('');
-	let refusedOnly = $state(false);
 	let lines = $state<JournalLine[]>([]);
 	let names = $state<Names>({ people: {}, terminals: {}, apps: {}, things: {} });
 	let error = $state('');
@@ -45,23 +49,37 @@
 	let reads = $state(0); // bumped to read the day again
 	let readFailed = $state(false); // the error is a read: trying again makes sense
 
-	const sorts: [Sort, () => string][] = [
-		['all', m.journal_sort_all],
-		['sessions', m.journal_sort_sessions],
-		['commands', m.journal_sort_commands],
-		['admin', m.journal_sort_admin],
-		['devices', m.journal_sort_devices]
-	];
+	const today = $derived(dayValue === iso(new Date()));
+	function shift(days: number) {
+		const d = new Date(`${dayValue}T12:00`);
+		d.setDate(d.getDate() + days);
+		dayValue = iso(d);
+	}
 
-	// Newest first, as the admin looks for what just happened.
-	const rows = $derived(
-		lines
-			.map((l) => ({ line: l, d: describe(l, names) }))
-			.filter(({ line, d }) => (sort === 'all' || sortOf(line.type) === sort) && (!refusedOnly || d.refused))
-			.filter(({ d }) => !search.trim() || [d.who, d.where, d.on].some((t) => t.toLowerCase().includes(search.trim().toLowerCase())))
-			.reverse()
+	// One row whatever its journal: auth's line (it opens a detail) or a coordinator event.
+	type Row = { key: string; at: number; who: string; what: string; on: string; where: string; trouble: '' | 'refused' | 'failed'; why: string; kind: Kind; line?: JournalLine };
+	const all = $derived<Row[]>(
+		[
+			...lines.map((line): Row => {
+				const d = describe(line, names);
+				return { key: `a${line.id}`, at: line.at, who: d.who, what: d.what, on: d.on, where: d.where, trouble: d.refused ? 'refused' : '', why: d.why, kind: kindOf(line.type), line };
+			}),
+			...coordinator.events
+				.map((ev, i) => ({ ev, i, at: Date.parse(ev.time) / 1000 }))
+				.filter(({ at }) => iso(new Date(at * 1000)) === dayValue)
+				.map(({ ev, i, at }): Row => {
+					const d = describeEvent(ev.event, ev.subject);
+					return { key: `c${i}${ev.time}`, at, who: d.who, what: d.what, on: '', where: '', trouble: d.failed ? 'failed' : '', why: '', kind: 'software' };
+				})
+		]
+			.filter((r) => !search.trim() || [r.who, r.where, r.on, r.what].some((t) => t.toLowerCase().includes(search.trim().toLowerCase())))
+			// Newest first, as the admin looks for what just happened.
+			.sort((a, b) => b.at - a.at)
 	);
+	const rows = $derived(all.filter((r) => filter === 'all' || (filter === 'trouble' ? r.trouble : r.kind === filter)));
+	const count = (f: (r: Row) => unknown) => all.filter(f).length;
 
+	onMount(follow); // the coordinator's events
 	onMount(loadNames);
 	async function loadNames() {
 		try {
@@ -105,13 +123,13 @@
 	// Erasing whole days: up to yesterday, by the coordinator's validated order.
 	let erasing = $state(false);
 	let until = $state(daysAgo(31));
-	let all = $state('comfort');
+	let which = $state('comfort');
 	async function erase(e: SubmitEvent) {
 		e.preventDefault();
 		erasing = false;
 		try {
 			// The order's day is a UTC day: the coordinator and auth keep UTC days.
-			await act('eraseAuthJournal', { until, all: all === 'all' });
+			await act('eraseAuthJournal', { until, all: which === 'all' });
 			status = m.journal_erase_done({ until: longDay(until) });
 			reads++;
 		} catch (err) {
@@ -121,85 +139,87 @@
 	}
 </script>
 
-<PageHeader title={m.nav_journal()} intro={m.journal_intro()} />
+<PageHeader title={m.nav_journal()} intro={m.journal_intro()}>
+	<Button variant="outline" onclick={() => (erasing = true)}>{m.journal_erase()}</Button>
+</PageHeader>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
 <LoadError {error} retry={readFailed ? again : undefined} />
 
-<form class="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4" onsubmit={(e) => e.preventDefault()}>
-	<div class="grid gap-1.5">
-		<Label for="j-day">{m.journal_day()}</Label>
-		<Input id="j-day" type="date" class="w-auto" bind:value={dayValue} max={iso(new Date())} />
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+	<div class="flex items-center gap-1">
+		<Button variant="outline" size="icon" aria-label={m.journal_prev()} onclick={() => shift(-1)}><ChevronLeftIcon /></Button>
+		<Input type="date" class="w-auto" bind:value={dayValue} max={iso(new Date())} aria-label={m.journal_caption({ day: today ? m.journal_today() : longDay(dayValue) })} />
+		<Button variant="outline" size="icon" aria-label={m.journal_next()} disabled={today} onclick={() => shift(1)}><ChevronRightIcon /></Button>
 	</div>
-	<div class="grid gap-1.5">
-		<Label for="j-sort">{m.journal_sort()}</Label>
-		<NativeSelect.Root id="j-sort" bind:value={sort}>
-			{#each sorts as [v, text] (v)}<NativeSelect.Option value={v}>{text()}</NativeSelect.Option>{/each}
-		</NativeSelect.Root>
-	</div>
-	<div class="grid min-w-56 flex-1 gap-1.5">
-		<Label for="j-search">{m.journal_search()}</Label>
-		<Input id="j-search" type="search" placeholder={m.journal_search_hint()} bind:value={search} />
-	</div>
-	<div class="flex h-11 items-center gap-2.5">
-		<Checkbox id="j-refused" bind:checked={refusedOnly} />
-		<Label for="j-refused" class="font-normal">{m.journal_refused_only()}</Label>
-	</div>
-</form>
+	<InputGroup.Root class="w-72 max-w-full">
+		<InputGroup.Addon><SearchIcon aria-hidden="true" /></InputGroup.Addon>
+		<InputGroup.Input type="search" placeholder={m.journal_search_hint()} aria-label={m.journal_search_label()} bind:value={search} />
+	</InputGroup.Root>
+</div>
 
-<p class="text-muted-foreground" aria-live="polite">{m.journal_count({ count: rows.length })}</p>
+{#snippet n(value: number, alarm = false)}<span class={['ml-1.5 tabular-nums', alarm && value > 0 ? 'font-bold text-destructive' : 'text-muted-foreground', 'in-data-[state=on]:text-current']}>{value}</span>{/snippet}
+<ToggleGroup.Root type="single" variant="outline" value={filter} onValueChange={(v) => (filter = v || 'all')} aria-label={m.journal_filter()} class="flex-wrap">
+	<ToggleGroup.Item value="all">{m.journal_all()}{@render n(all.length)}</ToggleGroup.Item>
+	<ToggleGroup.Item value="trouble">{m.journal_trouble()}{@render n(count((r) => r.trouble), true)}</ToggleGroup.Item>
+	<ToggleGroup.Item value="people">{m.journal_people()}{@render n(count((r) => r.kind === 'people'))}</ToggleGroup.Item>
+	<ToggleGroup.Item value="software">{m.journal_software()}{@render n(count((r) => r.kind === 'software'))}</ToggleGroup.Item>
+	<ToggleGroup.Item value="admin">{m.journal_admin()}{@render n(count((r) => r.kind === 'admin'))}</ToggleGroup.Item>
+</ToggleGroup.Root>
+<p class="sr-only" aria-live="polite">{m.journal_count({ count: rows.length })}</p>
+
+{#snippet said(r: Row)}<span class="font-semibold">{r.who}</span>{' · '}{r.what}{#if r.on}{' — '}{r.on}{/if}{/snippet}
 
 {#if rows.length === 0}
 	<p class="rounded-xl border bg-card p-6 text-muted-foreground">{m.journal_none()}</p>
 {:else}
-	<div class="overflow-x-auto rounded-xl border bg-card">
-		<Table.Root class="min-w-[760px]">
+	<div class="overflow-hidden rounded-xl border bg-card">
+		<Table.Root>
 			<caption class="sr-only">{m.journal_caption({ day: longDay(dayValue) })}</caption>
 			<Table.Header>
 				<Table.Row>
 					<Table.Head class="w-20">{m.journal_time()}</Table.Head>
-					<Table.Head>{m.journal_who()}</Table.Head>
-					<Table.Head>{m.journal_what()}</Table.Head>
+					<Table.Head>{m.journal_happened()}</Table.Head>
+					<Table.Head class="hidden md:table-cell">{m.journal_where()}</Table.Head>
 					<Table.Head>{m.journal_result()}</Table.Head>
-					<Table.Head>{m.journal_kept()}</Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each rows as { line, d } (line.id)}
+				{#each rows as r (r.key)}
 					<Table.Row>
-						<Table.Cell class="align-top tabular-nums">{time(line.at)}</Table.Cell>
+						<Table.Cell class="align-top text-muted-foreground tabular-nums">{time(r.at)}</Table.Cell>
+						<Table.Head scope="row" class="py-2 align-top font-normal whitespace-normal">
+							{#if r.line}
+								{@const line = r.line}
+								<button type="button" class="min-h-(--control-h-sm) text-left underline-offset-4 hover:underline focus-visible:underline" onclick={() => open(line)}>{@render said(r)}</button>
+							{:else}
+								{@render said(r)}
+							{/if}
+						</Table.Head>
+						<Table.Cell class="hidden align-top whitespace-normal text-muted-foreground md:table-cell">{r.where || '—'}</Table.Cell>
 						<Table.Cell class="align-top whitespace-normal">
-							<span class="font-bold">{d.who}</span>{#if d.where}<br /><span class="text-sm text-muted-foreground">{d.where}</span>{/if}
-						</Table.Cell>
-						<Table.Cell class="align-top whitespace-normal">
-							<button type="button" class="min-h-11 text-left font-semibold underline underline-offset-4" onclick={() => open(line)}>{d.what}</button>
-							{#if d.on}<br /><span class="text-sm text-muted-foreground">{d.on}</span>{/if}
-						</Table.Cell>
-						<Table.Cell class="align-top whitespace-normal">
-							{#if d.refused}
-								<span class="inline-flex rounded-full bg-warning/15 px-2.5 py-0.5 text-sm font-bold text-warning">{m.journal_refused()}</span>
-								{#if d.why}<br /><span class="text-sm text-muted-foreground">{d.why}</span>{/if}
+							{#if r.trouble}
+								<span class="inline-flex rounded-lg bg-destructive/10 px-2.5 py-0.5 font-semibold text-destructive">{r.trouble === 'refused' ? m.journal_refused() : m.journal_failed()}</span>
+								{#if r.why}<span class="text-muted-foreground">{' · '}{r.why}</span>{/if}
 							{:else}
 								<span class="text-muted-foreground">{m.journal_done()}</span>
 							{/if}
 						</Table.Cell>
-						<Table.Cell class="align-top text-muted-foreground">{d.keep}</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
 	</div>
 {/if}
-<p class="text-sm text-muted-foreground">{m.journal_footer()}</p>
-<Button variant="outline" class="justify-self-start border-destructive text-destructive" onclick={() => (erasing = true)}>{m.journal_erase()}</Button>
+<p class="max-w-prose text-sm text-muted-foreground">{m.journal_footer()}</p>
 
 <Dialog.Root open={shown !== null} onOpenChange={(o) => !o && (shown = null)}>
 	<Dialog.Content class="sm:max-w-xl">
 		{#if shown}
 			{@const d = describe(shown, names)}
 			<Dialog.Header>
-				{#if d.refused}<span class="w-fit rounded-full bg-warning/15 px-2.5 py-0.5 text-sm font-bold text-warning">{m.journal_refused()}</span>{/if}
+				{#if d.refused}<span class="w-fit rounded-lg bg-destructive/10 px-2.5 py-0.5 text-sm font-semibold text-destructive">{m.journal_refused()}</span>{/if}
 				<Dialog.Title class="text-xl">{d.who} · {d.what}</Dialog.Title>
 				<Dialog.Description>{new Date(shown.at * 1000).toLocaleString(getLocale(), { dateStyle: 'full', timeStyle: 'medium' })}</Dialog.Description>
 			</Dialog.Header>
@@ -247,7 +267,7 @@
 			</div>
 			<fieldset class="grid gap-3">
 				<legend class="mb-2 font-bold">{m.journal_erase_which()}</legend>
-				<RadioGroup.Root bind:value={all} class="grid gap-3">
+				<RadioGroup.Root bind:value={which} class="grid gap-3">
 					<div class="flex items-start gap-3">
 						<RadioGroup.Item value="comfort" id="j-comfort" aria-describedby="j-comfort-help" class="mt-1" />
 						<div><Label for="j-comfort">{m.journal_erase_comfort()}</Label><p id="j-comfort-help" class="text-sm text-muted-foreground">{m.journal_erase_comfort_help()}</p></div>

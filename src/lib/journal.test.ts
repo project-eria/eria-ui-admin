@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from 'vitest';
 import type { JournalLine } from './client/eria.ts';
-import { describe, sessionOf, sortOf, why, type Names } from './journal.ts';
+import { describe, describeEvent, kindOf, sessionOf, sortOf, why, type Names } from './journal.ts';
 
 const names: Names = {
 	people: { 'profil:3': 'Léo' },
@@ -38,5 +38,15 @@ suite('journal', () => {
 		expect(sortOf('session.open')).toBe('sessions');
 		expect(sortOf('grant.add')).toBe('admin');
 		expect(why('unheard-of')).toBe('unheard-of');
+	});
+	it('says a coordinator event in words, and ranges every line under a filter', () => {
+		const e = describeEvent('appInstalled', 'gateway-knx@rdc');
+		expect(e).toMatchObject({ who: 'gateway-knx', failed: false });
+		expect(e.what).toContain('rdc');
+		expect(describeEvent('nodeDown', 'etage').failed).toBe(true);
+		expect(describeEvent('updatesDone', '').who).not.toBe('');
+		expect(kindOf('guard.denied')).toBe('people');
+		expect(kindOf('guard.mode')).toBe('software');
+		expect(kindOf('grant.add')).toBe('admin');
 	});
 });
