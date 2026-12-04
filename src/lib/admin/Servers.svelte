@@ -48,7 +48,7 @@
 		// « Ajouter un serveur… » from the sidebar selector
 		if (page.url.searchParams.has('add')) {
 			openAdd();
-			void goto('/servers', { replaceState: true });
+			void goto('/settings/networks', { replaceState: true });
 		}
 	});
 

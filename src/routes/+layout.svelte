@@ -17,11 +17,9 @@
 	import CpuIcon from '@lucide/svelte/icons/cpu';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import LogInIcon from '@lucide/svelte/icons/log-in';
-	import ServerIcon from '@lucide/svelte/icons/server';
 	import PlusIcon from '@lucide/svelte/icons/plus';
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import LockIcon from '@lucide/svelte/icons/lock';
-	import EyeIcon from '@lucide/svelte/icons/eye';
 	import * as Sidebar from '#lib/components/ui/sidebar/index.js';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { crumb } from '#lib/crumb.svelte.ts';
@@ -37,7 +35,6 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import Server from '#lib/Server.svelte';
 	import BottomBar from '#lib/BottomBar.svelte';
-	import DisplayOptions from '#lib/DisplayOptions.svelte';
 	import Notices from '#lib/Notices.svelte';
 	import Enroll from '#lib/Enroll.svelte';
 	import OrderDialog from '#lib/admin/OrderDialog.svelte';
@@ -79,12 +76,13 @@
 				{ href: '/apps', label: m.nav_apps, icon: BoxesIcon }
 			]
 		},
-		{ label: m.nav_group_computer, links: [{ href: '/servers', label: m.nav_coordinators, icon: ServerIcon }] }
+		{ label: m.nav_group_computer, links: [{ href: '/settings', label: m.nav_settings, icon: SettingsIcon }] }
 	];
-	// Nothing but the sign-in without the admin session, except the list of
-	// coordinators, to choose one: the coordinator's own screens ask it with the
-	// admin token (§3.5).
-	const coordinatorLinks = ['/servers'];
+	// Nothing but the sign-in without the admin session, except this
+	// computer's settings and the list of coordinators, to choose one: the
+	// coordinator's own screens ask it with the admin token (§3.5).
+	const coordinatorLinks = ['/settings'];
+	const openPaths = ['/settings', '/settings/networks'];
 	const groups = $derived(
 		app.admin
 			? adminGroups
@@ -92,7 +90,7 @@
 	);
 	const links = $derived(groups.flatMap((g) => g.links));
 	const path = $derived(page.url.pathname);
-	const onCoordinator = $derived(coordinatorLinks.some((h) => path === h || path.startsWith(`${h}/`)));
+	const onCoordinator = $derived(openPaths.includes(path));
 	const gated = $derived(!app.admin && !onCoordinator);
 
 	// The breadcrumb, and a unique window title per screen (WCAG 2.4.2).
@@ -102,7 +100,8 @@
 		{ href: '/things/models', label: m.models_heading },
 		{ href: '/things/simulator', label: m.rights_sim },
 		{ href: '/apps/catalog', label: m.nav_catalog },
-		{ href: '/apps/coordinator', label: m.nav_coordinator }
+		{ href: '/settings/networks', label: m.nav_coordinators },
+		{ href: '/settings/coordinator', label: m.nav_coordinator }
 	];
 	// The group of the current screen heads the breadcrumb.
 	const currentGroup = $derived(groups.find((g) => g.links.some((l) => l.href === current?.href)));
@@ -113,8 +112,6 @@
 
 	// The sidebar state is remembered on this computer (shadcn's cookie).
 	const sidebarOpen = typeof document !== 'undefined' ? !document.cookie.includes('sidebar_state=false') : true;
-	// Display options of this computer, from the sidebar.
-	let displayOpen = $state(false);
 
 	onMount(() => {
 		document.documentElement.lang = getLocale();
@@ -320,8 +317,8 @@
 									</DropdownMenu.RadioGroup>
 									<DropdownMenu.Separator />
 									<DropdownMenu.Group>
-										<DropdownMenu.Item onSelect={() => goto('/servers?add')}><PlusIcon />{m.server_add_more()}</DropdownMenu.Item>
-										<DropdownMenu.Item onSelect={() => goto('/servers')}><SettingsIcon />{m.server_manage()}</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={() => goto('/settings/networks?add')}><PlusIcon />{m.server_add_more()}</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={() => goto('/settings/networks')}><SettingsIcon />{m.server_manage()}</DropdownMenu.Item>
 									</DropdownMenu.Group>
 								</DropdownMenu.Content>
 							</DropdownMenu.Root>
@@ -353,11 +350,6 @@
 					{m.app_build({ version: build.version, commit: build.commit })}{build.dev ? ' · dev' : ''}
 				</p>
 				<Sidebar.Menu>
-					<Sidebar.MenuItem>
-						<Sidebar.MenuButton onclick={() => (displayOpen = true)} tooltipContent={m.display_options()}>
-							<EyeIcon /><span>{m.display_options()}</span>
-						</Sidebar.MenuButton>
-					</Sidebar.MenuItem>
 					<Sidebar.MenuItem>{@render userMenu()}</Sidebar.MenuItem>
 				</Sidebar.Menu>
 			</Sidebar.Footer>
@@ -422,6 +414,5 @@
 			<BottomBar pages={links} {path} />
 		</Sidebar.Inset>
 	</Sidebar.Provider>
-	<DisplayOptions bind:open={displayOpen} />
 	<OrderDialog />
 {/if}

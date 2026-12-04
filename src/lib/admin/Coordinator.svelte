@@ -1,6 +1,5 @@
 <script lang="ts">
-	// Coordinator (admin), under Modules: the devices it manages, its events,
-	// its address, the app's releases and the activation. Nodes and their
+	// Coordinator (admin), under Réglages: the devices it manages, its address, the app's releases and the activation. Nodes and their
 	// modules are in Modules. Every irreversible action asks in an AlertDialog.
 	// The admin token stays on the Rust side; orders are signed by the YubiKey
 	// (OrderDialog).
@@ -22,8 +21,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import { page } from '$app/state';
 
-	let tab = $state('devices');
+	// The tab asked by the settings' line.
+	let tab = $state(['devices', 'access', 'app', 'activation'].find((t) => t === page.url.searchParams.get('tab')) ?? 'devices');
 	let addressInput = $state('');
 	let addressError = $state('');
 	let deviceTags = $state<Record<string, string>>({});
