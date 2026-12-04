@@ -14,10 +14,7 @@
 	import BoxesIcon from '@lucide/svelte/icons/boxes';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
 	import UsersIcon from '@lucide/svelte/icons/users';
-	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import CpuIcon from '@lucide/svelte/icons/cpu';
-	import NetworkIcon from '@lucide/svelte/icons/network';
-	import PackageIcon from '@lucide/svelte/icons/package';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import LogInIcon from '@lucide/svelte/icons/log-in';
 	import ServerIcon from '@lucide/svelte/icons/server';
@@ -71,7 +68,6 @@
 			links: [
 				{ href: '/todo', label: m.nav_todo, icon: InboxIcon },
 				{ href: '/things', label: m.nav_things, icon: CpuIcon },
-				{ href: '/rights', label: m.nav_rights, icon: ShieldCheckIcon },
 				{ href: '/profiles', label: m.nav_profiles, icon: UsersIcon },
 				{ href: '/terminals', label: m.nav_terminals, icon: MonitorIcon },
 				{ href: '/journal', label: m.nav_journal, icon: ScrollTextIcon }
@@ -80,9 +76,7 @@
 		{
 			label: m.nav_group_software,
 			links: [
-				{ href: '/coordinator', label: m.nav_coordinator, icon: NetworkIcon },
-				{ href: '/apps', label: m.nav_apps, icon: BoxesIcon },
-				{ href: '/catalog', label: m.nav_catalog, icon: PackageIcon }
+				{ href: '/apps', label: m.nav_apps, icon: BoxesIcon }
 			]
 		},
 		{ label: m.nav_group_computer, links: [{ href: '/servers', label: m.nav_coordinators, icon: ServerIcon }] }
@@ -105,10 +99,10 @@
 	const current = $derived([...links, { href: '/login', label: m.sign_in }].find((l) => path === l.href || path.startsWith(`${l.href}/`)));
 	// A screen under another one: a third crumb, its parent a link.
 	const subpages = [
-		{ href: '/terminals/profiles', label: m.nav_terminal_profiles },
-		{ href: '/rights/models', label: m.models_heading },
-		{ href: '/rights/simulator', label: m.rights_sim },
-		{ href: '/profiles/levels', label: m.levels_heading }
+		{ href: '/things/models', label: m.models_heading },
+		{ href: '/things/simulator', label: m.rights_sim },
+		{ href: '/apps/catalog', label: m.nav_catalog },
+		{ href: '/apps/coordinator', label: m.nav_coordinator }
 	];
 	// The group of the current screen heads the breadcrumb.
 	const currentGroup = $derived(groups.find((g) => g.links.some((l) => l.href === current?.href)));

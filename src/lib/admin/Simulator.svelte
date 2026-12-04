@@ -204,7 +204,7 @@
 					<div class="grid gap-1">
 						<p class="font-semibold">{m.rights_sim_fix()}</p>
 						<ul class="list-disc space-y-1 pl-6">
-							<li><a class="underline underline-offset-4" href="/rights?thing={encodeURIComponent(a.thingId)}">{m.rights_sim_fix_rule({ fn: a.fn, thing: a.thingName })}</a></li>
+							<li><a class="underline underline-offset-4" href="/things/{encodeURIComponent(a.thingId)}?tab=rights">{m.rights_sim_fix_rule({ fn: a.fn, thing: a.thingName })}</a></li>
 							{#if a.profile}<li><a class="underline underline-offset-4" href="/profiles">{m.rights_sim_fix_grant({ who: a.who, thing: a.thingName })}</a></li>{/if}
 						</ul>
 					</div>

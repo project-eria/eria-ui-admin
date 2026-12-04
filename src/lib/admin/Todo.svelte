@@ -63,25 +63,25 @@
 	function line(i: TodoItem): Line {
 		switch (i.kind) {
 			case 'coordinator':
-				return { icon: NetworkIcon, fact: m.todo_coordinator(), why: m.todo_coordinator_why(), go: m.todo_go_coordinator(), href: '/coordinator' };
+				return { icon: NetworkIcon, fact: m.todo_coordinator(), why: m.todo_coordinator_why(), go: m.todo_go_coordinator(), href: '/apps' };
 			case 'node':
-				return { icon: ServerOffIcon, fact: m.todo_node({ node: i.node }), why: m.todo_node_why(), go: m.todo_go_coordinator(), href: '/coordinator' };
+				return { icon: ServerOffIcon, fact: m.todo_node({ node: i.node }), why: m.todo_node_why(), go: m.todo_go_coordinator(), href: '/apps' };
 			case 'app':
-				return { icon: BoxesIcon, fact: m.todo_app({ app: i.app, node: i.node }), why: m.todo_app_why(), go: m.todo_go_coordinator(), href: '/coordinator' };
+				return { icon: BoxesIcon, fact: m.todo_app({ app: i.app, node: i.node }), why: m.todo_app_why(), go: m.todo_go_coordinator(), href: '/apps' };
 			case 'bio':
 				return { icon: ScanFaceIcon, fact: m.todo_bio({ terminal: i.terminal }), why: m.todo_bio_why(), go: m.todo_go_terminals(), href: '/terminals' };
 			case 'enroll':
 				return { icon: MonitorSmartphoneIcon, fact: m.todo_enroll({ count: i.count }), why: m.todo_enroll_why(), go: m.todo_go_terminals(), href: '/terminals' };
 			case 'unclassified':
-				return { icon: CpuIcon, fact: m.todo_unclassified({ count: i.names.length, names: list(i.names) }), why: m.todo_unclassified_why({ count: i.names.length }), go: m.todo_go_rights(), href: '/rights' };
+				return { icon: CpuIcon, fact: m.todo_unclassified({ count: i.names.length, names: list(i.names) }), why: m.todo_unclassified_why({ count: i.names.length }), go: m.todo_go_rights(), href: '/things?filter=todo' };
 			case 'models':
-				return { icon: LayersIcon, fact: m.todo_models({ count: i.count }), why: m.todo_models_why({ count: i.count }), go: m.todo_go_rights(), href: '/rights' };
+				return { icon: LayersIcon, fact: m.todo_models({ count: i.count }), why: m.todo_models_why({ count: i.count }), go: m.todo_go_rights(), href: '/things?filter=todo' };
 			case 'devices':
-				return { icon: HardDriveIcon, fact: m.todo_devices({ count: i.count }), why: m.todo_devices_why({ count: i.count }), go: m.todo_go_coordinator(), href: '/coordinator' };
+				return { icon: HardDriveIcon, fact: m.todo_devices({ count: i.count }), why: m.todo_devices_why({ count: i.count }), go: m.todo_go_coordinator(), href: '/apps/coordinator' };
 			case 'updates':
-				return { icon: PackageIcon, fact: m.todo_updates({ count: i.names.length }), why: list(i.names), go: m.todo_go_catalog(), href: '/catalog' };
+				return { icon: PackageIcon, fact: m.todo_updates({ count: i.names.length }), why: list(i.names), go: m.todo_go_catalog(), href: '/apps/catalog' };
 			case 'unsigned':
-				return { icon: ShieldAlertIcon, fact: m.todo_unsigned({ count: i.count }), why: m.todo_unsigned_why({ count: i.count }), go: m.todo_go_rights(), href: '/rights' };
+				return { icon: ShieldAlertIcon, fact: m.todo_unsigned({ count: i.count }), why: m.todo_unsigned_why({ count: i.count }), go: m.todo_go_rights(), href: '/things?filter=todo' };
 			case 'offline':
 				return { icon: WifiOffIcon, fact: m.todo_offline({ count: i.names.length, names: list(i.names) }), why: m.todo_offline_why({ count: i.names.length }), go: m.todo_go_things(), href: '/things' };
 		}

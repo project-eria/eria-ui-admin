@@ -1,44 +1,35 @@
 <script lang="ts">
-	// Orchestration (admin, lot 20b-c, design screen 3 of lot 21): a summary
-	// first (failed apps, KPI cards), then tabs for the nodes, the devices the
-	// coordinator manages, its events and its address. Logs open in a Sheet, every
-	// irreversible action asks in an AlertDialog. The admin token stays on the
-	// Rust side; orders are signed by the YubiKey (OrderDialog).
+	// Coordinator (admin), under Modules: the devices it manages, its events,
+	// its address, the app's releases and the activation. Nodes and their
+	// modules are in Modules. Every irreversible action asks in an AlertDialog.
+	// The admin token stays on the Rust side; orders are signed by the YubiKey
+	// (OrderDialog).
 	import { onMount } from 'svelte';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { act as coordinatorAct, follow, refresh, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
-	import type { NodeInfo } from '#lib/admin/coordinator/types.ts';
-	import { validations } from '#lib/admin/coordinator/catalog.ts';
 	import AppReleases from '#lib/admin/coordinator/AppReleases.svelte';
 	import Activation from '#lib/admin/coordinator/Activation.svelte';
-	import FlaskConicalIcon from '@lucide/svelte/icons/flask-conical';
-	import { ago, clock, dateTime } from '#lib/time.ts';
+	import { dateTime } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
 
-	let tab = $state('nodes');
+	let tab = $state('devices');
 	let addressInput = $state('');
 	let addressError = $state('');
-	let tagEdits = $state<Record<string, string>>({});
 	let deviceTags = $state<Record<string, string>>({});
 	let firmware = $state<Record<string, string>>({});
 	let status = $state('');
 	let error = $state('');
-	// The log shown in the Sheet.
-	let log = $state<{ node: string; app: string; lines: string[]; filter: string; at: string } | null>(null);
 	// The action waiting for its confirmation.
 	// key: accepting a device shows its app key (kid), "" when its firmware has none.
 	let asking = $state<{ title: string; text: string; destructive: boolean; run: () => void; key?: string } | null>(null);
@@ -48,21 +39,6 @@
 	const unix = (iso?: string) => (iso ? Date.parse(iso) / 1000 : 0);
 	// Deployable firmwares (the base one can only be undeployed).
 	const firmwareApps = $derived(Object.entries(coordinator.firmwares).filter(([, f]) => !f.base).map(([app]) => app).sort());
-
-	// Summary.
-	const nodes = $derived(Object.entries(coordinator.nodes));
-	const apps = $derived(nodes.flatMap(([node, n]) => Object.entries(n.apps ?? {}).map(([app, a]) => ({ node, app, ...a }))));
-	const failed = $derived(apps.filter((a) => a.state === 'failed'));
-	const online = $derived(nodes.filter(([, n]) => n.status === 'ready').length);
-	const waitingDevices = $derived(Object.values(coordinator.devices).filter((d) => d.status === 'configured' || d.pending).length);
-	const lastEvent = $derived(coordinator.events[0]);
-	const validating = $derived(validations(coordinator.catalog.apps, coordinator.deployments));
-
-	const nodeState = (s: string) => (s === 'ready' ? m.thing_online() : s === 'setup' ? m.coordinator_node_setup() : m.coordinator_node_down());
-	const nodeDot = (s: string) => (s === 'ready' ? 'bg-success' : s === 'setup' ? 'bg-warning' : 'bg-destructive');
-	const appState = (s: string) =>
-		(<Record<string, () => string>>{ running: m.coordinator_app_running, healthy: m.coordinator_app_running, unhealthy: m.coordinator_app_unhealthy, stopped: m.coordinator_app_stopped, failed: m.coordinator_app_failed, waiting: m.coordinator_app_waiting })[s]?.() ?? s;
-	const appDot = (s: string) => (s === 'running' || s === 'healthy' ? 'bg-success' : s === 'failed' ? 'bg-destructive' : s === 'unhealthy' ? 'bg-warning' : 'bg-muted-foreground');
 
 	onMount(follow);
 
@@ -101,34 +77,12 @@
 		}
 	}
 
-	function saveTags(e: SubmitEvent, node: string, info: NodeInfo) {
-		e.preventDefault();
-		const own = (tagEdits[node] ?? '').split(',').map((t) => t.trim()).filter((t) => t && !isAuto(t));
-		const tags = [...(info.tags ?? []).filter(isAuto), ...own];
-		void act('setNodeTags', { node, tags }, m.coordinator_tags_saved({ node }));
-	}
-
 	function saveDeviceTags(e: SubmitEvent, id: string) {
 		e.preventDefault();
 		const tags = (deviceTags[id] ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 		void act('setTags', { id, tags }, m.coordinator_tags_saved({ node: id }));
 	}
 
-	let logLoading = $state(false);
-
-	async function openLog(node: string, app: string) {
-		logLoading = true;
-		try {
-			const text = (await coordinatorAct('readAppLog', { node, app, lines: 200 })) as string;
-			const lines = text ? text.split('\n') : [];
-			log = { node, app, lines, filter: log?.app === app && log.node === node ? log.filter : '', at: clock(Date.now() / 1000, true) };
-			status = m.coordinator_log_loaded({ app, count: lines.length });
-		} catch (e) {
-			error = m.command_failed({ label: 'readAppLog', detail: detail(e) });
-		} finally {
-			logLoading = false;
-		}
-	}
 </script>
 
 <PageHeader title={m.nav_coordinator()} intro={m.coordinator_intro()} />
@@ -139,88 +93,8 @@
 </div>
 {#if coordinator.error}<Button variant="outline" class="justify-self-start" onclick={refresh}>{m.retry()}</Button>{/if}
 
-{#each failed as a (`${a.node}/${a.app}`)}
-	<Alert.Root variant="destructive">
-		<CircleAlertIcon />
-		<Alert.Title>{m.coordinator_app_failed_on({ app: a.app, node: a.node })}</Alert.Title>
-		<Alert.Description>{m.coordinator_restarts_n({ count: a.restarts ?? 0 })}</Alert.Description>
-		<Alert.Action>
-			<Button size="sm" variant="outline" onclick={() => openLog(a.node, a.app)}>{m.coordinator_see_log()}<span class="sr-only"> {a.app}</span></Button>
-		</Alert.Action>
-	</Alert.Root>
-{/each}
-{#each validating as v (v.app)}
-	<Alert.Root>
-		<FlaskConicalIcon />
-		<Alert.Title>{m.coordinator_validation({ app: v.title, version: v.version })}</Alert.Title>
-		<Alert.Description>{v.official ? m.coordinator_validation_back({ official: v.official }) : m.coordinator_validation_new()}</Alert.Description>
-		<Alert.Action>
-			{#if v.official}
-				<Button
-					size="sm"
-					variant="outline"
-					onclick={() =>
-						ask(m.coordinator_validation_return({ official: v.official! }), m.coordinator_confirm_return({ app: v.title, official: v.official!, version: v.version }), () =>
-							act('setAppVersion', { app: v.app, version: v.official }, m.coordinator_done({ action: 'setAppVersion', subject: v.app }))
-						)}>{m.coordinator_validation_return({ official: v.official })}<span class="sr-only"> {v.title}</span></Button
-				>
-			{:else}
-				<Button
-					size="sm"
-					variant="outline"
-					onclick={() =>
-						ask(
-							m.coordinator_validation_remove(),
-							m.coordinator_confirm_remove_validation({ app: v.title, version: v.version }),
-							() => act('removeApp', { app: v.app }, m.coordinator_done({ action: 'removeApp', subject: v.app })),
-							true
-						)}>{m.coordinator_validation_remove()}<span class="sr-only"> {v.title}</span></Button
-				>
-			{/if}
-		</Alert.Action>
-	</Alert.Root>
-{/each}
-
-<ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={m.coordinator_summary()}>
-	<li>
-		<Card.Root class="h-full gap-1 py-4">
-			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.coordinator_kpi_nodes()}</span>
-				<b class="text-2xl tabular-nums">{online} / {nodes.length}</b>
-			</Card.Content>
-		</Card.Root>
-	</li>
-	<li>
-		<Card.Root class={['h-full gap-1 py-4', failed.length && 'border-destructive']}>
-			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.coordinator_kpi_failed()}</span>
-				<b class={['text-2xl tabular-nums', failed.length && 'text-destructive']}>{failed.length}</b>
-				<small class="text-muted-foreground">{m.coordinator_kpi_of_apps({ count: apps.length })}</small>
-			</Card.Content>
-		</Card.Root>
-	</li>
-	<li>
-		<Card.Root class="h-full gap-1 py-4">
-			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.coordinator_kpi_waiting()}</span>
-				<b class="text-2xl tabular-nums">{waitingDevices}</b>
-			</Card.Content>
-		</Card.Root>
-	</li>
-	<li>
-		<Card.Root class="h-full gap-1 py-4">
-			<Card.Content class="grid gap-0.5 px-4">
-				<span class="text-muted-foreground">{m.coordinator_kpi_last()}</span>
-				<b class="text-2xl">{lastEvent ? ago(unix(lastEvent.time)) : '—'}</b>
-				{#if lastEvent}<small class="text-muted-foreground">{lastEvent.event}</small>{/if}
-			</Card.Content>
-		</Card.Root>
-	</li>
-</ul>
-
 <Tabs.Root bind:value={tab} class="gap-4">
 	<Tabs.List class="h-auto flex-wrap">
-		<Tabs.Trigger value="nodes">{m.coordinator_nodes()}</Tabs.Trigger>
 		<Tabs.Trigger value="devices">{m.coordinator_devices()}</Tabs.Trigger>
 		<Tabs.Trigger value="events">{m.coordinator_events()}</Tabs.Trigger>
 		<Tabs.Trigger value="access">{m.coordinator_address()}</Tabs.Trigger>
@@ -230,91 +104,6 @@
 
 	<Tabs.Content value="app"><AppReleases /></Tabs.Content>
 	<Tabs.Content value="activation"><Activation /></Tabs.Content>
-
-	<Tabs.Content value="nodes" class="grid gap-4">
-		{#each nodes as [node, info] (node)}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h2 class="flex flex-wrap items-center gap-2 text-lg">
-						{node}
-						<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', nodeDot(info.status)]} aria-hidden="true"></span>{nodeState(info.status)}</Badge>
-						{#each info.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
-					</h2></Card.Title>
-					<Card.Description class="break-all">{info.url}{info.lastSeen ? ` · ${m.coordinator_last_seen({ date: dateTime(info.lastSeen) })}` : ''}</Card.Description>
-					<Card.Action>
-						{#if info.status === 'setup'}
-							<Button busy={busyOn('acceptNode', { node })} onclick={() => ask(m.coordinator_accept(), m.coordinator_confirm_accept({ node }), () => act('acceptNode', { node }, m.coordinator_done({ action: 'acceptNode', subject: node })))}
-								>{m.coordinator_accept()}<span class="sr-only"> {node}</span></Button
-							>
-						{:else}
-							<Button busy={busyOn('revokeNode', { node })}
-								variant="outline"
-								class="border-destructive text-destructive"
-								onclick={() => ask(m.coordinator_revoke(), m.coordinator_confirm_revoke({ node }), () => act('revokeNode', { node }, m.coordinator_done({ action: 'revokeNode', subject: node })), true)}
-								>{m.coordinator_revoke()}<span class="sr-only"> {node}</span></Button
-							>
-						{/if}
-					</Card.Action>
-				</Card.Header>
-				<Card.Content class="grid gap-4">
-					{#if info.apps && Object.keys(info.apps).length > 0}
-						<Table.Root>
-							<Table.Caption class="sr-only">{m.coordinator_apps_of({ node })}</Table.Caption>
-							<Table.Header>
-								<Table.Row>
-									<Table.Head>{m.coordinator_app()}</Table.Head>
-									<Table.Head>{m.coordinator_state()}</Table.Head>
-									<Table.Head>{m.coordinator_version()}</Table.Head>
-									<Table.Head>{m.coordinator_restarts()}</Table.Head>
-									<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
-								</Table.Row>
-							</Table.Header>
-							<Table.Body>
-								{#each Object.entries(info.apps) as [app, a] (app)}
-									<Table.Row>
-										<Table.Head scope="row" class="font-semibold">{app}</Table.Head>
-										<Table.Cell>
-											<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', appDot(a.state)]} aria-hidden="true"></span>{appState(a.state)}</Badge>
-										</Table.Cell>
-										<Table.Cell>{a.version ?? '—'}</Table.Cell>
-										<Table.Cell class="tabular-nums">{a.restarts ?? 0}</Table.Cell>
-										<Table.Cell class="text-right whitespace-nowrap">
-											{#if a.state === 'stopped' || a.state === 'failed'}
-												<Button size="sm" variant="outline" busy={busyOn('startApp', { node, app })} onclick={() => act('startApp', { node, app }, m.coordinator_done({ action: 'startApp', subject: app }))}
-													>{busyOn('startApp', { node, app }) ? m.coordinator_starting() : m.coordinator_start()}<span class="sr-only"> {app}</span></Button
-												>
-											{:else}
-												<Button size="sm" variant="outline" busy={busyOn('stopApp', { node, app })} onclick={() => ask(m.coordinator_stop_heading({ app }), m.coordinator_confirm_stop({ app, node }), () => act('stopApp', { node, app }, m.coordinator_done({ action: 'stopApp', subject: app })), true)}
-													>{busyOn('stopApp', { node, app }) ? m.coordinator_stopping() : m.coordinator_stop()}<span class="sr-only"> {app}</span></Button
-												>
-											{/if}
-											<Button size="sm" variant="ghost" onclick={() => openLog(node, app)}>{m.coordinator_log()}<span class="sr-only"> {app}</span></Button>
-										</Table.Cell>
-									</Table.Row>
-								{/each}
-							</Table.Body>
-						</Table.Root>
-					{/if}
-					<form onsubmit={(e) => saveTags(e, node, info)} class="grid max-w-lg gap-2">
-						<Field.Field>
-							<Field.Label for="tags-{node}">{m.coordinator_tags()}</Field.Label>
-							<Input
-								id="tags-{node}"
-								value={tagEdits[node] ?? (info.tags ?? []).filter((t) => !isAuto(t)).join(', ')}
-								oninput={(e) => (tagEdits[node] = e.currentTarget.value)}
-								autocomplete="off"
-								aria-describedby="tags-help-{node}"
-							/>
-							<Field.Description id="tags-help-{node}">{m.coordinator_tags_help()}</Field.Description>
-						</Field.Field>
-						<Button type="submit" variant="outline" class="justify-self-start">{m.coordinator_tags_save()}<span class="sr-only"> {node}</span></Button>
-					</form>
-				</Card.Content>
-			</Card.Root>
-		{:else}
-			<p class="text-muted-foreground">{m.thing_none()}</p>
-		{/each}
-	</Tabs.Content>
 
 	<Tabs.Content value="devices" class="grid gap-4">
 		{#each Object.entries(coordinator.devices) as [id, d] (id)}
@@ -443,27 +232,6 @@
 		</Card.Root>
 	</Tabs.Content>
 </Tabs.Root>
-
-<Sheet.Root open={log !== null} onOpenChange={(o) => !o && (log = null)}>
-	<Sheet.Content side="right" class="w-full overflow-y-auto sm:max-w-xl">
-		{#if log}
-			{@const shown = log.lines.filter((l) => !log!.filter || l.toLowerCase().includes(log!.filter.toLowerCase()))}
-			<Sheet.Header>
-				<Sheet.Title>{m.coordinator_log_of({ app: log.app, time: log.at })}</Sheet.Title>
-				<Sheet.Description>{log.node}</Sheet.Description>
-			</Sheet.Header>
-			<div class="flex items-end gap-2 px-4">
-				<Field.Field class="flex-1">
-					<Field.Label for="log-filter">{m.coordinator_filter()}</Field.Label>
-					<Input id="log-filter" bind:value={log.filter} autocomplete="off" />
-				</Field.Field>
-				<Button variant="outline" busy={logLoading} onclick={() => openLog(log!.node, log!.app)}>{logLoading ? m.refreshing() : m.refresh()}</Button>
-			</div>
-			<!-- The Sheet itself scrolls: no inner scroll box to reach by keyboard. -->
-			<pre class="mx-4 mb-4 rounded-md border bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">{shown.join('\n')}</pre>
-		{/if}
-	</Sheet.Content>
-</Sheet.Root>
 
 <AlertDialog.Root open={asking !== null} onOpenChange={(o) => !o && (asking = null)}>
 	<AlertDialog.Content>

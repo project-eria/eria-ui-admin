@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Rights (admin session, AUTH-DESIGN §2.4, §2.5, F106), kept by auth. A
+	// The rights of one object (admin session, AUTH-DESIGN §2.4, §2.5, F106),
+	// kept by auth: the « Droits » tab of its sheet. A
 	// Thing that sends its TD waits here until the admin adopts it; then each
 	// of its functions requires a level per place (in the room, in the house,
 	// outside) and, for a command, a confirmation. Defaults come from the
@@ -8,8 +9,7 @@
 	// this terminal be allowed? », or this app, with the decision of the
 	// Things, and names the grant that allowed it.
 	import { onMount } from 'svelte';
-	import { page } from '$app/state';
-	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+	import { goto } from '$app/navigation';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import ChevronIcon from '@lucide/svelte/icons/chevron-right';
@@ -18,11 +18,8 @@
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type AppRecord, type GroupRights, type ModelRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
 	import { covered, functionLabel, functionVerb, grantLabel, splitKey } from '#lib/grants.ts';
 	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
@@ -30,9 +27,14 @@
 	import { detail } from '#lib/errors.ts';
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
-	import PageHeader from '#lib/PageHeader.svelte';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
+
+	// The object whose rights these are (its id).
+	let { thing }: { thing: string } = $props();
 
 	let things = $state<ThingRights[]>([]);
+	let loaded = $state(false);
+	const mine = $derived(things.find((t) => t.id === thing));
 	// The apps that sign the Things' descriptions (step 3d): "Provided by".
 	let apps = $state<AppRecord[]>([]);
 	const appOf = (t: ThingRights) => apps.find((a) => a.id === t.app);
@@ -82,12 +84,6 @@
 		}, m.rights_adopted({ name: a.t.title }));
 	}
 
-	const waiting = $derived(things.filter((t) => !t.adopted));
-	const adopted = $derived(things.filter((t) => t.adopted));
-	// The id only where the name does not tell two objects apart (critique F30):
-	// it is on the object's sheet otherwise.
-	const twins = $derived(new Set(adopted.map((t) => t.title).filter((n, i, all) => n && all.indexOf(n) !== i)));
-	const unsigned = $derived(adopted.filter((t) => !t.app).length);
 	const places = [m.rights_local, m.rights_remote, m.rights_outside];
 	const confirms = ['never', 'outside', 'remote', 'always'] as const;
 	const confirmLabel = (c: string) => (<Record<string, () => string>>{ never: m.rights_confirm_never, outside: m.rights_confirm_outside, remote: m.rights_confirm_remote, always: m.rights_confirm_always })[c]?.() ?? c;
@@ -146,21 +142,19 @@
 			inventory = (inv ?? []) as { id: string; host: string }[];
 			deviceTags = Object.fromEntries(Object.entries((devices ?? {}) as Record<string, { tags?: string[] }>).map(([id, d]) => [id, d.tags ?? []]));
 			contexts = config.contexts ?? [];
-			if (open) open = list.find((t) => t.id === open!.id) ?? null;
+			// Its fields are filled once: a reload must not undo what is being typed.
+			const now = list.find((t) => t.id === thing && t.adopted);
+			if (now && !open) show(now);
+			else open = now ?? null;
+			loaded = true;
 			error = '';
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
 	}
-	// The simulator's link « set this function » opens the device here.
 	onMount(() => {
 		const stop = follow(); // the deployments: the rights revoked from apps (step 6f)
-		void (async () => {
-			await load();
-			const id = page.url.searchParams.get('thing');
-			const t = id ? things.find((x) => x.id === id && x.adopted) : undefined;
-			if (t) show(t);
-		})();
+		void load();
 		return stop;
 	});
 
@@ -194,8 +188,6 @@
 	const groupKey = (t: ThingRights, g: GroupRights) => `${t.id}|${g.id}`;
 	const grouped = (t: ThingRights) => new Set((t.groups ?? []).flatMap((g) => g.functions));
 	const loose = (t: ThingRights) => t.functions.filter((k) => !grouped(t).has(k));
-	const pendingCount = (t: ThingRights) => (t.groups ?? []).reduce((n, g) => n + g.pending.length, 0);
-	const unclassifiedCount = (t: ThingRights) => t.functions.filter((k) => ruleOf(t, k).source === 'none').length;
 	const typesChanged = (t: ThingRights) => t.types.join() !== t.seenTypes.join();
 
 	// Accepting the models a device announces (adopt again): the functions
@@ -231,42 +223,7 @@
 		}, m.rights_models_accepted({ n: list.length }));
 		if (open && list.some((t) => t.id === open!.id)) open = things.find((t) => t.id === open!.id) ?? null;
 	}
-	const appName = (t: ThingRights) => (t.app ? (appOf(t)?.app ?? t.app) : '');
-	// A Thing asking the admin something: the badges of its row.
-	const needsAction = (t: ThingRights) =>
-		!t.app || appOf(t)?.kid === '' || unclassifiedCount(t) > 0 || pendingCount(t) > 0 || typesChanged(t);
 
-	// Filters of the adopted list; '' = all, NONE = without one.
-	const NONE = ':none'; // no zone, type or app name holds a colon
-	let search = $state('');
-	let todoOnly = $state(false);
-	let appFilter = $state('');
-	let zoneFilter = $state('');
-	let typeFilter = $state('');
-	const sorted = (xs: Iterable<string>) => [...new Set(xs)].sort((a, b) => a.localeCompare(b));
-	const appChoices = $derived(sorted(adopted.map(appName)));
-	const zoneChoices = $derived(sorted(adopted.flatMap((t) => t.zones)));
-	const typeChoices = $derived(sorted(adopted.flatMap((t) => t.types)));
-	const countBy = (pred: (t: ThingRights) => boolean) => adopted.filter(pred).length;
-	const matches = (list: string[], f: string) => !f || (f === NONE ? list.length === 0 : list.includes(f));
-	const shown = $derived.by(() => {
-		const q = search.trim().toLowerCase();
-		return adopted.filter(
-			(t) =>
-				(!q || t.title.toLowerCase().includes(q) || t.id.toLowerCase().includes(q)) &&
-				(!todoOnly || needsAction(t)) &&
-				(!appFilter || appName(t) === (appFilter === NONE ? '' : appFilter)) &&
-				matches(t.zones, zoneFilter) &&
-				matches(t.types, typeFilter)
-		);
-	});
-	const toAccept = $derived(shown.filter(typesChanged));
-	const filtering = $derived(!!search.trim() || todoOnly || !!appFilter || !!zoneFilter || !!typeFilter);
-	function clearFilters() {
-		search = '';
-		todoOnly = false;
-		appFilter = zoneFilter = typeFilter = '';
-	}
 	const ruleText = (r: Rule) => r.l.map(levelText).join(' · ');
 	const groupCommand = (g: GroupRights) => isCommand(g.functions[0]);
 
@@ -325,141 +282,6 @@
 	}
 
 </script>
-
-<PageHeader title={m.nav_rights()} intro={m.rights_intro()}>
-	<Button variant="outline" href="/rights/simulator"><ShieldCheckIcon />{m.rights_sim_open()}</Button>
-</PageHeader>
-<!-- Visible on the page; while the rules dialog is open, only announced. -->
-<p role="status" class={open ? 'sr-only' : 'flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden'}>
-	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
-</p>
-<div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
-
-{#if waiting.length}
-	<section aria-labelledby="rights-new" class="grid gap-2">
-		<h2 id="rights-new" class="text-xl font-bold">{m.rights_new()}</h2>
-		<p class="text-muted-foreground">{m.rights_new_text()}</p>
-		<ul class="grid gap-2">
-			{#each waiting as t (t.id)}
-				<li class="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
-					<div class="mr-auto grid">
-						<span class="font-semibold">{t.title || t.id}</span>
-						<span class="font-mono text-sm text-muted-foreground">{t.id}</span>
-						<span class="text-sm">{t.seenTypes.length ? t.seenTypes.join(', ') : m.rights_no_type()}{#if roomsOf(t).proposed.length}{' · '}{m.rights_installed_in({ rooms: roomsOf(t).proposed.join(', ') })}{/if}</span>
-					</div>
-					<Button variant="outline" onclick={() => ((forgetting = t), (forgetOpen = true))}>{m.rights_forget()}<span class="sr-only"> {t.title || t.id}</span></Button>
-					<Button onclick={() => askAdopt(t)}>{m.rights_adopt_ask()}<span class="sr-only"> {t.title}</span></Button>
-				</li>
-			{/each}
-		</ul>
-	</section>
-{/if}
-
-<section aria-labelledby="rights-things" class="grid gap-2">
-	<h2 id="rights-things" class="text-xl font-bold">{m.rights_things()}</h2>
-	{#if unsigned}
-		<p class="flex items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
-			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" /><span><strong>{m.rights_unsigned({ count: unsigned })}</strong> {m.rights_unsigned_text()}</span>
-		</p>
-	{/if}
-	<!-- What waits for a decision first, above the filters (critique F30). -->
-	{#if toAccept.length}
-		<div class="flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
-			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" />
-			<span class="flex-1">{m.rights_models_waiting({ n: toAccept.length })}</span>
-			<Button variant="outline" onclick={() => (accepting = toAccept)}>{m.rights_models_accept_n({ n: toAccept.length })}</Button>
-		</div>
-	{/if}
-	{#if adopted.length}<p class="text-sm text-muted-foreground">{m.rights_legend()}</p>{/if}
-	{#if adopted.length}
-		<form class="flex flex-wrap items-end gap-4 rounded-xl border bg-card p-4" aria-label={m.rights_filters()} onsubmit={(e) => e.preventDefault()}>
-			<div class="grid min-w-56 flex-1 gap-1.5">
-				<Label for="r-search">{m.rights_search()}</Label>
-				<Input id="r-search" type="search" placeholder={m.rights_search_hint()} bind:value={search} />
-			</div>
-			<div class="grid gap-1.5">
-				<Label for="r-app">{m.rights_provider()}</Label>
-				<NativeSelect.Root id="r-app" bind:value={appFilter}>
-					<NativeSelect.Option value="">{m.rights_filter_all()} ({adopted.length})</NativeSelect.Option>
-					{#each appChoices as a (a)}
-						<NativeSelect.Option value={a || NONE}>{a || m.rights_no_app()} ({countBy((t) => appName(t) === a)})</NativeSelect.Option>
-					{/each}
-				</NativeSelect.Root>
-			</div>
-			{#if zoneChoices.length}
-				<div class="grid gap-1.5">
-					<Label for="r-zone">{m.rights_zones()}</Label>
-					<NativeSelect.Root id="r-zone" bind:value={zoneFilter}>
-						<NativeSelect.Option value="">{m.rights_filter_all()}</NativeSelect.Option>
-						{#each zoneChoices as z (z)}<NativeSelect.Option value={z}>{z} ({countBy((t) => t.zones.includes(z))})</NativeSelect.Option>{/each}
-						<NativeSelect.Option value={NONE}>{m.rights_filter_no_zone()} ({countBy((t) => !t.zones.length)})</NativeSelect.Option>
-					</NativeSelect.Root>
-				</div>
-			{/if}
-			{#if typeChoices.length}
-				<div class="grid gap-1.5">
-					<Label for="r-type">{m.rights_filter_type()}</Label>
-					<NativeSelect.Root id="r-type" bind:value={typeFilter}>
-						<NativeSelect.Option value="">{m.rights_filter_all_m()}</NativeSelect.Option>
-						{#each typeChoices as ty (ty)}<NativeSelect.Option value={ty}>{ty} ({countBy((t) => t.types.includes(ty))})</NativeSelect.Option>{/each}
-						<NativeSelect.Option value={NONE}>{m.rights_filter_no_type()} ({countBy((t) => !t.types.length)})</NativeSelect.Option>
-					</NativeSelect.Root>
-				</div>
-			{/if}
-			<div class="flex h-11 items-center gap-2.5">
-				<Checkbox id="r-todo" bind:checked={todoOnly} />
-				<Label for="r-todo" class="font-normal">{m.rights_todo_only()} ({countBy(needsAction)})</Label>
-			</div>
-			{#if filtering}<Button variant="outline" onclick={clearFilters}>{m.rights_filters_clear()}</Button>{/if}
-		</form>
-		<p class="text-muted-foreground" aria-live="polite">{m.rights_shown({ shown: shown.length, total: adopted.length })}</p>
-	{/if}
-	<div class="overflow-hidden rounded-lg border bg-card">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{m.rights_thing()}</Table.Head>
-					<Table.Head>{m.rights_zones()}</Table.Head>
-					<Table.Head>{m.models_model()}</Table.Head>
-					<Table.Head>{m.rights_provider()}<span class="block text-sm font-normal text-muted-foreground">{m.rights_provider_help()}</span></Table.Head>
-					<Table.Head>{m.rights_functions()}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each shown as t (t.id)}
-					{@const unclassified = unclassifiedCount(t)}
-					<Table.Row>
-						<Table.Head scope="row">
-							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => show(t)}>{t.title || t.id}</Button>
-							{#if t.title && twins.has(t.title)}<span class="block font-mono text-sm font-normal whitespace-normal text-muted-foreground">{#each t.id.replace(/^urn:/, '').split(':') as part, i (i)}{#if i}:<wbr />{/if}{part}{/each}</span>{/if}
-						</Table.Head>
-						<Table.Cell>{t.zones.join(', ') || '—'}</Table.Cell>
-						<Table.Cell class="whitespace-normal">
-							{t.types.join(', ') || '—'}
-							{#if typesChanged(t)}<span class="block text-sm text-warning">{m.rights_models_seen({ seen: t.seenTypes.join(', ') || m.rights_no_type() })}</span>{/if}
-						</Table.Cell>
-						<Table.Cell>
-							{#if !t.app}
-								<Badge variant="outline" class="border-warning text-warning">{m.rights_no_app()}<span class="sr-only">: {m.rights_no_app_why()}</span></Badge>
-							{:else}
-								{@const owner = appOf(t)}
-								<a href="/apps" class="underline underline-offset-4">{owner?.app ?? t.app}</a>
-								{#if owner?.kid === ''}<Badge variant="outline" class="ml-2 border-destructive text-destructive">{m.rights_app_cut()}<span class="sr-only">: {m.rights_app_cut_why()}</span></Badge>{/if}
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="whitespace-normal">
-							{t.functions.length}
-							{#if unclassified}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_unclassified_n({ n: unclassified })}<span class="sr-only">: {m.rights_unclassified_why()}</span></Badge>{/if}
-							{#if pendingCount(t)}<Badge variant="outline" class="ml-2 border-warning text-warning">{m.rights_pending_n({ n: pendingCount(t) })}<span class="sr-only">: {m.rights_pending_why()}</span></Badge>{/if}
-						</Table.Cell>
-					</Table.Row>
-				{:else}
-					<Table.Row><Table.Cell colspan={5} class="text-muted-foreground">{filtering ? m.rights_none_match() : m.rights_none()}</Table.Cell></Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-	</div>
-</section>
 
 {#snippet reachedBy(t: ThingRights)}
 	<!-- Who else reads or commands this Thing (step 6f): its own app, the apps
@@ -529,150 +351,171 @@
 	</Table.Row>
 {/snippet}
 
-<Dialog.Root open={open !== null} onOpenChange={(o) => !o && (open = null)}>
-	<Dialog.Content class="sm:max-w-5xl">
-		{#if open}
-			{@const t = open}
-			<Dialog.Header>
-				<Dialog.Title>{m.rights_of({ name: t.title || t.id })}</Dialog.Title>
-				<Dialog.Description>{m.rights_of_text()} <a href="/things/{encodeURIComponent(t.id)}" class="underline underline-offset-4">{m.rights_see_thing()}</a></Dialog.Description>
-			</Dialog.Header>
-			<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
-			<div><Button variant="outline" href="/rights/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>
-			{#if typesChanged(t)}
-				<div class="grid gap-2 rounded-lg bg-warning/10 px-4 py-3">
-					<p>{m.rights_models_announced({ seen: t.seenTypes.join(', ') || m.rights_no_type(), adopted: t.types.join(', ') || m.rights_no_type() })}</p>
-					<div><Button variant="outline" onclick={() => (accepting = [t])}>{m.rights_models_accept()}</Button></div>
-				</div>
-			{/if}
-			<div class="grid gap-4">
-				<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setZones(t.id, zones.split(',').map((z) => z.trim()).filter(Boolean)), m.rights_zones_saved()); }}>
-					<Field.Field class="min-w-60 flex-1">
-						<Field.Label for="r-zones">{m.rights_zones()}</Field.Label>
-						<Input id="r-zones" bind:value={zones} aria-describedby="r-zones-help" autocomplete="off" />
-						<Field.Description id="r-zones-help">{m.rights_zones_help()}</Field.Description>
-					</Field.Field>
-					<Button type="submit" variant="outline">{m.profile_save()}</Button>
-				</form>
-				<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setSetpointTimeout(t.id, Number(setpointDelay) || 0), m.rights_setpoint_saved()); }}>
-					<Field.Field class="min-w-60 flex-1">
-						<Field.Label for="r-setpoint">{m.rights_setpoint()}</Field.Label>
-						<Input id="r-setpoint" type="number" min="0" max="3600" step="1" inputmode="numeric" placeholder="30" bind:value={setpointDelay} aria-describedby="r-setpoint-help" autocomplete="off" />
-						<Field.Description id="r-setpoint-help">{m.rights_setpoint_help()}</Field.Description>
-					</Field.Field>
-					<Button type="submit" variant="outline">{m.profile_save()}</Button>
-				</form>
-				<Field.Field>
-					<Field.Label for="r-state">{m.rights_state()}</Field.Label>
-					<NativeSelect.Root id="r-state" class="w-full sm:w-80" bind:value={shownState} aria-describedby="r-state-help">
-						<NativeSelect.Option value="">{m.rights_state_normal()}</NativeSelect.Option>
-						{#each contexts as c (c.id)}<NativeSelect.Option value={c.id}>{m.rights_state_named({ name: c.label })}</NativeSelect.Option>{/each}
-					</NativeSelect.Root>
-					<Field.Description id="r-state-help">{shownState ? m.rights_state_help() : m.rights_normal_help()}</Field.Description>
-				</Field.Field>
-				<div class="max-h-[50vh] overflow-auto rounded-lg border">
-					<Table.Root>
-						<Table.Header>
-							<Table.Row>
-								<Table.Head>{m.rights_function()}</Table.Head>
-								{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
-								{#if !shownState}<Table.Head>{m.rights_confirm()}</Table.Head>{/if}
-								<Table.Head>{#if t.groups?.length && !shownState}{m.rights_group_mode()}{:else}<span class="sr-only">{m.coordinator_actions()}</span>{/if}</Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#if shownState}
-								{#each t.functions as key (key)}{@render fnRow(t, key)}{/each}
-							{:else}
-								{#each t.groups ?? [] as g (g.id)}
-									{@const open_ = expanded[groupKey(t, g)] || g.individual}
-									<Table.Row class="bg-muted/50">
-										<Table.Head scope="row">
-											<button type="button" class="flex min-h-(--control-h) items-center gap-2 text-left" aria-expanded={open_} disabled={g.individual} onclick={() => (expanded[groupKey(t, g)] = !expanded[groupKey(t, g)])}>
-												<ChevronIcon class="size-4 shrink-0 transition-transform {open_ ? 'rotate-90' : ''}" aria-hidden="true" />
-												<span class="grid">
-													<span class="font-bold">{g.title}</span>
-													<span class="text-sm font-normal text-muted-foreground">{m.rights_group_count({ n: g.functions.length, op: functionVerb(g.functions[0]) })}</span>
-												</span>
-											</button>
-										</Table.Head>
-										{#if g.individual || !g.rule}
-											<Table.Cell colspan={4} class="whitespace-normal text-muted-foreground">{m.rights_group_individual_text()}</Table.Cell>
-										{:else}
-											{@const rule = g.rule}
-											{#each places as p, i (p)}
-												<Table.Cell>
-													<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
-														{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
-													</NativeSelect.Root>
-												</Table.Cell>
-											{/each}
-											{#if groupCommand(g)}
-												<Table.Cell>
-													<NativeSelect.Root aria-label={`${g.title}, ${m.rights_confirm()}`} value={rule.c ?? 'never'} onchange={(e) => setGroup(t, g, (x) => (x.c = e.currentTarget.value as Rule['c']))}>
-														{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
-													</NativeSelect.Root>
-												</Table.Cell>
-											{:else}<Table.Cell>—</Table.Cell>{/if}
-										{/if}
+{#snippet rules(t: ThingRights)}
+	<div><Button variant="outline" href="/things/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>
+	{#if typesChanged(t)}
+		<div class="grid gap-2 rounded-lg bg-warning/10 px-4 py-3">
+			<p>{m.rights_models_announced({ seen: t.seenTypes.join(', ') || m.rights_no_type(), adopted: t.types.join(', ') || m.rights_no_type() })}</p>
+			<div><Button variant="outline" onclick={() => (accepting = [t])}>{m.rights_models_accept()}</Button></div>
+		</div>
+	{/if}
+	<div class="grid gap-4">
+		<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setZones(t.id, zones.split(',').map((z) => z.trim()).filter(Boolean)), m.rights_zones_saved()); }}>
+			<Field.Field class="min-w-60 flex-1">
+				<Field.Label for="r-zones">{m.rights_zones()}</Field.Label>
+				<Input id="r-zones" bind:value={zones} aria-describedby="r-zones-help" autocomplete="off" />
+				<Field.Description id="r-zones-help">{m.rights_zones_help()}</Field.Description>
+			</Field.Field>
+			<Button type="submit" variant="outline">{m.profile_save()}</Button>
+		</form>
+		<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setSetpointTimeout(t.id, Number(setpointDelay) || 0), m.rights_setpoint_saved()); }}>
+			<Field.Field class="min-w-60 flex-1">
+				<Field.Label for="r-setpoint">{m.rights_setpoint()}</Field.Label>
+				<Input id="r-setpoint" type="number" min="0" max="3600" step="1" inputmode="numeric" placeholder="30" bind:value={setpointDelay} aria-describedby="r-setpoint-help" autocomplete="off" />
+				<Field.Description id="r-setpoint-help">{m.rights_setpoint_help()}</Field.Description>
+			</Field.Field>
+			<Button type="submit" variant="outline">{m.profile_save()}</Button>
+		</form>
+		<Field.Field>
+			<Field.Label for="r-state">{m.rights_state()}</Field.Label>
+			<NativeSelect.Root id="r-state" class="w-full sm:w-80" bind:value={shownState} aria-describedby="r-state-help">
+				<NativeSelect.Option value="">{m.rights_state_normal()}</NativeSelect.Option>
+				{#each contexts as c (c.id)}<NativeSelect.Option value={c.id}>{m.rights_state_named({ name: c.label })}</NativeSelect.Option>{/each}
+			</NativeSelect.Root>
+			<Field.Description id="r-state-help">{shownState ? m.rights_state_help() : m.rights_normal_help()}</Field.Description>
+		</Field.Field>
+		<div class="overflow-x-auto rounded-xl border bg-card">
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>{m.rights_function()}</Table.Head>
+						{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
+						{#if !shownState}<Table.Head>{m.rights_confirm()}</Table.Head>{/if}
+						<Table.Head>{#if t.groups?.length && !shownState}{m.rights_group_mode()}{:else}<span class="sr-only">{m.coordinator_actions()}</span>{/if}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#if shownState}
+						{#each t.functions as key (key)}{@render fnRow(t, key)}{/each}
+					{:else}
+						{#each t.groups ?? [] as g (g.id)}
+							{@const open_ = expanded[groupKey(t, g)] || g.individual}
+							<Table.Row class="bg-muted/50">
+								<Table.Head scope="row">
+									<button type="button" class="flex min-h-(--control-h) items-center gap-2 text-left" aria-expanded={open_} disabled={g.individual} onclick={() => (expanded[groupKey(t, g)] = !expanded[groupKey(t, g)])}>
+										<ChevronIcon class="size-4 shrink-0 transition-transform {open_ ? 'rotate-90' : ''}" aria-hidden="true" />
+										<span class="grid">
+											<span class="font-bold">{g.title}</span>
+											<span class="text-sm font-normal text-muted-foreground">{m.rights_group_count({ n: g.functions.length, op: functionVerb(g.functions[0]) })}</span>
+										</span>
+									</button>
+								</Table.Head>
+								{#if g.individual || !g.rule}
+									<Table.Cell colspan={4} class="whitespace-normal text-muted-foreground">{m.rights_group_individual_text()}</Table.Cell>
+								{:else}
+									{@const rule = g.rule}
+									{#each places as p, i (p)}
 										<Table.Cell>
-											<NativeSelect.Root aria-label={`${g.title}, ${m.rights_group_mode()}`} value={modeOf(g)} onchange={(e) => setMode(t, g, e.currentTarget.value)}>
-												<NativeSelect.Option value="group">{m.rights_group_mode_group()}</NativeSelect.Option>
-												<NativeSelect.Option value="individual">{m.rights_group_mode_individual()}</NativeSelect.Option>
+											<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
+												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
-									</Table.Row>
-									{#if !g.individual && g.rule && g.rule.l.every((l) => l === 0) && !g.pending.length}
-										<Table.Row><Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal text-warning">{m.rights_group_closed({ n: g.functions.length })}</Table.Cell></Table.Row>
-									{/if}
-									{#if !g.individual && g.rule}
-										{#each g.pending as key (key)}
-											{@const own = ruleOf(t, key)}
-											<Table.Row>
-												<Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal">
-													<div class="grid gap-2 py-1">
-														<p class="font-bold text-warning">{m.rights_group_new({ name: functionLabel(key) })}</p>
-														<p>{own.source === 'none' ? m.rights_group_new_text() : m.rights_group_new_kept({ rule: ruleText(own.rule) })}</p>
-														<div class="flex flex-wrap gap-2">
-															<Button onclick={() => act(() => client.settlePending(t.id, g.id, key, true), m.rights_saved({ name: functionLabel(key) }))}>{m.rights_group_accept({ rule: ruleText(g.rule!) })}<span class="sr-only">: {functionLabel(key)}</span></Button>
-															<Button variant="outline" onclick={() => act(() => client.settlePending(t.id, g.id, key, false), m.rights_saved({ name: functionLabel(key) }))}>{own.source === 'none' ? m.rights_group_decline() : m.rights_group_keep()}<span class="sr-only">: {functionLabel(key)}</span></Button>
-														</div>
-													</div>
-												</Table.Cell>
-											</Table.Row>
-										{/each}
-									{/if}
-									{#if open_}
-										{#if g.individual || !g.rule}
-											{#each g.functions as key (key)}{@render fnRow(t, key, true)}{/each}
-										{:else}
-											<Table.Row>
-												<Table.Cell colspan={6} class="pl-10 whitespace-normal">
-													<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1 text-sm">
-														{#each g.functions as key (key)}<li>{splitKey(key).name}</li>{/each}
-													</ul>
-												</Table.Cell>
-											</Table.Row>
-										{/if}
-									{/if}
-								{/each}
-								{#if t.groups?.length && loose(t).length}
-									<Table.Row><Table.Head colspan={6} scope="colgroup" class="pt-4 text-muted-foreground">{m.rights_loose()}</Table.Head></Table.Row>
+									{/each}
+									{#if groupCommand(g)}
+										<Table.Cell>
+											<NativeSelect.Root aria-label={`${g.title}, ${m.rights_confirm()}`} value={rule.c ?? 'never'} onchange={(e) => setGroup(t, g, (x) => (x.c = e.currentTarget.value as Rule['c']))}>
+												{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
+											</NativeSelect.Root>
+										</Table.Cell>
+									{:else}<Table.Cell>—</Table.Cell>{/if}
 								{/if}
-								{#each loose(t) as key (key)}{@render fnRow(t, key)}{/each}
+								<Table.Cell>
+									<NativeSelect.Root aria-label={`${g.title}, ${m.rights_group_mode()}`} value={modeOf(g)} onchange={(e) => setMode(t, g, e.currentTarget.value)}>
+										<NativeSelect.Option value="group">{m.rights_group_mode_group()}</NativeSelect.Option>
+										<NativeSelect.Option value="individual">{m.rights_group_mode_individual()}</NativeSelect.Option>
+									</NativeSelect.Root>
+								</Table.Cell>
+							</Table.Row>
+							{#if !g.individual && g.rule && g.rule.l.every((l) => l === 0) && !g.pending.length}
+								<Table.Row><Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal text-warning">{m.rights_group_closed({ n: g.functions.length })}</Table.Cell></Table.Row>
 							{/if}
-						</Table.Body>
-					</Table.Root>
-				</div>
-				<p class="text-sm text-muted-foreground">{m.rights_confirm_help()}</p>
-			</div>
-			{@render reachedBy(t)}
-			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (open = null)}>{m.dismiss()}</Button>
-			</Dialog.Footer>
-		{/if}
-	</Dialog.Content>
-</Dialog.Root>
+							{#if !g.individual && g.rule}
+								{#each g.pending as key (key)}
+									{@const own = ruleOf(t, key)}
+									<Table.Row>
+										<Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal">
+											<div class="grid gap-2 py-1">
+												<p class="font-bold text-warning">{m.rights_group_new({ name: functionLabel(key) })}</p>
+												<p>{own.source === 'none' ? m.rights_group_new_text() : m.rights_group_new_kept({ rule: ruleText(own.rule) })}</p>
+												<div class="flex flex-wrap gap-2">
+													<Button onclick={() => act(() => client.settlePending(t.id, g.id, key, true), m.rights_saved({ name: functionLabel(key) }))}>{m.rights_group_accept({ rule: ruleText(g.rule!) })}<span class="sr-only">: {functionLabel(key)}</span></Button>
+													<Button variant="outline" onclick={() => act(() => client.settlePending(t.id, g.id, key, false), m.rights_saved({ name: functionLabel(key) }))}>{own.source === 'none' ? m.rights_group_decline() : m.rights_group_keep()}<span class="sr-only">: {functionLabel(key)}</span></Button>
+												</div>
+											</div>
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							{/if}
+							{#if open_}
+								{#if g.individual || !g.rule}
+									{#each g.functions as key (key)}{@render fnRow(t, key, true)}{/each}
+								{:else}
+									<Table.Row>
+										<Table.Cell colspan={6} class="pl-10 whitespace-normal">
+											<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1 text-sm">
+												{#each g.functions as key (key)}<li>{splitKey(key).name}</li>{/each}
+											</ul>
+										</Table.Cell>
+									</Table.Row>
+								{/if}
+							{/if}
+						{/each}
+						{#if t.groups?.length && loose(t).length}
+							<Table.Row><Table.Head colspan={6} scope="colgroup" class="pt-4 text-muted-foreground">{m.rights_loose()}</Table.Head></Table.Row>
+						{/if}
+						{#each loose(t) as key (key)}{@render fnRow(t, key)}{/each}
+					{/if}
+				</Table.Body>
+			</Table.Root>
+		</div>
+		<p class="text-sm text-muted-foreground">{m.rights_confirm_help()}</p>
+	</div>
+	{@render reachedBy(t)}
+{/snippet}
+
+<!-- The rights of one object: the « Droits » tab of its sheet. -->
+<p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
+	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
+</p>
+<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+
+{#if !loaded}
+	<p class="flex items-center gap-2 text-muted-foreground"><Spinner aria-hidden="true" />{m.rights_loading()}</p>
+{:else if !mine}
+	<p class="max-w-prose text-muted-foreground">{m.rights_unknown_text()}</p>
+{:else if !mine.adopted}
+	<div class="flex flex-wrap items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
+		<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" />
+		<span class="grid flex-[1_1_20rem]">
+			<span>{m.rights_new_text()}</span>
+			<span class="text-sm">{mine.seenTypes.length ? mine.seenTypes.join(', ') : m.rights_no_type()}{#if roomsOf(mine).proposed.length}{' · '}{m.rights_installed_in({ rooms: roomsOf(mine).proposed.join(', ') })}{/if}</span>
+		</span>
+		<Button variant="outline" onclick={() => ((forgetting = mine), (forgetOpen = true))}>{m.rights_forget()}</Button>
+		<Button onclick={() => askAdopt(mine)}>{m.rights_adopt_ask()}</Button>
+	</div>
+{:else if open}
+	{#if !open.app}
+		<p class="flex items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
+			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" /><span><strong>{m.rights_no_app()}.</strong> {m.rights_no_app_why()}</span>
+		</p>
+	{:else if appOf(open)?.kid === ''}
+		<p class="flex items-center gap-3 rounded-lg bg-warning/10 px-4 py-3 text-warning">
+			<TriangleAlertIcon class="size-5 shrink-0" aria-hidden="true" /><span><strong>{m.rights_app_cut()}.</strong> {m.rights_app_cut_why()}</span>
+		</p>
+	{/if}
+	{@render rules(open)}
+{/if}
+
 
 <Dialog.Root open={regroup !== null} onOpenChange={(o) => !o && (regroup = null)}>
 	<Dialog.Content class="sm:max-w-lg">
@@ -787,7 +630,7 @@
 				onclick={() => {
 					const t = forgetting!;
 					forgetOpen = false;
-					void act(() => client.forgetThingRights(t.id), m.rights_forgotten({ name: t.title || t.id }));
+					void act(() => client.forgetThingRights(t.id), m.rights_forgotten({ name: t.title || t.id })).then(() => void (!error && goto('/things')));
 				}}>{m.rights_forget()}</AlertDialog.Action
 			>
 		</AlertDialog.Footer>

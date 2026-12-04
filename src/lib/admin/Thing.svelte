@@ -1,7 +1,8 @@
 <script lang="ts">
-	// One Thing in the explorer (admin, lot 20a, design screen 10 of lot 21):
-	// tabs for its properties (one row each: read, follow, write folded under
-	// the row), actions, events (live journal) and raw TD. Read, written and
+	// An object's sheet: the one place for it. Three tabs: its state
+	// (properties, one row each with read, follow and write folded under the
+	// row; actions; events as a live journal), its rights (kept by auth), and
+	// its technical side (who signs and announces it, raw TD). Read, written and
 	// invoked straight at the addresses of its TD (eria-ui-admin, Rust side);
 	// following live goes through the server, when reached. Pushed values are
 	// not announced (A11Y-DECISIONS: no live updates); command results are.
@@ -16,7 +17,10 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
-	import { client, type ThingInfo } from '#lib/client/eria.ts';
+	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { client, type AppRecord, type ThingInfo, type ThingRights } from '#lib/client/eria.ts';
+	import { needsRights, rightsTodo } from '#lib/rights.ts';
+	import ThingRightsPanel from './ThingRightsPanel.svelte';
 	import { app } from '#lib/state.svelte.ts';
 	import SchemaField from '#lib/SchemaField.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,6 +34,12 @@
 	const id = $derived(decodeURIComponent(page.params.id!));
 	let info = $state<ThingInfo>();
 	let td = $state<Record<string, unknown>>();
+	// What auth holds on it, for the header and the technical tab; the rights
+	// tab reads its own copy (ponytail: two reads of one list, share if it weighs).
+	let held = $state<ThingRights>();
+	let apps = $state<AppRecord[]>([]);
+	let listedNode = $state('');
+	let tab = $state(page.url.searchParams.get('tab') === 'rights' ? 'rights' : 'state');
 	let error = $state('');
 	let status = $state('');
 	let forgetting = $state(false);
@@ -57,9 +67,19 @@
 		try {
 			// The list's entry is the one source of its state (critique F20): the
 			// sheet says what the Objets list says. The TD's address comes with the link.
-			const listed = (await client.adminThings().catch(() => [])).find((t) => t.id === id);
+			const [things, rights, owners] = await Promise.all([client.adminThings().catch(() => []), client.thingRights().catch(() => []), client.apps().catch(() => [])]);
+			const listed = things.find((t) => t.id === id);
+			listedNode = listed?.node ?? '';
+			held = rights.find((t) => t.id === id);
+			apps = owners;
 			const url = page.url.searchParams.get('td') ?? listed?.url;
-			if (!url) throw new Error(m.thing_not_found());
+			if (!url) {
+				// Known to auth, announced by nobody: its rights only.
+				if (!held) throw new Error(m.thing_not_found());
+				info = { id, title: held.title || id, url: '', online: false, hidden: false, manual: false };
+				tab = 'rights';
+				return;
+			}
 			td = await client.adminTd(url);
 			info = { id, title: String(td.title ?? id), url, online: listed?.online ?? true, hidden: listed?.hidden ?? false, manual: listed?.manual ?? page.url.searchParams.has('manual') };
 			// Values shown at once rather than « — » until « Lire »; quiet when it does not answer.
@@ -147,41 +167,35 @@
 	}
 </script>
 
-<div class="flex flex-wrap items-start gap-3">
-	<div class="mr-auto grid gap-1">
-		<h1 class="flex flex-wrap items-center gap-2 text-2xl font-bold">
-			{info?.title ?? id}
-			{#if info}
-				<Badge variant="outline" class="gap-1.5 text-sm font-normal"
-					><span class={['size-2 rounded-full', info.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{info.online ? m.thing_online() : m.thing_offline()}</Badge
-				>
-				{#if info.hidden}<Badge variant="secondary" class="text-sm font-normal">{m.thing_hidden()}</Badge>{/if}
-			{/if}
-		</h1>
-		<p class="flex flex-wrap items-center gap-1 font-mono break-all text-muted-foreground">
-			{id}
-			<Button variant="ghost" size="icon-sm" aria-label={m.copy_id()} onclick={() => copy(id)}><CopyIcon /></Button>
-		</p>
-	</div>
-	<!-- The same object in Droits, one click away (critique F16). -->
-	<Button variant="outline" href="/rights?thing={encodeURIComponent(id)}">{m.thing_see_rights()}</Button>
-	{#if info?.manual}
-		<Button variant="outline" class="border-destructive text-destructive" onclick={() => (forgetting = true)}>{m.thing_forget()}</Button>
-	{/if}
+<div class="grid gap-1">
+	<h1 class="flex flex-wrap items-center gap-2 text-2xl font-bold">
+		{info?.title ?? id}
+		{#if info}
+			<Badge variant="outline" class="gap-1.5 text-sm font-normal"
+				><span class={['size-2 rounded-full', info.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{info.online ? m.thing_online() : info.url ? m.thing_offline() : m.things_not_announced()}</Badge
+			>
+			{#if info.hidden}<Badge variant="secondary" class="text-sm font-normal">{m.thing_hidden()}</Badge>{/if}
+		{/if}
+	</h1>
+	{#if held?.zones.length}<p class="text-muted-foreground">{held.zones.join(', ')}</p>{/if}
 </div>
 <p class="sr-only" role="status">{status}</p>
-<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-{#if td}
-	<Tabs.Root value="props" class="gap-4">
+{#if info}
+	<Tabs.Root bind:value={tab} class="gap-4">
 		<Tabs.List class="h-auto flex-wrap">
-			<Tabs.Trigger value="props">{m.thing_properties()} <span class="text-muted-foreground">{props.length}</span></Tabs.Trigger>
-			<Tabs.Trigger value="actions">{m.thing_actions()} <span class="text-muted-foreground">{actions.length}</span></Tabs.Trigger>
-			<Tabs.Trigger value="events">{m.thing_events()} <span class="text-muted-foreground">{eventList.length}</span></Tabs.Trigger>
-			<Tabs.Trigger value="td">{m.thing_td()}</Tabs.Trigger>
+			<Tabs.Trigger value="state">{m.thing_tab_state()}</Tabs.Trigger>
+			<Tabs.Trigger value="rights">{m.thing_tab_rights()}{#if needsRights(rightsTodo(held, apps))}<TriangleAlertIcon class="text-warning" aria-label={m.thing_tab_todo()} />{/if}</Tabs.Trigger>
+			<Tabs.Trigger value="tech">{m.thing_tab_tech()}</Tabs.Trigger>
 		</Tabs.List>
 
-		<Tabs.Content value="props">
+		<Tabs.Content value="state" class="grid gap-6">
+			{#if !td}
+				<p class="max-w-prose text-muted-foreground">{m.thing_no_state()}</p>
+			{:else}
+				<section aria-labelledby="t-props" class="grid gap-2">
+					<h2 id="t-props" class="text-lg font-bold">{m.thing_properties()} <span class="font-normal text-muted-foreground">({props.length})</span></h2>
 			<Card.Root class="py-0">
 				<Table.Root>
 					<Table.Caption class="sr-only">{m.thing_properties()}</Table.Caption>
@@ -234,13 +248,14 @@
 					</Table.Body>
 				</Table.Root>
 			</Card.Root>
-		</Tabs.Content>
-
-		<Tabs.Content value="actions" class="grid gap-3">
+				</section>
+				{#if actions.length}
+					<section aria-labelledby="t-actions" class="grid gap-3">
+						<h2 id="t-actions" class="text-lg font-bold">{m.thing_actions()} <span class="font-normal text-muted-foreground">({actions.length})</span></h2>
 			{#each actions as [name, a] (name)}
 				<Card.Root class="gap-3 py-4">
 					<Card.Header class="px-4">
-						<Card.Title><h2 class="text-base">{a.title ?? name} <span class="font-mono text-xs font-normal text-muted-foreground">{name}</span></h2></Card.Title>
+						<Card.Title><h3 class="text-base">{a.title ?? name} <span class="font-mono text-xs font-normal text-muted-foreground">{name}</span></h3></Card.Title>
 						{#if a.description}<Card.Description>{a.description}</Card.Description>{/if}
 					</Card.Header>
 					<Card.Content class="px-4">
@@ -254,9 +269,11 @@
 			{:else}
 				<p class="text-muted-foreground">{m.thing_none()}</p>
 			{/each}
-		</Tabs.Content>
-
-		<Tabs.Content value="events" class="grid gap-3">
+					</section>
+				{/if}
+				{#if eventList.length}
+					<section aria-labelledby="t-events" class="grid gap-3">
+						<h2 id="t-events" class="text-lg font-bold">{m.thing_events()} <span class="font-normal text-muted-foreground">({eventList.length})</span></h2>
 			{#if eventList.length === 0}<p class="text-muted-foreground">{m.thing_none()}</p>{/if}
 			{#if eventList.length && !app.connected}<p class="text-muted-foreground">{m.thing_follow_needs_server()}</p>{/if}
 			<div class={['flex flex-wrap gap-2', !app.connected && 'hidden']}>
@@ -272,11 +289,34 @@
 					{#each events as occurrence, i (i)}<li><time>{occurrence.at}</time> {occurrence.name} {occurrence.value}</li>{:else}<li class="text-muted-foreground">{m.thing_journal_empty()}</li>{/each}
 				</ol>
 			{/if}
+					</section>
+				{/if}
+			{/if}
 		</Tabs.Content>
 
-		<Tabs.Content value="td" class="grid gap-2">
+		<Tabs.Content value="rights" class="grid gap-4">
+			<ThingRightsPanel thing={id} />
+		</Tabs.Content>
+
+		<Tabs.Content value="tech" class="grid gap-4">
+			<dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2">
+				<dt class="text-muted-foreground">{m.thing_id()}</dt>
+				<dd class="flex flex-wrap items-center gap-1 font-mono break-all">{id}<Button variant="ghost" size="icon-sm" aria-label={m.copy_id()} onclick={() => copy(id)}><CopyIcon /></Button></dd>
+				<dt class="text-muted-foreground">{m.thing_signed_by()}</dt>
+				<dd>{held?.app ? m.thing_signed_module({ name: apps.find((a) => a.id === held!.app)?.app ?? held.app }) : m.thing_signed_none()}</dd>
+				<dt class="text-muted-foreground">{m.thing_announced_by()}</dt>
+				<dd>{info.manual ? m.thing_manual() : listedNode ? m.thing_announced_node({ node: listedNode }) : m.thing_announced_none()}</dd>
+			</dl>
+			{#if td}
+				<section aria-labelledby="t-td" class="grid gap-2">
+					<h2 id="t-td" class="text-lg font-bold">{m.thing_td()}</h2>
 			<Button variant="outline" class="justify-self-start" onclick={() => copy(JSON.stringify(td, null, 2))}><CopyIcon />{m.copy_td()}</Button>
 			<pre class="rounded-lg border bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">{JSON.stringify(td, null, 2)}</pre>
+				</section>
+			{/if}
+			{#if info.manual}
+				<Button variant="outline" class="justify-self-start border-destructive text-destructive" onclick={() => (forgetting = true)}>{m.thing_forget()}</Button>
+			{/if}
 		</Tabs.Content>
 	</Tabs.Root>
 {/if}

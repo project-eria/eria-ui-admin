@@ -1,47 +1,28 @@
 <script lang="ts">
 	// Terminal profiles (ERIA Admin): a set of pages with its start page, one
-	// theme and aspect, one format. Made, renamed and deleted (with their pages)
-	// here; given to the terminals of the same format in Terminaux. Their pages
-	// are written in the app, by the parents and the owner of such a terminal.
-	import { onMount } from 'svelte';
+	// theme and aspect, one format. This is their dialogs only (new, rename,
+	// delete with its pages), opened from Terminaux, which lists them above
+	// their terminals. Their pages are written in the app, by the parents and
+	// the owner of such a terminal.
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
-	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { Spinner } from '#lib/components/ui/spinner/index.js';
-	import PlusIcon from '@lucide/svelte/icons/plus';
 	import { client, type ProfileFormat, type TerminalProfile, type TerminalRole } from '#lib/client/eria.ts';
-	import { app, DEFAULT_PROFILE, loadScreenConfig, pagesOf, PROFILE_FORMATS } from '#lib/state.svelte.ts';
+	import { pagesOf, PROFILE_FORMATS } from '#lib/state.svelte.ts';
 	import { aspects } from '#lib/themes.ts';
 	import { formatHelp, formatName } from '#lib/profiles.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
-	import PageHeader from '#lib/PageHeader.svelte';
 
 	type ServerTheme = Awaited<ReturnType<typeof client.themes>>[number];
-	let themes = $state<ServerTheme[]>([]);
-	// From auth with the admin token, read again after each change.
-	let profiles = $state<TerminalProfile[]>([]);
-	let loaded = $state(false);
-	const load = async () => ((profiles = (await loadScreenConfig()).terminalProfiles), (loaded = true));
-	onMount(async () => {
-		themes = (await client.themes().catch(() => [])).filter((t) => !t.error);
-		await load().catch((e: unknown) => ((error = m.load_error({ detail: detail(e) })), (loaded = true)));
-	});
-	const themeLabel = (p: TerminalProfile) => {
-		if (!p.theme) return `Base · ${aspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect}`;
-		const t = themes.find((x) => x.id === p.theme);
-		return `${t?.name ?? p.theme} · ${t?.aspects?.find((a) => a.id === p.aspect)?.name ?? p.aspect}`;
-	};
-	const homeTitle = (p: TerminalProfile) => app.pages.find((x) => x.id === p.homePage)?.title ?? pagesOf(p.id)[0]?.title ?? '—';
-	let status = $state('');
+	// The themes served, and what to do once a profile changed (its text said).
+	let { themes, changed }: { themes: ServerTheme[]; changed: (done: string) => void } = $props();
 	let error = $state('');
 	const failed = (e: unknown) => (error = m.edit_failed({ detail: detail(e) }));
 
@@ -52,7 +33,7 @@
 	let theme = $state('');
 	let aspect = $state('');
 	const aspectChoices = $derived(theme ? (themes.find((t) => t.id === theme)?.aspects ?? []) : aspects.map((a) => ({ id: a.id, name: a.name() })));
-	function newProfile() {
+	export function create() {
 		name = '';
 		format = 'phone';
 		role = '';
@@ -64,14 +45,13 @@
 	$effect(() => {
 		if (!aspectChoices.some((a) => a.id === aspect)) aspect = aspectChoices[0]?.id ?? '';
 	});
-	async function create(e: SubmitEvent) {
+	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!name.trim()) return void (error = m.edit_title_required());
 		try {
 			await client.adminSaveTerminalProfile({ name: name.trim(), format, theme, aspect, ...(role ? { role } : {}) });
-			status = name.trim();
 			creating = false;
-			await load();
+			changed(m.terminal_saved({ name: name.trim() }));
 		} catch (err) {
 			failed(err);
 		}
@@ -86,81 +66,41 @@
 	const ROLES: TerminalRole[] = ['personal', 'room', 'shared', 'task'];
 	const roleName = (r: TerminalRole | undefined) =>
 		({ personal: m.profiles_role_personal, room: m.profiles_role_room, shared: m.profiles_role_shared, task: m.profiles_role_task })[r ?? 'room']();
+	export function edit(p: TerminalProfile) {
+		renaming = p;
+		newName = p.name;
+		newRole = p.role ?? 'room';
+		error = '';
+	}
+	export const remove = (p: TerminalProfile) => (deleting = p);
 	async function rename(e: SubmitEvent) {
 		e.preventDefault();
 		if (!renaming || !newName.trim()) return;
 		try {
 			await client.adminSaveTerminalProfile({ ...renaming, name: newName.trim(), role: newRole });
-			status = newName.trim();
 			renaming = null;
-			await load();
+			changed(m.terminal_saved({ name: newName.trim() }));
 		} catch (err) {
 			failed(err);
 		}
 	}
 	let deleting = $state<TerminalProfile | null>(null);
-	async function remove() {
+	async function drop() {
 		const p = deleting;
 		deleting = null;
 		if (!p) return;
 		try {
 			await client.deleteTerminalProfile(p.id);
-			await load();
+			changed(m.terminal_done({ name: p.name }));
 		} catch (err) {
 			failed(err);
 		}
 	}
 </script>
 
-<PageHeader title={m.profiles_title()} intro={m.profiles_help()}>
-	<Button onclick={newProfile}><PlusIcon />{m.profiles_new()}</Button>
-</PageHeader>
-<div role="alert" class="empty:hidden">{#if error && !creating}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
-<p class="sr-only" role="status">{status}</p>
-
-<Table.Root>
-	<Table.Header>
-		<Table.Row>
-			<Table.Head>{m.profiles_name()}</Table.Head>
-			<Table.Head>{m.profiles_format()}</Table.Head>
-			<Table.Head>{m.profiles_role()}</Table.Head>
-			<Table.Head>{m.profiles_theme()}</Table.Head>
-			<Table.Head>{m.profiles_home()}</Table.Head>
-			<Table.Head><span class="sr-only">{m.more()}</span></Table.Head>
-		</Table.Row>
-	</Table.Header>
-	<Table.Body>
-		{#each profiles as p (p.id)}
-			<Table.Row>
-				<Table.Cell>
-					<span class="font-semibold">{p.name}</span>
-					{#if p.id === DEFAULT_PROFILE}<Badge variant="secondary" class="ml-2">{m.profiles_default()}</Badge>{/if}
-					<span class="block text-sm text-muted-foreground">{m.profiles_pages({ count: pagesOf(p.id).length })}</span>
-				</Table.Cell>
-				<Table.Cell>{formatName(p.format)}</Table.Cell>
-				<Table.Cell>{roleName(p.role)}</Table.Cell>
-				<Table.Cell>{themeLabel(p)}</Table.Cell>
-				<Table.Cell>{homeTitle(p)}</Table.Cell>
-				<Table.Cell class="text-end whitespace-nowrap">
-					<Button variant="outline" size="sm" onclick={() => ((renaming = p), (newName = p.name), (newRole = p.role ?? 'room'), (error = ''))}>{m.profiles_rename()}<span class="sr-only"> {p.name}</span></Button>
-					{#if p.id !== DEFAULT_PROFILE}
-						<Button variant="outline" size="sm" class="border-destructive text-destructive" onclick={() => (deleting = p)}>{m.profiles_delete()}<span class="sr-only"> {p.name}</span></Button>
-					{/if}
-				</Table.Cell>
-			</Table.Row>
-		{:else}
-			<Table.Row>
-				<Table.Cell colspan={6} class="text-muted-foreground">
-					{#if loaded}{m.terminal_profiles_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}
-				</Table.Cell>
-			</Table.Row>
-		{/each}
-	</Table.Body>
-</Table.Root>
-
 <Sheet.Root bind:open={creating}>
 	<Sheet.Content side="right" class="overflow-y-auto">
-		<form onsubmit={create} class="grid gap-5 p-4" novalidate>
+		<form onsubmit={submit} class="grid gap-5 p-4" novalidate>
 			<Sheet.Header class="p-0">
 				<Sheet.Title>{m.profiles_new()}</Sheet.Title>
 				<Sheet.Description>{m.profiles_fixed()}</Sheet.Description>
@@ -230,6 +170,7 @@
 				</NativeSelect.Root>
 				<Field.Description id="profile-rerole-help">{m.profiles_role_help()}</Field.Description>
 			</Field.Field>
+			<p role="alert" class="font-semibold text-destructive empty:hidden">{error}</p>
 			<Dialog.Footer>
 				<Button type="button" variant="outline" onclick={() => (renaming = null)}>{m.edit_cancel()}</Button>
 				<Button type="submit">{m.edit_save()}</Button>
@@ -246,7 +187,7 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{m.edit_cancel()}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={remove}>{m.profiles_delete()}</AlertDialog.Action>
+			<AlertDialog.Action variant="destructive" onclick={drop}>{m.profiles_delete()}</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

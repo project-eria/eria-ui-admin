@@ -5,7 +5,7 @@
 // when import.meta.env.DEV and no Tauri runtime.
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { emit } from '@tauri-apps/api/event';
-import type { AppRecord, JournalLine, Page, PersonGrant, Profile, Rule, Service, Terminal, TerminalRecord, ThingRights } from './eria';
+import type { AppRecord, JournalLine, Page, PersonGrant, Profile, Rule, Service, Terminal, TerminalProfile, TerminalRecord, ThingRights } from './eria';
 import type { Notice } from './eria';
 
 const ro = (type: string, extra: object = {}) => ({ type, readOnly: true, observable: true, ...extra });
@@ -63,18 +63,18 @@ let records: TerminalRecord[] = [
 // App keys registered by the coordinator (AUTH-DESIGN §1.3): one stale, one cut, one ESP32.
 const nowS = Date.now() / 1000;
 let apps: AppRecord[] = [
-	{ id: 'a1', app: 'manager-lights', node: 'rdc', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1, grants: ['thing:urn:eria:dummy:rdc:garage:read', 'thing:urn:eria:dummy:technique:piscine:read'] },
+	{ id: 'a1', app: 'manager-lights', node: 'pi-garage', kid: 'vPPubZ-cfQ_IXAhiqd9iOEnQ3pgpJU4MQYRpZGEQFhc', registered: nowS - 9 * 86400, lastToken: nowS - 180, things: 1, grants: ['thing:urn:garage:read', 'thing:urn:eria:dummy:technique:piscine:read'] },
 	{ id: 'a2', app: 'service-astral', node: 'technique', kid: 'h7TqLm2WbX0rN4sYvD1kPq8eFz3uJc6aG5tHiOwMyRl', registered: nowS - 9 * 86400, lastToken: 0, things: 0, grants: [] },
-	{ id: 'a3', app: 'gateway-knx', node: 'etage', kid: 'Lw3Rt8QaZx1cV5bN7mK2jH4gF6dS9aP0oI8uY3tR5eW', registered: nowS - 20 * 86400, lastToken: nowS - 2 * 86400 - 600, things: 0, grants: [] },
+	{ id: 'a3', app: 'gateway-knx', node: 'pi-garage', kid: 'Lw3Rt8QaZx1cV5bN7mK2jH4gF6dS9aP0oI8uY3tR5eW', registered: nowS - 20 * 86400, lastToken: nowS - 2 * 86400 - 600, things: 0, grants: [] },
 	{ id: 'a4', app: 'eria-a37e7c', node: 'eria-a37e7c', kid: 'jPBhnDkoft-Cqim-bvTAHIZdNpimrsOv8pAXppwIWhA', registered: nowS - 3600, lastToken: 0, things: 1, grants: [] },
-	{ id: 'a5', app: 'manager-pool', node: 'technique', kid: '', registered: nowS - 5 * 86400, lastToken: nowS - 5 * 86400, things: 1, grants: ['thing:urn:eria:dummy:rdc:garage:invoke'] }
+	{ id: 'a5', app: 'manager-pool', node: 'technique', kid: '', registered: nowS - 5 * 86400, lastToken: nowS - 5 * 86400, things: 1, grants: ['thing:urn:garage:invoke'] }
 ];
 
 // Anne's extra rights (step 4c): a room, the garage door (confirmable, soon
 // over), one expired.
 let personGrants: PersonGrant[] = [
 	{ profile: 3, grant: 'room:garage:*', expires: 0, added: nowS - 20 * 86400, confirmable: false },
-	{ profile: 3, grant: 'thing:urn:eria:dummy:rdc:garage:invoke', expires: nowS + 12 * 86400, added: nowS - 78 * 86400, confirmable: true },
+	{ profile: 3, grant: 'thing:urn:garage:invoke', expires: nowS + 12 * 86400, added: nowS - 78 * 86400, confirmable: true },
 	{ profile: 3, grant: 'thing:urn:eria:dummy:etage:bureau:write', expires: nowS - 2 * 86400, added: nowS - 92 * 86400, confirmable: false }
 ];
 
@@ -83,11 +83,11 @@ let personGrants: PersonGrant[] = [
 const read: Rule = { l: [9, 9, 8] };
 const command: Rule = { l: [9, 8, 0], c: 'never' };
 let rightsThings: ThingRights[] = [
-	{ id: 'urn:eria:dummy:rdc:garage', title: 'Porte du garage', app: 'a4', types: ['GarageDoor'], seenTypes: ['GarageDoor'], functions: ['action/close/invoke', 'action/open/invoke', 'property/open/read'],
+	{ id: 'urn:garage', title: 'Porte du garage', app: 'a4', types: ['GarageDoor'], seenTypes: ['GarageDoor'], functions: ['action/close/invoke', 'action/open/invoke', 'property/open/read'],
 		zones: ['garage'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: { 'action/close/invoke': { l: [1, 1, 1], c: 'remote' }, 'action/open/invoke': { l: [1, 1, 1], c: 'remote' }, 'property/open/read': { l: [9, 1, 1] } }, effective: {} },
 	{ id: 'urn:eria:dummy:etage:bureau', title: 'Lumière bureau', app: 'a1', types: ['LightBasic'], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write', 'property/power/read'],
 		zones: [], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/write': { l: [9, 5, 0], c: 'never' } }, defaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {}, states: { away: { 'property/on/write': { l: [0, 0, 0] } } } },
-	{ id: 'urn:eria:dummy:rdc:salon', title: 'Lumière salon', app: 'a1', types: [], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write'],
+	{ id: 'urn:salon', title: 'Lumière salon', app: 'a1', types: [], seenTypes: ['LightBasic'], functions: ['action/toggle/invoke', 'property/on/read', 'property/on/write'],
 		zones: ['salon'], adopted: true, seen: Date.now() / 1000, rules: { 'property/on/read': read }, defaults: {}, seenDefaults: { 'action/toggle/invoke': command, 'property/on/read': read, 'property/on/write': command }, effective: {} },
 	{ id: 'urn:eria:dummy:technique:piscine', title: 'Piscine', app: 'a5', types: [], seenTypes: [], functions: ['property/pump/read'], zones: ['jardin'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
 	{ id: 'urn:eria:dummy:rdc:camera', title: 'Caméra entrée', app: '', types: [], seenTypes: [], functions: ['property/motion/read'], zones: ['entree'], adopted: true, seen: Date.now() / 1000, rules: {}, defaults: {}, effective: {} },
@@ -125,6 +125,12 @@ const td = (id: string) => {
 
 // The last « tout mettre à jour » of the coordinator (property updates).
 let mockUpdates: { running: boolean; items: { app: string; from: string; version: string; state: string }[] } = { running: false, items: [] };
+// Terminal profiles: the default one, one in use by the phones, one unused.
+let terminalProfiles: TerminalProfile[] = [
+	{ id: 'default', name: 'Maison', format: 'desktop', theme: '', aspect: 'light', homePage: '' },
+	{ id: 'phones', name: 'Téléphones', format: 'phone', theme: '', aspect: 'dark', homePage: '' },
+	{ id: 'workshop', name: 'Atelier', format: 'wall-tablet', theme: '', aspect: 'light', homePage: '' }
+];
 // The level names auth keeps (AUTH-DESIGN §2.1's).
 let levels = [
 	{ level: 1, name: 'Parents' },
@@ -185,7 +191,7 @@ function op(req: Record<string, unknown>): unknown {
 
 // A version asking one grant more than the deployment held (step 4b).
 const versionGrants = (verb: string) =>
-	['deployApp', 'setAppVersion'].includes(verb) ? { grants: ['thing:urn:eria:dummy:rdc:garage:invoke', 'thing:urn:eria:dummy:technique:piscine:read'], grantsAdded: ['thing:urn:eria:dummy:rdc:garage:invoke'] } : {};
+	['deployApp', 'setAppVersion'].includes(verb) ? { grants: ['thing:urn:garage:invoke', 'thing:urn:eria:dummy:technique:piscine:read'], grantsAdded: ['thing:urn:garage:invoke'] } : {};
 
 // The YubiKey: 123456 signs after a touch; 000000 is wrong (2 tries left),
 // 111111 is not touched in time, 222222 finds no key.
@@ -287,8 +293,8 @@ function rightsCall(method: string, path: string, v: any): unknown {
 	if (method === 'GET') return rightsThings;
 	if (path === '/v1/simulate') {
 		// Anne's room grant opens the garage's state; an app reads with its grant.
-		if (v.profile === 3 && v.thing === 'urn:eria:dummy:rdc:garage' && v.key === 'property/open/read') return { allow: true, step: 0, reason: '', level: 2, grant: 'room:garage:*', withoutStep: 7, place: 'remote', need: 1 };
-		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'thing:urn:eria:dummy:rdc:garage:read', withoutStep: 7, grantAlone: true, need: 0 };
+		if (v.profile === 3 && v.thing === 'urn:garage' && v.key === 'property/open/read') return { allow: true, step: 0, reason: '', level: 2, grant: 'room:garage:*', withoutStep: 7, place: 'remote', need: 1 };
+		if (v.app === 'a1' && v.key.endsWith('/read')) return { allow: true, step: 0, reason: '', level: 9, grant: 'thing:urn:garage:read', withoutStep: 7, grantAlone: true, need: 0 };
 		return v.key.endsWith('/read') ? { allow: true, step: 0, reason: '', level: 9, place: 'remote', need: 9 } : { allow: false, step: 7, reason: 'level 9, remote requires 1', level: 9, place: 'remote', need: 1 };
 	}
 	if (method === 'DELETE') rightsThings = rightsThings.filter((t) => t.id !== id);
@@ -369,7 +375,7 @@ function journalLines(): JournalLine[] {
 	const noon = new Date();
 	noon.setHours(12, 0, 0, 0);
 	const at = (h: number, min: number) => noon.getTime() / 1000 + (h - 12) * 3600 + min * 60;
-	const g = 'urn:eria:dummy:rdc:garage';
+	const g = 'urn:garage';
 	return [
 		{ id: 1, at: at(7, 0), source: 'auth', type: 'summary.sent', result: 'ok', keep: 30 },
 		{ id: 2, at: at(8, 2), source: 'auth', type: 'session.pin', subject: 'profil:3', object: 'term:t3', result: 'denied', reason: 'pin', keep: 365 },
@@ -399,13 +405,17 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 	if (path.startsWith('/v1/journal?session=')) return journalLines().filter((l) => (l.jti ?? '').startsWith('s7.') || (l.detail ?? '').startsWith('session s7'));
 	if (path.startsWith('/v1/journal')) return journalLines();
 	if (path === '/v1/grants') return personGrants;
+	if (method === 'DELETE' && path.startsWith('/v1/terminal-profiles/')) {
+		terminalProfiles = terminalProfiles.filter((p) => p.id !== path.split('/').pop());
+		return null;
+	}
 	const granting = path.match(/^\/v1\/profiles\/(\d+)\/grants(?:\/(.+))?$/);
 	if (granting) {
 		const profile = Number(granting[1]);
 		const grant = method === 'DELETE' ? decodeURIComponent(granting[2]) : String(v.grant);
 		personGrants = personGrants.filter((g) => !(g.profile === profile && g.grant === grant));
 		if (method === 'DELETE') return { ok: true };
-		const confirmable = grant.startsWith('thing:urn:eria:dummy:rdc:garage:invoke');
+		const confirmable = grant.startsWith('thing:urn:garage:invoke');
 		const max = Date.now() / 1000 + 90 * 86400;
 		const g = { profile, grant, expires: confirmable ? Math.min(v.expires || max, max) : v.expires, added: Date.now() / 1000, confirmable };
 		personGrants = [...personGrants, g];
@@ -455,7 +465,17 @@ function adminCall(method: string, path: string, body: unknown): unknown {
 			levels = v;
 			return null;
 		case 'GET /v1/config':
-			return { contexts: [{ id: 'away', label: 'Absent' }, { id: 'guests', label: 'Invités' }], terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '' })) };
+			return {
+				contexts: [{ id: 'away', label: 'Absent' }, { id: 'guests', label: 'Invités' }],
+				terminals: records.map((t) => ({ id: t.id, name: t.name, screen: '', detectedScreen: 'desktop', homePage: '', terminalProfile: t.type === 'phone' ? 'phones' : '' })),
+				terminalProfiles,
+				pages
+			};
+		case 'POST /v1/terminal-profiles': {
+			const saved = { homePage: '', ...v, id: v.id ?? `tp${terminalProfiles.length + 1}` };
+			terminalProfiles = v.id ? terminalProfiles.map((x) => (x.id === v.id ? saved : x)) : [...terminalProfiles, saved];
+			return saved;
+		}
 		case 'POST /v1/terminals':
 			records = [...records, { ...v, id: `t${records.length + 1}`, status: 'new' }];
 			{

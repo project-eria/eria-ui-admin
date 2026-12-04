@@ -3,7 +3,8 @@
 	// kept by auth (AUTH-DESIGN §1.2, §2.5): a terminal that wants in asks and
 	// shows a code; its request waits at the top until the admin types that
 	// code (RequestDialog), for a new terminal or one enrolled again. The fleet
-	// below says how each is doing; revoking them all takes the YubiKey. Each has a kind (fixed screen, personal phone, computer), a room
+	// below says how each is doing, under the configuration it shows (or by
+	// room, or flat); revoking them all takes the YubiKey. Each has a kind (fixed screen, personal phone, computer), a room
 	// for a fixed screen, a level floor, "this room only", an owner for a
 	// phone, and its screen size, terminal profile (one of its screen's format)
 	// and start page, edited in a Sheet.
@@ -19,6 +20,9 @@
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
 	import ScanFaceIcon from '@lucide/svelte/icons/scan-face';
+	import PlusIcon from '@lucide/svelte/icons/plus';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import TerminalProfiles from './TerminalProfiles.svelte';
 	import RequestDialog from './RequestDialog.svelte';
 	import BioDialog from './BioDialog.svelte';
 	import YubikeyPrompt from '#lib/YubikeyPrompt.svelte';
@@ -28,7 +32,7 @@
 	import { client, type PendingRequest, type Profile, type Terminal, type TerminalProfile, type TerminalRecord } from '#lib/client/eria.ts';
 	import { formatName } from '#lib/profiles.ts';
 	import { ago, clock, levelLabel } from '#lib/time.ts';
-	import { app, DEFAULT_PROFILE, loadScreenConfig } from '#lib/state.svelte.ts';
+	import { app, DEFAULT_PROFILE, loadScreenConfig, pagesOf } from '#lib/state.svelte.ts';
 	import { aspects as baseAspects } from '#lib/themes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ZoneInput from './ZoneInput.svelte';
@@ -89,6 +93,39 @@
 	const order = { pending: 0, new: 1, blocked: 2, active: 3 };
 	const sorted = $derived([...terminals].sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)));
 	const time = (unix: number) => clock(unix);
+
+	// The fleet under what it shows: one group per configuration (a terminal
+	// shows one once active), per room, or none. An empty configuration keeps
+	// its heading only once asked: it is managed from there.
+	let group = $state('config');
+	let showEmpty = $state(false);
+	let dialogs = $state<TerminalProfiles>();
+	// A configuration that is gone, or none yet in the house: the default one.
+	const configOf = (t: Row) => (termProfiles.some((p) => p.id === t.screen?.terminalProfile) ? t.screen!.terminalProfile! : DEFAULT_PROFILE);
+	type Group = { key: string; label: string; config?: TerminalProfile; rows: Row[] };
+	const groups = $derived.by<Group[]>(() => {
+		if (group === 'none') return [{ key: '', label: '', rows: sorted }];
+		if (group === 'room') {
+			const rooms = [...new Set(sorted.map((t) => t.zone ?? ''))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+			return rooms.map((z) => ({ key: z, label: z || m.things_no_room(), rows: sorted.filter((t) => (t.zone ?? '') === z) }));
+		}
+		const active = sorted.filter((t) => t.status === 'active');
+		const idle = sorted.filter((t) => t.status !== 'active');
+		return [
+			...termProfiles.map((p) => ({ key: p.id, label: p.name, config: p, rows: active.filter((t) => configOf(t) === p.id) })).filter((g) => showEmpty || g.rows.length),
+			// No default configuration listed (an old auth): its terminals still show.
+			...(termProfiles.some((p) => p.id === DEFAULT_PROFILE) || !active.length ? [] : [{ key: ' default', label: m.terminal_profile_default(), rows: active.filter((t) => configOf(t) === DEFAULT_PROFILE) }]),
+			...(idle.length ? [{ key: ' idle', label: m.terminals_idle(), rows: idle }] : [])
+		];
+	});
+	const unused = $derived(termProfiles.filter((p) => !terminals.some((t) => t.status === 'active' && configOf(t) === p.id)));
+	// A configuration in a line: format, theme and aspect, start page, pages.
+	const configFacts = (p: TerminalProfile) => {
+		const theme = themes.find((x) => x.id === p.theme);
+		const aspect = p.theme ? (theme?.aspects?.find((a) => a.id === p.aspect)?.name ?? p.aspect) : (baseAspects.find((a) => a.id === p.aspect)?.name() ?? p.aspect);
+		const home = app.pages.find((x) => x.id === p.homePage)?.title ?? pagesOf(p.id)[0]?.title;
+		return [formatName(p.format), `${p.theme ? (theme?.name ?? p.theme) : 'Base'} · ${aspect}`, home && m.terminals_config_home({ page: home }), m.profiles_pages({ count: pagesOf(p.id).length })].filter(Boolean).join(' · ');
+	};
 	const minutesLeft = (r: PendingRequest) => Math.max(1, Math.round((r.expires - Date.now() / 1000) / 60));
 	// An active terminal renews its token every few hours: 3 days of silence is news.
 	const STALE = 3 * 86400;
@@ -218,7 +255,9 @@
 	}
 </script>
 
-<PageHeader title={m.nav_terminals()} intro={m.terminals_intro()} />
+<PageHeader title={m.nav_terminals()} intro={m.terminals_intro()}>
+	<Button variant="outline" onclick={() => dialogs?.create()}><PlusIcon />{m.profiles_new()}</Button>
+</PageHeader>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
@@ -265,8 +304,7 @@
 	</section>
 {/if}
 
-<section aria-labelledby="fleet" class="grid gap-3">
-	<h2 id="fleet" class="text-lg font-bold">{m.terminals_park({ count: sorted.length })}</h2>
+{#snippet fleet(rows: Row[])}
 	<div class="overflow-hidden rounded-xl border bg-card">
 		<Table.Root>
 			<Table.Header>
@@ -275,13 +313,13 @@
 					<!-- Narrow window (F36): name, state and actions only; the rest is in the terminal's sheet. -->
 					<Table.Head class="hidden md:table-cell">{m.terminal_kind()}</Table.Head>
 					<Table.Head class="hidden md:table-cell">{m.terminal_zone()}</Table.Head>
-					<Table.Head class="hidden md:table-cell">{m.terminal_profile()}</Table.Head>
+					{#if group !== 'config'}<Table.Head class="hidden md:table-cell">{m.terminal_profile()}</Table.Head>{/if}
 					<Table.Head>{m.terminal_state()}</Table.Head>
 					<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
 				</Table.Row>
 			</Table.Header>
 			<Table.Body>
-				{#each sorted as t (t.id)}
+				{#each rows as t (t.id)}
 					{@const stale = staleDays(t)}
 					<Table.Row>
 						<Table.Head scope="row" class="whitespace-normal">
@@ -291,7 +329,7 @@
 						</Table.Head>
 						<Table.Cell class="hidden md:table-cell">{kindName(t.type)}</Table.Cell>
 						<Table.Cell class="hidden md:table-cell">{t.zone || '—'}</Table.Cell>
-						<Table.Cell class="hidden md:table-cell">{t.status === 'active' ? profileName(t) : '—'}</Table.Cell>
+						{#if group !== 'config'}<Table.Cell class="hidden md:table-cell">{t.status === 'active' ? profileName(t) : '—'}</Table.Cell>{/if}
 						<Table.Cell class="min-w-36 whitespace-normal">
 							{#if t.status === 'blocked'}
 								<span class="inline-flex items-center gap-2 rounded-full bg-destructive/10 px-2.5 py-1 font-semibold text-destructive">{statusName('blocked')}</span>
@@ -347,7 +385,51 @@
 			</Table.Body>
 		</Table.Root>
 	</div>
+{/snippet}
+
+<section aria-labelledby="fleet" class="grid gap-4">
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+		<h2 id="fleet" class="text-lg font-bold">{m.terminals_park({ count: sorted.length })}</h2>
+		<ToggleGroup.Root type="single" variant="outline" value={group} onValueChange={(v) => (group = v || 'config')} aria-label={m.terminals_group()}>
+			<ToggleGroup.Item value="config">{m.group_config()}</ToggleGroup.Item>
+			<ToggleGroup.Item value="room">{m.group_room()}</ToggleGroup.Item>
+			<ToggleGroup.Item value="none">{m.group_none()}</ToggleGroup.Item>
+		</ToggleGroup.Root>
+	</div>
+	{#each groups as g, i (g.key)}
+		{#if g.label}
+			<section aria-labelledby="fleet-{i}" class="grid gap-2">
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<h3 id="fleet-{i}" class="text-base font-bold">
+						{g.label}{#if g.config?.id === DEFAULT_PROFILE}<span class="font-normal text-muted-foreground">{' · '}{m.terminal_profile_default().toLowerCase()}</span>{/if}
+						{#if !g.config}<span class="font-normal text-muted-foreground">({g.rows.length})</span>{/if}
+					</h3>
+					{#if g.config}
+						{@const c = g.config}
+						<p class="text-muted-foreground">{configFacts(c)}</p>
+						<span class="ml-auto flex gap-2">
+							<Button variant="outline" size="sm" onclick={() => dialogs?.edit(c)}>{m.terminal_edit()}<span class="sr-only"> {c.name}</span></Button>
+							{#if c.id !== DEFAULT_PROFILE}
+								<Button variant="outline" size="sm" class="border-destructive text-destructive" onclick={() => dialogs?.remove(c)}>{m.profiles_delete()}<span class="sr-only"> {c.name}</span></Button>
+							{/if}
+						</span>
+					{/if}
+				</div>
+				{#if g.rows.length}{@render fleet(g.rows)}{:else}<p class="text-muted-foreground">{m.terminals_config_empty()}</p>{/if}
+			</section>
+		{:else}
+			{@render fleet(g.rows)}
+		{/if}
+	{/each}
+	{#if group === 'config' && unused.length && !showEmpty}
+		<p class="text-muted-foreground">
+			{m.terminals_config_unused({ names: unused.map((p) => p.name).join(', ') })}
+			<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base underline" onclick={() => (showEmpty = true)}>{m.people_levels_show()}</Button>
+		</p>
+	{/if}
 </section>
+
+<TerminalProfiles bind:this={dialogs} {themes} changed={async (done) => { status = done; await load(); }} />
 
 <section aria-labelledby="revoke" class="flex flex-wrap items-center gap-4 rounded-xl border border-destructive bg-card px-5 py-4">
 	<div class="grid flex-[1_1_22rem] gap-1">

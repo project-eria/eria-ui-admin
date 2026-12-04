@@ -1,27 +1,27 @@
 <script lang="ts">
-	// Profiles (admin session, design screen 8 of lot 21), kept by auth: who
-	// may sign in, with which level (0 = administration, with a passphrase; 1
-	// to 8 with a 4-digit PIN, AUTH-DESIGN §2.1, §3.3). Adding and editing in a
-	// Dialog, deleting from the row menu with a confirmation. The grants of a
-	// person (§2.6, step 4d) in ProfileGrants.
+	// People (admin session), kept by auth: who may sign in, grouped by level
+	// (0 = administration, with a passphrase; 1 to 9 with a 4-digit PIN,
+	// AUTH-DESIGN §2.1, §3.3). A level says what it opens at home and is named
+	// in place (the names are display only: tokens and rules carry the number).
+	// Adding and editing in a Dialog, deleting from the row menu with a
+	// confirmation. The grants of a person (§2.6, step 4d) in ProfileGrants.
 	import { onMount, tick } from 'svelte';
 	import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
 	import PlusIcon from '@lucide/svelte/icons/plus';
-	import LayersIcon from '@lucide/svelte/icons/layers';
+	import PencilIcon from '@lucide/svelte/icons/pencil';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Field from '#lib/components/ui/field/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import PinField from '#lib/PinField.svelte';
 	import ProfileGrants from './ProfileGrants.svelte';
 	import { client, type PersonGrant, type Profile, type ThingRights } from '#lib/client/eria.ts';
 	import { day, initials, levelLabel } from '#lib/time.ts';
-	import { setLevelNames } from '#lib/levels.svelte.ts';
+	import { levelNames, setLevelNames } from '#lib/levels.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
@@ -50,6 +50,34 @@
 			.filter((e) => e && e < Date.now() / 1000 + 30 * 86400)
 			.sort()[0];
 
+
+	// The levels shown: those with somebody, every one once asked.
+	let showEmpty = $state(false);
+	// Level 9 too: no person is given it here, but it has a name and rules.
+	const named = [...levels, 9];
+	const shown = $derived(named.filter((l) => showEmpty || profiles.some((p) => (p.level ?? 9) === l)));
+	const unused = $derived(named.filter((l) => !profiles.some((p) => (p.level ?? 9) === l)));
+	// What a level opens at home: the functions whose rule in force lets it in
+	// (a rule's figure is the highest level let in, 0 nobody; no rule: closed).
+	const functions = $derived(things.filter((t) => t.adopted).flatMap((t) => t.functions.map((key) => t.effective?.[key] ?? t.rules[key] ?? t.defaults[key])));
+	const opened = (level: number) => functions.filter((r) => r && r.l[0] !== 0 && level <= r.l[0]).length;
+
+	// The level being named, and its draft.
+	let naming = $state<number | null>(null);
+	let levelName = $state('');
+	async function rename(e: SubmitEvent) {
+		e.preventDefault();
+		const list = named.filter((l) => l > 0).map((l) => ({ level: l, name: (l === naming ? levelName : (levelNames[l] ?? '')).trim() })).filter((l) => l.name);
+		try {
+			await client.adminCall('PUT', '/v1/config/levels', list);
+			setLevelNames(list);
+			status = m.levels_saved();
+			error = '';
+			naming = null;
+		} catch (err) {
+			error = m.levels_failed({ detail: detail(err) });
+		}
+	}
 
 	async function reload() {
 		try {
@@ -104,63 +132,89 @@
 </script>
 
 <PageHeader title={m.nav_profiles()} intro={m.profiles_intro()}>
-	<Button variant="outline" href="/profiles/levels"><LayersIcon />{m.levels_open()}</Button>
 	<Button onclick={() => open()}><PlusIcon />{m.profile_add()}</Button>
 </PageHeader>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
-<div class="overflow-x-auto rounded-lg border bg-card">
-	<Table.Root>
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>{m.profile_col()}</Table.Head>
-				<Table.Head>{m.profile_level()}</Table.Head>
-				<Table.Head>{m.grants_col()}</Table.Head>
-				<Table.Head><span class="sr-only">{m.coordinator_actions()}</span></Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each profiles as p (p.id)}
-				<Table.Row>
-					<Table.Head scope="row">
-						<span class="flex items-center gap-2">
-							<Avatar.Root class="size-8"><Avatar.Fallback aria-hidden="true">{initials(p.name)}</Avatar.Fallback></Avatar.Root>
-							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => open(p)}>{p.name}</Button>
-						</span>
-					</Table.Head>
-					<Table.Cell>{levelLabel(p.level ?? 9)}</Table.Cell>
-					<Table.Cell>
-						{#if p.level === 0}
-							<span class="text-muted-foreground">{m.grants_admin()}</span>
-						{:else}
-							{@const n = active(p).length}
-							{@const when = soon(p)}
-							<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => (granting = p)} aria-label={m.grants_of({ name: p.name })}>
-								{n ? m.grants_count({ count: n }) : m.grants_give_short()}
-							</Button>
-							{#if when}<span class="ml-2 inline-flex rounded-full bg-warning/10 px-2.5 py-0.5 text-sm font-semibold text-warning">{m.grants_soon({ when: day(when) })}</span>{/if}
-						{/if}
-					</Table.Cell>
-					<Table.Cell class="text-right">
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger>
-								{#snippet child({ props })}
-									<Button {...props} variant="ghost" size="icon" aria-label={m.profile_actions({ name: p.name })}><EllipsisIcon /></Button>
-								{/snippet}
-							</DropdownMenu.Trigger>
-							<DropdownMenu.Content align="end">
-								<DropdownMenu.Item onSelect={() => open(p)}>{m.terminal_edit()}</DropdownMenu.Item>
-								{#if p.level !== 0}<DropdownMenu.Item onSelect={() => (granting = p)}>{m.grants_menu()}</DropdownMenu.Item>{/if}
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = p)}>{m.profile_delete()}</DropdownMenu.Item>
-							</DropdownMenu.Content>
-						</DropdownMenu.Root>
-					</Table.Cell>
-				</Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
+<div class="grid gap-6">
+	{#each shown as l (l)}
+		{@const people = profiles.filter((p) => (p.level ?? 9) === l)}
+		<section aria-labelledby="lvl-{l}" class="grid gap-2">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				{#if naming === l}
+					<form onsubmit={rename} class="flex flex-wrap items-center gap-2">
+						<span class="text-lg text-muted-foreground tabular-nums" aria-hidden="true">{l}</span>
+						<Input id="level-name" bind:value={levelName} maxlength={32} autocomplete="off" class="w-56" aria-label={m.levels_name_of({ level: l })} aria-describedby="level-name-help" />
+						<Button type="submit">{m.profile_save()}</Button>
+						<Button type="button" variant="outline" onclick={() => (naming = null)}>{m.edit_cancel()}</Button>
+						<p id="level-name-help" class="basis-full text-sm text-muted-foreground">{m.levels_empty()}</p>
+					</form>
+				{:else}
+					<h2 id="lvl-{l}" class="text-lg font-bold">
+						{#if l === 0}{m.level_admin()}{:else}<span class="font-normal text-muted-foreground tabular-nums">{l}</span>{#if levelNames[l]}<span class="font-normal text-muted-foreground" aria-hidden="true">{' · '}</span>{levelNames[l]}{/if}{/if}
+					</h2>
+					{#if l !== 0}
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.levels_name_of({ level: l })}
+							onclick={async () => {
+								naming = l;
+								levelName = levelNames[l] ?? '';
+								await tick();
+								document.getElementById('level-name')?.focus();
+							}}><PencilIcon /></Button
+						>
+					{/if}
+					<p class="ml-auto text-muted-foreground">
+						{#if l === 0}{m.people_admin_can()}{:else if functions.length}{m.people_level_can({ count: opened(l), total: functions.length })}{' · '}<a href="/things/simulator" class="underline underline-offset-4">{m.people_level_check()}</a>{/if}
+					</p>
+				{/if}
+			</div>
+			{#if people.length}
+				<ul class="divide-y rounded-xl border bg-card">
+					{#each people as p (p.id)}
+						{@const n = active(p).length}
+						{@const when = soon(p)}
+						<li class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 pr-2 pl-4">
+							<Avatar.Root class="size-9"><Avatar.Fallback aria-hidden="true">{initials(p.name)}</Avatar.Fallback></Avatar.Root>
+							<Button variant="link" class="h-auto min-h-(--control-h) flex-1 justify-start p-0 text-base font-semibold underline" onclick={() => open(p)}>{p.name}</Button>
+							{#if l !== 0}
+								<span>
+									<Button variant="link" class={['h-auto min-h-(--control-h) p-0 text-base underline', n ? 'font-semibold' : 'font-normal text-muted-foreground']} onclick={() => (granting = p)} aria-label={m.grants_of({ name: p.name })}>
+										{n ? m.grants_count({ count: n }) : m.grants_give_short()}
+									</Button>
+									{#if when}<span class="ml-2 inline-flex rounded-lg bg-warning/10 px-2.5 py-0.5 text-sm font-semibold text-warning">{m.grants_soon({ when: day(when) })}</span>{/if}
+								</span>
+							{/if}
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button {...props} variant="ghost" size="icon" aria-label={m.profile_actions({ name: p.name })}><EllipsisIcon /></Button>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content align="end">
+									<DropdownMenu.Item onSelect={() => open(p)}>{m.terminal_edit()}</DropdownMenu.Item>
+									{#if l !== 0}<DropdownMenu.Item onSelect={() => (granting = p)}>{m.grants_menu()}</DropdownMenu.Item>{/if}
+									<DropdownMenu.Separator />
+									<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = p)}>{m.profile_delete()}</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="text-muted-foreground">{m.people_level_empty()}</p>
+			{/if}
+		</section>
+	{/each}
+	{#if unused.length && !showEmpty}
+		<p class="text-muted-foreground">
+			{m.people_levels_unused({ levels: unused.map(levelLabel).join(', ') })}
+			<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base underline" onclick={() => (showEmpty = true)}>{m.people_levels_show()}</Button>
+		</p>
+	{/if}
 </div>
 
 <Dialog.Root open={editing !== null} onOpenChange={(o) => !o && (editing = null)}>

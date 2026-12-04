@@ -285,7 +285,7 @@
 				<ul class="grid gap-x-6 gap-y-2 pb-3 sm:grid-cols-2">
 					{#each x.things as id (id)}
 						<li class="flex flex-wrap items-center gap-2">
-							<a href="/rights?thing={encodeURIComponent(id)}" class="underline underline-offset-4">{nameOf(id)}</a>
+							<a href="/things/{encodeURIComponent(id)}?tab=rights" class="underline underline-offset-4">{nameOf(id)}</a>
 							{#if owners.includes(id)}<Badge variant="outline" class="border-warning text-warning">{m.models_own()}</Badge>{/if}
 						</li>
 					{/each}
