@@ -27,6 +27,12 @@ export interface Names {
 }
 
 export interface Described {
+	/** True: `what` is a verb phrase said after `who` ("Léo opens a session").
+	 * False: `what` stands alone ("Person created"), and `who` is only shown
+	 * when the line names somebody. */
+	verb: boolean;
+	/** The line names who did it (else `who` is only the one that noted it). */
+	named: boolean;
 	who: string;
 	where: string;
 	what: string;
@@ -39,6 +45,17 @@ export interface Described {
 
 type Says = (p?: Record<string, string>) => string;
 const say = (key: string): Says | undefined => (m as unknown as Record<string, Says>)[key];
+
+// The types auth and the Things write with their actor: said as verb phrases.
+const verbs = ['session.', 'secret.fail', 'admin.', 'token.', 'proof.', 'relay.', 'guard.', 'revocation.ack'];
+const isVerb = (type: string) => verbs.some((p) => type === p || (p.endsWith('.') && type.startsWith(p)));
+
+/** A described line in one sentence: "Léo uses « open » on Garage door", "Person created". */
+export function sentence(d: Described): string {
+	const on = d.on ? ` ${m.journal_sentence_on({ name: d.on })}` : '';
+	if (d.verb) return `${d.who} ${d.what}${on}`;
+	return `${d.named ? `${d.who} · ` : ''}${d.what}${d.on ? ` — ${d.on}` : ''}`;
+}
 
 /** A subject, object or source by its record's name. */
 export function nameOf(id: string | undefined, n: Names): string {
@@ -80,6 +97,8 @@ export function describe(l: JournalLine, n: Names): Described {
 	if (words.includes('outside')) where = [where, m.journal_outside()].filter(Boolean).join(', ');
 	const on = thingLine && l.type !== 'guard.mode' && l.object && !l.object.startsWith('term:') ? nameOf(l.object, n) : '';
 	return {
+		verb: isVerb(l.type),
+		named: !!subject,
 		who: subject || (l.result === 'denied' ? m.journal_unknown() : nameOf(l.source, n)),
 		where,
 		what: shown,

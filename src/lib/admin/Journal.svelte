@@ -20,7 +20,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { client, type JournalLine } from '#lib/client/eria.ts';
-	import { describe, describeEvent, kindOf, sessionOf, type Kind, type Names } from '#lib/journal.ts';
+	import { describe, describeEvent, kindOf, sentence, sessionOf, type Kind, type Names } from '#lib/journal.ts';
 	import { act, coordinator, follow } from './coordinator/coordinator.svelte.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -57,22 +57,24 @@
 	}
 
 	// One row whatever its journal: auth's line (it opens a detail) or a coordinator event.
-	type Row = { key: string; at: number; who: string; what: string; on: string; where: string; trouble: '' | 'refused' | 'failed'; why: string; kind: Kind; line?: JournalLine };
+	type Row = { key: string; at: number; who: string; what: string; where: string; trouble: '' | 'refused' | 'failed'; why: string; kind: Kind; line?: JournalLine };
 	const all = $derived<Row[]>(
 		[
 			...lines.map((line): Row => {
 				const d = describe(line, names);
-				return { key: `a${line.id}`, at: line.at, who: d.who, what: d.what, on: d.on, where: d.where, trouble: d.refused ? 'refused' : '', why: d.why, kind: kindOf(line.type), line };
+				// The actor in bold when the line names one, then the rest of its sentence.
+				const lead = d.verb || d.named ? d.who : '';
+				return { key: `a${line.id}`, at: line.at, who: lead, what: lead ? sentence(d).slice(lead.length) : sentence(d), where: d.where, trouble: d.refused ? 'refused' : '', why: d.why, kind: kindOf(line.type), line };
 			}),
 			...coordinator.events
 				.map((ev, i) => ({ ev, i, at: Date.parse(ev.time) / 1000 }))
 				.filter(({ at }) => iso(new Date(at * 1000)) === dayValue)
 				.map(({ ev, i, at }): Row => {
 					const d = describeEvent(ev.event, ev.subject);
-					return { key: `c${i}${ev.time}`, at, who: d.who, what: d.what, on: '', where: '', trouble: d.failed ? 'failed' : '', why: '', kind: 'software' };
+					return { key: `c${i}${ev.time}`, at, who: d.who, what: ` ${d.what}`, where: '', trouble: d.failed ? 'failed' : '', why: '', kind: 'software' };
 				})
 		]
-			.filter((r) => !search.trim() || [r.who, r.where, r.on, r.what].some((t) => t.toLowerCase().includes(search.trim().toLowerCase())))
+			.filter((r) => !search.trim() || [r.who, r.where, r.what].some((t) => t.toLowerCase().includes(search.trim().toLowerCase())))
 			// Newest first, as the admin looks for what just happened.
 			.sort((a, b) => b.at - a.at)
 	);
@@ -169,7 +171,7 @@
 </ToggleGroup.Root>
 <p class="sr-only" aria-live="polite">{m.journal_count({ count: rows.length })}</p>
 
-{#snippet said(r: Row)}<span class="font-semibold">{r.who}</span>{' · '}{r.what}{#if r.on}{' — '}{r.on}{/if}{/snippet}
+{#snippet said(r: Row)}{#if r.who}<span class="font-semibold">{r.who}</span>{/if}{r.what}{/snippet}
 
 {#if rows.length === 0}
 	<p class="rounded-xl border bg-card p-6 text-muted-foreground">{m.journal_none()}</p>
@@ -220,7 +222,7 @@
 			{@const d = describe(shown, names)}
 			<Dialog.Header>
 				{#if d.refused}<span class="w-fit rounded-lg bg-destructive/10 px-2.5 py-0.5 text-sm font-semibold text-destructive">{m.journal_refused()}</span>{/if}
-				<Dialog.Title class="text-xl">{d.who} · {d.what}</Dialog.Title>
+				<Dialog.Title class="text-xl">{sentence(d)}</Dialog.Title>
 				<Dialog.Description>{new Date(shown.at * 1000).toLocaleString(getLocale(), { dateStyle: 'full', timeStyle: 'medium' })}</Dialog.Description>
 			</Dialog.Header>
 			<dl class="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border p-4">
@@ -239,7 +241,7 @@
 							{@const s = describe(l, names)}
 							<li class="grid grid-cols-[4rem_minmax(0,1fr)] gap-3 px-4 py-2.5 {l.id === shown.id ? 'bg-muted font-bold' : ''}">
 								<span class="tabular-nums text-muted-foreground">{time(l.at)}</span>
-								<span>{s.what}{s.on ? ` — ${s.on}` : ''}{s.refused ? ` — ${m.journal_refused().toLowerCase()}` : ''}{l.id === shown.id ? ` ${m.journal_this_line()}` : ''}</span>
+								<span>{sentence(s)}{s.refused ? ` — ${m.journal_refused().toLowerCase()}` : ''}{l.id === shown.id ? ` ${m.journal_this_line()}` : ''}</span>
 							</li>
 						{/each}
 					</ol>

@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from 'vitest';
 import type { JournalLine } from './client/eria.ts';
-import { describe, describeEvent, kindOf, sessionOf, sortOf, why, type Names } from './journal.ts';
+import { describe, describeEvent, sentence, kindOf, sessionOf, sortOf, why, type Names } from './journal.ts';
 
 const names: Names = {
 	people: { 'profil:3': 'Léo' },
@@ -13,7 +13,12 @@ const line = (l: Partial<JournalLine>): JournalLine => ({ id: 1, at: 0, source: 
 suite('journal', () => {
 	it('says a Thing refusal by names, never the technical terms', () => {
 		const d = describe(line({ source: 'app:a4', type: 'guard.denied', subject: 'profil:3', object: 'urn:eria:garage:1', result: 'denied', reason: 'step 7', detail: 'action open', jti: 's7.2' }), names);
-		expect(d).toMatchObject({ who: 'Léo', where: '', what: 'open', on: 'Porte du garage', by: 'eria-a37e7c', refused: true });
+		expect(d).toMatchObject({ who: 'Léo', where: '', on: 'Porte du garage', by: 'eria-a37e7c', refused: true, verb: true });
+		expect(d.what).toContain('open');
+		// One sentence: the person, the function, the Thing.
+		expect(sentence(d)).toMatch(/^Léo .*open.* Porte du garage$/);
+		// A line auth notes without its actor stands alone.
+		expect(sentence(describe(line({ type: 'profile.create' }), names))).not.toContain('·');
 		expect(d.why).not.toContain('step');
 	});
 	it('names a session by its screen, an unknown refusal by « Inconnu »', () => {

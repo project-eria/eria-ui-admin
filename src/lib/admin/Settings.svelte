@@ -21,12 +21,20 @@
 
 	let displayOpen = $state(false);
 	let lastBackup = $state(0);
+	// The app's releases, newest first: the one offered is the highest published.
+	let releases = $state<{ version: string; published?: boolean }[] | null>(null);
+	const offered = $derived(releases?.find((v) => v.published)?.version);
+	const newest = $derived(releases?.[0]?.version);
 	// Once the session is known (it comes after the page on a reload).
 	$effect(() => {
 		if (!app.admin) return;
 		client
 			.coordinatorRead('activation')
 			.then((h) => (lastBackup = (h as { lastBackup?: number } | null)?.lastBackup ?? 0))
+			.catch(() => {});
+		client
+			.coordinatorAction('readAppReleases')
+			.then((out) => (releases = (out as { versions: typeof releases }).versions ?? []))
 			.catch(() => {});
 		return follow();
 	});
@@ -59,7 +67,13 @@
 			go: m.settings_open(),
 			href: page('devices')
 		},
-		{ name: m.settings_releases(), now: m.settings_releases_now(), go: m.settings_open(), href: page('app') },
+		{
+			name: m.settings_releases(),
+			now: releases === null ? m.settings_releases_now() : offered ? m.settings_releases_offered({ version: offered }) : m.settings_releases_none(),
+			alert: newest && newest !== offered ? m.settings_releases_newer({ version: newest }) : undefined,
+			go: m.settings_open(),
+			href: page('app')
+		},
 		{ name: m.settings_backup(), now: lastBackup ? m.settings_backup_now({ when: ago(lastBackup) }) : m.settings_backup_none(), go: m.settings_open(), href: page('activation') }
 	]);
 

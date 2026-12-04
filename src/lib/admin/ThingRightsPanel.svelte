@@ -21,6 +21,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, type AppRecord, type GroupRights, type ModelRights, type Rule, type ThingRights } from '#lib/client/eria.ts';
+	import AcceptModels from './AcceptModels.svelte';
 	import { covered, functionLabel, functionVerb, grantLabel, splitKey } from '#lib/grants.ts';
 	import { follow, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -158,14 +159,43 @@
 		return stop;
 	});
 
-	async function act(run: () => Promise<void>, done: string) {
+	// What « Annuler » would run: the rule as it was before the last change.
+	// A change here is in force at once (auth applies it), so each one can be
+	// taken back from its confirmation.
+	let undo = $state<(() => Promise<void>) | null>(null);
+	async function act(run: () => Promise<void>, done: string, back: (() => Promise<void>) | null = null): Promise<boolean> {
 		try {
 			await run();
 			status = done;
+			error = '';
+			undo = back;
 			await load();
+			return true;
 		} catch (e) {
+			status = '';
+			undo = null;
 			error = m.rights_failed({ detail: detail(e) });
+			return false;
 		}
+	}
+	const takeBack = () => undo && act(undo, m.rights_undone());
+	// A list that could not save shows what is in force again, not the choice refused.
+	const orRevert = (el: HTMLSelectElement, was: string) => (ok: boolean) => void (ok || (el.value = was));
+
+	// The levels offered: those with a name, the one in force, nobody and 9
+	// (critique F9: nine bare figures to choose from). All of them while no level is named.
+	const offered = (current: number) => {
+		const named = [1, 2, 3, 4, 5, 6, 7, 8].filter((l) => levelLabel(l) !== String(l));
+		return named.length ? [...new Set([0, ...named, 9, current])].sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+	};
+	// The rooms given to the other objects, to pick rather than recall.
+	const knownZones = $derived([...new Set(things.flatMap((t) => t.zones ?? []))].sort());
+	let zonesError = $state('');
+	function saveZones(t: ThingRights) {
+		const list = zones.split(',').map((z) => z.trim()).filter(Boolean);
+		const bad = list.find((z) => !ZONE.test(z));
+		zonesError = bad ? m.rights_zone_invalid({ zone: bad }) : list.length > 8 ? m.rights_zones_too_many() : '';
+		if (!zonesError) void act(() => client.setZones(t.id, list), m.rights_zones_saved());
 	}
 
 	function show(t: ThingRights) {
@@ -175,12 +205,20 @@
 		setpointDelay = t.setpointTimeout ? String(t.setpointTimeout) : '';
 	}
 
-	function setLevel(t: ThingRights, key: string, i: number, value: number) {
+	// The rule to put back: the admin's own (or the state's), else none (its model's again).
+	function previous(t: ThingRights, key: string): Rule | null {
+		const r = ruleOf(t, key);
+		return (shownState ? r.source === 'state' : r.source === 'admin') ? (structuredClone($state.snapshot(r.rule)) as Rule) : null;
+	}
+	function setLevel(t: ThingRights, key: string, i: number, el: HTMLSelectElement) {
+		const before = previous(t, key);
+		const state = shownState;
 		const rule = structuredClone($state.snapshot(ruleOf(t, key).rule)) as Rule;
-		rule.l[i] = value;
+		const was = String(rule.l[i]);
+		rule.l[i] = Number(el.value);
 		if (shownState) delete rule.c;
 		else if (isCommand(key) && !rule.c) rule.c = 'never';
-		void act(() => client.setRule(t.id, key, rule, shownState), m.rights_saved({ name: functionLabel(key) }));
+		void act(() => client.setRule(t.id, key, rule, state), m.rights_saved({ name: functionLabel(key) }), () => client.setRule(t.id, key, before, state)).then(orRevert(el, was));
 	}
 	// Groups of functions (AUTH-DESIGN §2.4): declared by the app, ruled at
 	// once or function by function; a function new in a group set waits.
@@ -190,49 +228,19 @@
 	const loose = (t: ThingRights) => t.functions.filter((k) => !grouped(t).has(k));
 	const typesChanged = (t: ThingRights) => t.types.join() !== t.seenTypes.join();
 
-	// Accepting the models a device announces (adopt again): the functions
-	// without an own rule whose default changes, from → to.
-	const NONE_RULE: Rule = { l: [0, 0, 0] };
-	function modelChanges(t: ThingRights) {
-		return t.functions
-			.filter((k) => !t.rules[k])
-			.map((k) => ({ key: k, from: t.defaults[k] ?? NONE_RULE, to: t.seenDefaults?.[k] ?? NONE_RULE }))
-			.filter((c) => JSON.stringify(c.from.l) !== JSON.stringify(c.to.l) || (c.from.c ?? '') !== (c.to.c ?? ''));
-	}
-	// Grouped for several devices: one line per function and change.
-	function changeLines(list: ThingRights[]) {
-		const lines = new Map<string, { key: string; from: Rule; to: Rule; n: number }>();
-		for (const t of list)
-			for (const c of modelChanges(t)) {
-				const id = JSON.stringify([c.key, c.from, c.to]);
-				const line = lines.get(id) ?? { ...c, n: 0 };
-				line.n++;
-				lines.set(id, line);
-			}
-		return [...lines.values()].sort((a, b) => a.key.localeCompare(b.key));
-	}
-	const ruleLine = (r: Rule) => (r.l.every((l) => l === 0) ? m.rights_nobody() : r.l.map(levelText).join(' · '));
-	// An auth before 0.2.12 gives no preview: never accept blind.
-	const noPreview = (list: ThingRights[]) => list.some((t) => t.seenDefaults === undefined);
+	// Accepting the models a device announces (adopt again), in AcceptModels.
 	let accepting = $state<ThingRights[] | null>(null);
-	async function acceptModels() {
-		const list = accepting!;
-		accepting = null;
-		await act(async () => {
-			for (const t of list) await client.adoptThing(t.id);
-		}, m.rights_models_accepted({ n: list.length }));
-		if (open && list.some((t) => t.id === open!.id)) open = things.find((t) => t.id === open!.id) ?? null;
-	}
 
 	const ruleText = (r: Rule) => r.l.map(levelText).join(' · ');
 	const groupCommand = (g: GroupRights) => isCommand(g.functions[0]);
 
-	function setGroup(t: ThingRights, g: GroupRights, change: (r: Rule) => void) {
+	function setGroup(t: ThingRights, g: GroupRights, el: HTMLSelectElement, was: string, change: (r: Rule) => void) {
+		const before = g.rule ? (structuredClone($state.snapshot(g.rule)) as Rule) : null;
 		const rule = structuredClone($state.snapshot(g.rule ?? { l: [0, 0, 0] })) as Rule;
 		change(rule);
 		if (groupCommand(g) && !rule.c) rule.c = 'never';
 		const lowered = clamp(rule);
-		void act(() => client.setGroupRule(t.id, g.id, rule), lowered ? m.rights_clamped({ name: g.title }) : m.rights_group_saved({ name: g.title }));
+		void act(() => client.setGroupRule(t.id, g.id, rule), lowered ? m.rights_clamped({ name: g.title }) : m.rights_group_saved({ name: g.title }), before && (() => client.setGroupRule(t.id, g.id, before))).then(orRevert(el, was));
 	}
 
 	// Back to a group: the most common rule, the others named before they change.
@@ -274,11 +282,13 @@
 		r.l = l;
 		return true;
 	}
-	function setConfirm(t: ThingRights, key: string, c: Rule['c']) {
+	function setConfirm(t: ThingRights, key: string, el: HTMLSelectElement) {
+		const before = previous(t, key);
 		const rule = structuredClone($state.snapshot(ruleOf(t, key).rule)) as Rule;
-		rule.c = c;
+		const was = rule.c ?? 'never';
+		rule.c = el.value as Rule['c'];
 		const lowered = clamp(rule);
-		void act(() => client.setRule(t.id, key, rule), lowered ? m.rights_clamped({ name: functionLabel(key) }) : m.rights_saved({ name: functionLabel(key) }));
+		void act(() => client.setRule(t.id, key, rule), lowered ? m.rights_clamped({ name: functionLabel(key) }) : m.rights_saved({ name: functionLabel(key) }), () => client.setRule(t.id, key, before)).then(orRevert(el, was));
 	}
 
 </script>
@@ -315,33 +325,32 @@
 
 {#snippet fnRow(t: ThingRights, key: string, indent = false)}
 	{@const r = ruleOf(t, key)}
-	<Table.Row>
-		<Table.Head scope="row" class={indent ? 'pl-10' : ''}>
+	<Table.Row role="row">
+		<Table.Head role="rowheader" scope="row" class={['min-w-40 whitespace-normal', indent && 'md:pl-10']}>
 			<span class="grid">
 				<span class="font-semibold">{functionLabel(key)}</span>
-				<span class="text-sm text-muted-foreground">
-					{originLabel(t, key, r.source)}
-				</span>
-				{#if confirmed(r.rule)}<span class="text-sm text-muted-foreground">{m.rights_confirmed_hint()}</span>{/if}
+				<span class="text-sm font-normal text-muted-foreground">{originLabel(t, key, r.source)}</span>
 			</span>
 		</Table.Head>
 		{#each places as p, i (p)}
-			<Table.Cell>
-				<NativeSelect.Root aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, Number(e.currentTarget.value))}>
-					{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(r.rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
+			<Table.Cell role="cell">
+				<span class="mb-1 block text-sm text-muted-foreground md:hidden" aria-hidden="true">{p()}</span>
+				<NativeSelect.Root class="w-full" aria-label={`${functionLabel(key)}, ${p()}`} value={String(r.rule.l[i])} onchange={(e) => setLevel(t, key, i, e.currentTarget)}>
+					{#each offered(r.rule.l[i]) as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(r.rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
 				</NativeSelect.Root>
 			</Table.Cell>
 		{/each}
 		{#if !shownState}
-			<Table.Cell>
+			<Table.Cell role="cell" class={isCommand(key) ? '' : 'max-md:hidden'}>
 				{#if isCommand(key)}
-					<NativeSelect.Root aria-label={`${functionLabel(key)}, ${m.rights_confirm()}`} value={r.rule.c ?? 'never'} onchange={(e) => setConfirm(t, key, e.currentTarget.value as Rule['c'])}>
+					<span class="mb-1 block text-sm text-muted-foreground md:hidden" aria-hidden="true">{m.rights_confirm()}</span>
+					<NativeSelect.Root class="w-full" aria-label={`${functionLabel(key)}, ${m.rights_confirm()}`} value={r.rule.c ?? 'never'} onchange={(e) => setConfirm(t, key, e.currentTarget)}>
 						{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
 					</NativeSelect.Root>
 				{:else}—{/if}
 			</Table.Cell>
 		{/if}
-		<Table.Cell>
+		<Table.Cell role="cell" class={(shownState ? r.source === 'state' : r.source === 'admin') ? '' : 'max-md:hidden'}>
 			{#if (shownState ? r.source === 'state' : r.source === 'admin')}
 				<Button variant="ghost" size="sm" onclick={() => act(() => client.setRule(t.id, key, null, shownState), m.rights_reset_done({ name: functionLabel(key) }))}>
 					{!shownState && modelOf(t, key) ? m.rights_follow_model() : m.rights_reset()}<span class="sr-only"> {functionLabel(key)}</span>
@@ -355,16 +364,17 @@
 	<div><Button variant="outline" href="/things/simulator?thing={encodeURIComponent(t.id)}">{m.rights_sim_thing()}</Button></div>
 	{#if typesChanged(t)}
 		<div class="grid gap-2 rounded-lg bg-warning/10 px-4 py-3">
-			<p>{m.rights_models_announced({ seen: t.seenTypes.join(', ') || m.rights_no_type(), adopted: t.types.join(', ') || m.rights_no_type() })}</p>
+			<p>{m.rights_models_announced({ seen: t.seenTypes.join(', ') || m.rights_none_short(), adopted: t.types.join(', ') || m.rights_none_short() })}</p>
 			<div><Button variant="outline" onclick={() => (accepting = [t])}>{m.rights_models_accept()}</Button></div>
 		</div>
 	{/if}
 	<div class="grid gap-4">
-		<form class="flex flex-wrap items-end gap-2" onsubmit={(e) => { e.preventDefault(); void act(() => client.setZones(t.id, zones.split(',').map((z) => z.trim()).filter(Boolean)), m.rights_zones_saved()); }}>
-			<Field.Field class="min-w-60 flex-1">
+		<form class="flex flex-wrap items-end gap-2" novalidate onsubmit={(e) => { e.preventDefault(); saveZones(t); }}>
+			<Field.Field class="min-w-60 flex-1" data-invalid={zonesError ? true : undefined}>
 				<Field.Label for="r-zones">{m.rights_zones()}</Field.Label>
-				<Input id="r-zones" bind:value={zones} aria-describedby="r-zones-help" autocomplete="off" />
-				<Field.Description id="r-zones-help">{m.rights_zones_help()}</Field.Description>
+				<Input id="r-zones" bind:value={zones} aria-describedby="r-zones-help r-zones-error" aria-invalid={zonesError ? 'true' : undefined} autocomplete="off" />
+				<Field.Description id="r-zones-help">{m.rights_zones_help()}{#if knownZones.length}{' '}{m.rights_zones_known({ zones: knownZones.join(', ') })}{/if}</Field.Description>
+				<p id="r-zones-error" role="alert" class="font-semibold text-destructive empty:hidden">{zonesError}</p>
 			</Field.Field>
 			<Button type="submit" variant="outline">{m.profile_save()}</Button>
 		</form>
@@ -384,24 +394,25 @@
 			</NativeSelect.Root>
 			<Field.Description id="r-state-help">{shownState ? m.rights_state_help() : m.rights_normal_help()}</Field.Description>
 		</Field.Field>
-		<div class="overflow-x-auto rounded-xl border bg-card">
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{m.rights_function()}</Table.Head>
-						{#each places as p (p)}<Table.Head>{p()}</Table.Head>{/each}
-						{#if !shownState}<Table.Head>{m.rights_confirm()}</Table.Head>{/if}
-						<Table.Head>{#if t.groups?.length && !shownState}{m.rights_group_mode()}{:else}<span class="sr-only">{m.coordinator_actions()}</span>{/if}</Table.Head>
+		<p class="max-w-prose">{m.rights_matrix_help()}</p>
+		<div class="rights-matrix overflow-x-auto rounded-xl border bg-card">
+			<Table.Root role="table">
+				<Table.Header role="rowgroup">
+					<Table.Row role="row">
+						<Table.Head role="columnheader">{m.rights_function()}</Table.Head>
+						{#each places as p (p)}<Table.Head role="columnheader">{p()}</Table.Head>{/each}
+						{#if !shownState}<Table.Head role="columnheader">{m.rights_confirm()}</Table.Head>{/if}
+						<Table.Head role="columnheader">{#if t.groups?.length && !shownState}{m.rights_group_mode()}{:else}<span class="sr-only">{m.coordinator_actions()}</span>{/if}</Table.Head>
 					</Table.Row>
 				</Table.Header>
-				<Table.Body>
+				<Table.Body role="rowgroup">
 					{#if shownState}
 						{#each t.functions as key (key)}{@render fnRow(t, key)}{/each}
 					{:else}
 						{#each t.groups ?? [] as g (g.id)}
 							{@const open_ = expanded[groupKey(t, g)] || g.individual}
-							<Table.Row class="bg-muted/50">
-								<Table.Head scope="row">
+							<Table.Row role="row" class="bg-muted/50">
+								<Table.Head role="rowheader" scope="row" class="whitespace-normal">
 									<button type="button" class="flex min-h-(--control-h) items-center gap-2 text-left" aria-expanded={open_} disabled={g.individual} onclick={() => (expanded[groupKey(t, g)] = !expanded[groupKey(t, g)])}>
 										<ChevronIcon class="size-4 shrink-0 transition-transform {open_ ? 'rotate-90' : ''}" aria-hidden="true" />
 										<span class="grid">
@@ -411,39 +422,42 @@
 									</button>
 								</Table.Head>
 								{#if g.individual || !g.rule}
-									<Table.Cell colspan={4} class="whitespace-normal text-muted-foreground">{m.rights_group_individual_text()}</Table.Cell>
+									<Table.Cell role="cell" colspan={4} class="whitespace-normal text-muted-foreground">{m.rights_group_individual_text()}</Table.Cell>
 								{:else}
 									{@const rule = g.rule}
 									{#each places as p, i (p)}
-										<Table.Cell>
-											<NativeSelect.Root aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => setGroup(t, g, (x) => (x.l[i] = Number(e.currentTarget.value)))}>
-												{#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
+										<Table.Cell role="cell">
+											<span class="mb-1 block text-sm text-muted-foreground md:hidden" aria-hidden="true">{p()}</span>
+											<NativeSelect.Root class="w-full" aria-label={`${g.title}, ${p()}`} value={String(rule.l[i])} onchange={(e) => { const el = e.currentTarget; setGroup(t, g, el, String(rule.l[i]), (x) => (x.l[i] = Number(el.value))); }}>
+												{#each offered(rule.l[i]) as l (l)}<NativeSelect.Option value={String(l)} disabled={capped(rule, i) && l > 8}>{levelOption(l)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
 									{/each}
 									{#if groupCommand(g)}
-										<Table.Cell>
-											<NativeSelect.Root aria-label={`${g.title}, ${m.rights_confirm()}`} value={rule.c ?? 'never'} onchange={(e) => setGroup(t, g, (x) => (x.c = e.currentTarget.value as Rule['c']))}>
+										<Table.Cell role="cell">
+											<span class="mb-1 block text-sm text-muted-foreground md:hidden" aria-hidden="true">{m.rights_confirm()}</span>
+											<NativeSelect.Root class="w-full" aria-label={`${g.title}, ${m.rights_confirm()}`} value={rule.c ?? 'never'} onchange={(e) => { const el = e.currentTarget; setGroup(t, g, el, rule.c ?? 'never', (x) => (x.c = el.value as Rule['c'])); }}>
 												{#each confirms as c (c)}<NativeSelect.Option value={c}>{confirmLabel(c)}</NativeSelect.Option>{/each}
 											</NativeSelect.Root>
 										</Table.Cell>
-									{:else}<Table.Cell>—</Table.Cell>{/if}
+									{:else}<Table.Cell role="cell" class="max-md:hidden">—</Table.Cell>{/if}
 								{/if}
-								<Table.Cell>
-									<NativeSelect.Root aria-label={`${g.title}, ${m.rights_group_mode()}`} value={modeOf(g)} onchange={(e) => setMode(t, g, e.currentTarget.value)}>
+								<Table.Cell role="cell">
+									<span class="mb-1 block text-sm text-muted-foreground md:hidden" aria-hidden="true">{m.rights_group_mode()}</span>
+									<NativeSelect.Root class="w-full" aria-label={`${g.title}, ${m.rights_group_mode()}`} value={modeOf(g)} onchange={(e) => setMode(t, g, e.currentTarget.value)}>
 										<NativeSelect.Option value="group">{m.rights_group_mode_group()}</NativeSelect.Option>
 										<NativeSelect.Option value="individual">{m.rights_group_mode_individual()}</NativeSelect.Option>
 									</NativeSelect.Root>
 								</Table.Cell>
 							</Table.Row>
 							{#if !g.individual && g.rule && g.rule.l.every((l) => l === 0) && !g.pending.length}
-								<Table.Row><Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal text-warning">{m.rights_group_closed({ n: g.functions.length })}</Table.Cell></Table.Row>
+								<Table.Row role="row"><Table.Cell role="cell" colspan={6} class="bg-warning/10 whitespace-normal md:pl-10 text-warning">{m.rights_group_closed({ n: g.functions.length })}</Table.Cell></Table.Row>
 							{/if}
 							{#if !g.individual && g.rule}
 								{#each g.pending as key (key)}
 									{@const own = ruleOf(t, key)}
-									<Table.Row>
-										<Table.Cell colspan={6} class="bg-warning/10 pl-10 whitespace-normal">
+									<Table.Row role="row">
+										<Table.Cell role="cell" colspan={6} class="bg-warning/10 whitespace-normal md:pl-10">
 											<div class="grid gap-2 py-1">
 												<p class="font-bold text-warning">{m.rights_group_new({ name: functionLabel(key) })}</p>
 												<p>{own.source === 'none' ? m.rights_group_new_text() : m.rights_group_new_kept({ rule: ruleText(own.rule) })}</p>
@@ -460,8 +474,8 @@
 								{#if g.individual || !g.rule}
 									{#each g.functions as key (key)}{@render fnRow(t, key, true)}{/each}
 								{:else}
-									<Table.Row>
-										<Table.Cell colspan={6} class="pl-10 whitespace-normal">
+									<Table.Row role="row">
+										<Table.Cell role="cell" colspan={6} class="whitespace-normal md:pl-10">
 											<ul class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 gap-y-1 text-sm">
 												{#each g.functions as key (key)}<li>{splitKey(key).name}</li>{/each}
 											</ul>
@@ -471,7 +485,7 @@
 							{/if}
 						{/each}
 						{#if t.groups?.length && loose(t).length}
-							<Table.Row><Table.Head colspan={6} scope="colgroup" class="pt-4 text-muted-foreground">{m.rights_loose()}</Table.Head></Table.Row>
+							<Table.Row role="row"><Table.Head role="rowheader" colspan={6} scope="colgroup" class="pt-4 text-muted-foreground">{m.rights_loose()}</Table.Head></Table.Row>
 						{/if}
 						{#each loose(t) as key (key)}{@render fnRow(t, key)}{/each}
 					{/if}
@@ -484,10 +498,16 @@
 {/snippet}
 
 <!-- The rights of one object: the « Droits » tab of its sheet. -->
-<p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
-	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
-</p>
-<div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<!-- Stays in view while the page scrolls: the list changed may be far below. -->
+<div class="sticky top-2 z-10 grid gap-2 empty:hidden">
+	<div role="status" class="flex flex-wrap items-center gap-3 rounded-lg border border-success bg-card px-4 py-2 font-semibold text-success shadow-sm empty:hidden">
+		{#if status}
+			<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" /><span class="flex-1">{status}</span>
+			{#if undo}<Button variant="outline" size="sm" onclick={takeBack}>{m.edit_cancel()}</Button>{/if}
+		{/if}
+	</div>
+	<div role="alert" class="rounded-lg border border-destructive bg-card px-4 py-2 font-semibold text-destructive shadow-sm empty:hidden">{#if error}{error}{/if}</div>
+</div>
 
 {#if !loaded}
 	<p class="flex items-center gap-2 text-muted-foreground"><Spinner aria-hidden="true" />{m.rights_loading()}</p>
@@ -537,52 +557,15 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<Dialog.Root open={accepting !== null} onOpenChange={(o) => !o && (accepting = null)}>
-	<Dialog.Content class="sm:max-w-2xl">
-		{#if accepting}
-			{@const list = accepting}
-			{@const lines = changeLines(list)}
-			<Dialog.Header>
-				<Dialog.Title>{m.rights_models_heading()}</Dialog.Title>
-				<Dialog.Description>{list.length === 1 ? (list[0].title || list[0].id) : m.rights_models_text({ n: list.length })}</Dialog.Description>
-			</Dialog.Header>
-			{#if noPreview(list)}
-				<p role="alert" class="font-semibold text-destructive">{m.rights_models_no_preview()}</p>
-			{:else if lines.length}
-				<p>{m.rights_models_changes()}</p>
-				<div class="max-h-80 overflow-y-auto rounded-lg border">
-					<table class="w-full text-left">
-						<thead class="text-sm text-muted-foreground">
-							<tr>
-								<th scope="col" class="px-3 py-2 font-semibold">{m.rights_function()}</th>
-								<th scope="col" class="px-3 py-2 font-semibold">{m.models_before()}</th>
-								<th scope="col" class="px-3 py-2 font-semibold">{m.models_after()}</th>
-								{#if list.length > 1}<th scope="col" class="px-3 py-2 font-semibold">{m.models_things()}</th>{/if}
-							</tr>
-						</thead>
-						<tbody>
-							{#each lines as l (JSON.stringify([l.key, l.from, l.to]))}
-								<tr class="border-t">
-									<th scope="row" class="px-3 py-2 font-semibold">{functionLabel(l.key)}</th>
-									<td class="px-3 py-2">{ruleLine(l.from)}</td>
-									<td class="px-3 py-2 font-semibold">{ruleLine(l.to)}</td>
-									{#if list.length > 1}<td class="px-3 py-2">{l.n}</td>{/if}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-				<p class="text-sm text-muted-foreground">{m.rights_models_kept()}</p>
-			{:else}
-				<p>{m.rights_models_nothing()}</p>
-			{/if}
-			<Dialog.Footer>
-				<Button variant="outline" onclick={() => (accepting = null)}>{m.cancel()}</Button>
-				<Button onclick={acceptModels} disabled={noPreview(list)}>{m.rights_models_accept_ok()}</Button>
-			</Dialog.Footer>
-		{/if}
-	</Dialog.Content>
-</Dialog.Root>
+<AcceptModels
+	bind:things={accepting}
+	done={async (text) => {
+		status = text;
+		await load();
+		if (open) open = things.find((t) => t.id === open!.id) ?? null;
+	}}
+	failed={(text) => (error = text)}
+/>
 
 <Dialog.Root open={adopting !== null} onOpenChange={(o) => !o && (adopting = null)}>
 	<Dialog.Content>
@@ -636,3 +619,32 @@
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
+
+<style>
+	/* Narrow window: one block per function, each list under its place's name
+	   (critique F3). The roles are explicit in the markup: a table shown as
+	   blocks would lose them. */
+	@media (width < 48rem) {
+		.rights-matrix :global(:is(table, tbody, tr, th, td)) {
+			display: block;
+		}
+		.rights-matrix :global(thead) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.rights-matrix :global(tr) {
+			padding: 0.75rem 1rem;
+		}
+		.rights-matrix :global(:is(th, td)) {
+			height: auto;
+			padding: 0.25rem 0;
+			white-space: normal;
+		}
+		.rights-matrix :global(:is(th, td).max-md\:hidden) {
+			display: none;
+		}
+	}
+</style>

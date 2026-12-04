@@ -26,12 +26,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import AcceptModels from './AcceptModels.svelte';
 
 	// A row: what the network says of the object, and what auth holds on it.
 	type Row = ThingInfo & { announced: boolean; rights?: ThingRights; todo: RightsTodo };
 	let scanned = $state<ThingInfo[]>([]);
 	let rights = $state<ThingRights[]>([]);
 	let apps = $state<AppRecord[]>([]);
+	// Objects whose announced models changed: accepted at once, after a preview.
+	const toAccept = $derived(rights.filter((t) => t.adopted && t.types.join() !== t.seenTypes.join()));
+	let accepting = $state<ThingRights[] | null>(null);
 	const things = $derived<Row[]>([
 		...scanned.map((t) => {
 			const r = rights.find((x) => x.id === t.id);
@@ -159,6 +163,13 @@
 		}}><PlusIcon />{m.thing_add()}</Button
 	>
 </PageHeader>
+{#if toAccept.length}
+	<div class="flex flex-wrap items-center gap-4 rounded-xl border-2 border-warning bg-card px-5 py-4">
+		<TriangleAlertIcon class="size-6 shrink-0 text-warning" aria-hidden="true" />
+		<p class="flex-[1_1_18rem]">{m.rights_models_text({ n: toAccept.length })}</p>
+		<Button variant="outline" onclick={() => (accepting = toAccept)}>{m.rights_models_accept_n({ n: toAccept.length })}</Button>
+	</div>
+{/if}
 <!-- The two screens that reason on every object's rights at once. -->
 <nav aria-label={m.things_rights()} class="flex flex-wrap gap-x-6 gap-y-1">
 	<a class="underline underline-offset-4" href="/things/models">{m.models_heading()}</a>
@@ -279,3 +290,12 @@
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
+
+<AcceptModels
+	bind:things={accepting}
+	done={async (text) => {
+		status = text;
+		await load();
+	}}
+	failed={(text) => (error = text)}
+/>
