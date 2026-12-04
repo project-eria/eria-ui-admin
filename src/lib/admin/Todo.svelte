@@ -100,7 +100,7 @@
 	<h1 class="text-2xl font-bold">{m.nav_todo()}</h1>
 	<p class="text-lg text-muted-foreground" role="status">
 		{#if !loaded}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.todo_loading()}</span>
-		{:else if count}{m.todo_summary({ count })}
+		{:else if count || levels.watch.length}{[[m.todo_blocks(), levels.blocks.length] as const, [m.todo_agree(), levels.agree.length] as const, [m.todo_watch(), levels.watch.length] as const].filter(([, n]) => n).map(([label, n]) => `${label} : ${n}`).join(' · ')}
 		{:else}{m.todo_none()}{/if}
 	</p>
 </div>

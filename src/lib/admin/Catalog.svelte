@@ -113,8 +113,8 @@
 </script>
 
 <PageHeader title={m.nav_catalog()} intro={coordinator.catalog.refreshedAt ? m.catalog_refreshed_at({ date: dateTime(coordinator.catalog.refreshedAt) }) : ''}>
-	{#if updatable.length}<Button onclick={openUpdateAll}>{m.updates_open({ count: updatable.length })}</Button>{/if}
 	<Button variant="outline" busy={refreshing} onclick={refreshCatalog}><RefreshCwIcon />{refreshing ? m.refreshing() : m.catalog_refresh()}</Button>
+	{#if updatable.length}<Button onclick={openUpdateAll}>{m.updates_open({ count: updatable.length })}</Button>{/if}
 </PageHeader>
 <p role="status" class="sr-only">{refreshing ? m.catalog_refreshing() : ''}</p>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">

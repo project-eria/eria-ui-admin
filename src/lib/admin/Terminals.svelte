@@ -37,6 +37,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ZoneInput from './ZoneInput.svelte';
 	import { detail } from '#lib/errors.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	const screens = ['watch', 'phone', 'tablet', 'wall-tablet', 'desktop', 'tv'];
@@ -55,6 +56,7 @@
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
 	let error = $state(''); // an action that failed: stays until the next action
+	let loaded = $state(false); // the first read came back: an empty list is then really empty
 	let loadError = $state(''); // the periodic read: cleared by the next one that works
 	let requests = $state<PendingRequest[]>([]);
 	// RequestDialog: the request typed for (from the list), or the terminal enrolled again.
@@ -152,6 +154,7 @@
 		} catch (e) {
 			loadError = m.load_error({ detail: detail(e) });
 		}
+		loaded = true;
 	}
 
 	function open(t: Row) {
@@ -202,7 +205,7 @@
 		try {
 			await client.terminalOp(t.id, op);
 			error = '';
-			status = m.terminal_done({ name: t.name });
+			status = ({ block: m.terminal_blocked, unblock: m.terminal_unblocked, 'reset-counter': m.terminal_counter_reset })[op]({ name: t.name });
 			await load();
 		} catch (err) {
 			status = '';
@@ -230,7 +233,7 @@
 		try {
 			await client.removeValidator(t.id);
 			error = '';
-			status = m.terminal_done({ name: t.name });
+			status = m.terminal_validator_removed({ name: t.name });
 			await load();
 		} catch (err) {
 			status = '';
@@ -259,7 +262,7 @@
 		try {
 			await client.deleteTerminal(t.id);
 			error = '';
-			status = m.terminal_done({ name: t.name });
+			status = m.terminal_deleted({ name: t.name });
 			await load();
 		} catch (err) {
 			status = '';
@@ -384,24 +387,29 @@
 										{/if}
 										{#if t.status === 'active'}
 											<DropdownMenu.Item onSelect={() => act(t, 'reset-counter')}>{m.terminal_reset_counter()}</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>
+											<!-- Never this computer: blocking or deleting it would end the session it carries. -->
+											{#if t.id !== app.terminal?.id}<DropdownMenu.Item onSelect={() => act(t, 'block')}>{m.terminal_block()}</DropdownMenu.Item>{/if}
 										{:else if t.status === 'blocked'}
 											<DropdownMenu.Item onSelect={() => act(t, 'unblock')}>{m.terminal_unblock()}</DropdownMenu.Item>
 										{/if}
-										<DropdownMenu.Separator />
-										<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = t)}>{m.terminal_delete()}</DropdownMenu.Item>
+										{#if t.id !== app.terminal?.id}
+											<DropdownMenu.Separator />
+											<DropdownMenu.Item variant="destructive" onSelect={() => (deleting = t)}>{m.terminal_delete()}</DropdownMenu.Item>
+										{/if}
 									</DropdownMenu.Group>
 								</DropdownMenu.Content>
 							</DropdownMenu.Root>
 						</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={6} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={6} class="text-muted-foreground">{#if loaded}{m.thing_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
 	</div>
 {/snippet}
+
+{#if !requests.length}<p class="max-w-prose text-muted-foreground">{m.terminals_add_how()}</p>{/if}
 
 <section aria-labelledby="fleet" class="grid gap-4">
 	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">

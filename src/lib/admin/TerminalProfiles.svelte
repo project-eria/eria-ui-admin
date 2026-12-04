@@ -91,7 +91,7 @@
 		if (!p) return;
 		try {
 			await client.deleteTerminalProfile(p.id);
-			changed(m.terminal_done({ name: p.name }));
+			changed(m.terminal_deleted({ name: p.name }));
 		} catch (err) {
 			failed(err);
 		}

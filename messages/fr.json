@@ -98,7 +98,7 @@
 	"coordinator_revoke": "Révoquer",
 	"coordinator_confirm_accept": "Accepter le nœud « {node} » ?",
 	"coordinator_confirm_revoke": "Révoquer le nœud « {node} » ? Ses modules s'arrêteront.",
-	"coordinator_done": "{action} : {subject}",
+	"coordinator_done": "{subject} : fait.",
 	"coordinator_validation": "{app} tourne en version de validation {version}",
 	"coordinator_validation_back": "Version officielle précédente : {official}.",
 	"coordinator_validation_new": "Aucune version officielle : revenir veut dire retirer le module.",
@@ -225,7 +225,7 @@
 			}
 		}
 	],
-	"coordinator_see_log": "Voir le journal",
+	"coordinator_see_log": "Journal du module",
 	"journal_empty": "Rien depuis l'ouverture de la page.",
 	"more": "Plus",
 	"wizard_back": "Retour",
@@ -450,7 +450,6 @@
 	"terminal_reset_counter": "Remettre à zéro les essais de PIN",
 	"terminal_delete": "Supprimer",
 	"terminal_confirm_delete": "Supprimer le terminal « {name} » ? Il devra être enregistré à nouveau.",
-	"terminal_done": "Terminal « {name} » : fait.",
 	"profile_secret": "Code PIN (4 chiffres)",
 	"profile_passphrase": "Phrase de passe (12 caractères au moins)",
 	"profile_secret_keep": "Laisser vide pour garder le code actuel.",
@@ -813,9 +812,9 @@
 	"grant_room": "Pièce {room}",
 	"grants_count": "Droits en plus : {count}",
 	"grants_give_short": "Donner un droit en plus…",
-	"grants_soon": "Expire le {when}",
+	"grants_soon": "Un droit expire le {when}",
 	"grants_menu": "Droits en plus…",
-	"grants_of": "Droits en plus de {name}",
+	"grants_of": "{name} : droits en plus",
 	"grants_of_text": "Niveau {level}. Sur ce que couvre un droit, la personne passe comme un parent : confirmation comprise, jamais là où tout le monde est bloqué.",
 	"grants_none": "Aucun droit en plus.",
 	"grant_covers": [
@@ -1328,21 +1327,6 @@
 		}
 	],
 	"nav_todo": "À traiter",
-	"todo_summary": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "1 chose attend une décision.",
-				"countPlural=other": "{count} choses attendent une décision."
-			}
-		}
-	],
 	"todo_none": "Rien n'attend votre accord.",
 	"todo_blocks": "Bloque la maison",
 	"todo_blocks_help": "Une partie de la maison ne répond plus.",
@@ -1695,5 +1679,34 @@
 	"rights_zones_too_many": "Huit pièces au plus.",
 	"rights_zones_known": "Déjà utilisées : {zones}.",
 	"todo_go_devices": "Voir les appareils",
-	"nav_group_settings": "Configuration"
+	"nav_group_settings": "Configuration",
+	"coordinator_done_startApp": "{subject} démarre.",
+	"coordinator_done_stopApp": "{subject} est arrêté.",
+	"coordinator_done_setNodeTags": "Étiquettes de {subject} enregistrées.",
+	"coordinator_done_setTags": "Étiquettes de {subject} enregistrées.",
+	"coordinator_done_acceptNode": "Nœud {subject} accepté.",
+	"coordinator_done_revokeNode": "Nœud {subject} révoqué.",
+	"coordinator_done_setAppVersion": "{subject} change de version.",
+	"coordinator_done_removeApp": "{subject} retiré.",
+	"coordinator_done_acceptDevice": "Appareil {subject} accepté.",
+	"coordinator_done_acknowledgeFailure": "Échec de {subject} acquitté.",
+	"coordinator_done_undeployDevice": "Micrologiciel retiré de {subject}.",
+	"coordinator_done_deployDevice": "Micrologiciel envoyé à {subject}.",
+	"terminal_blocked": "{name} est bloqué.",
+	"terminal_unblocked": "{name} est débloqué.",
+	"terminal_counter_reset": "Essais de code de {name} remis à zéro.",
+	"terminal_validator_removed": "{name} ne valide plus l'admin.",
+	"terminal_deleted": "{name} supprimé.",
+	"terminals_add_how": "Pour ajouter un terminal : ouvrez l'app ERIA sur l'appareil. Il affiche un code, et sa demande apparaît ici, où vous saisissez ce code.",
+	"device_status_ready": "Prêt",
+	"device_status_configured": "À accepter",
+	"device_status_deploying": "Mise à jour en cours",
+	"device_status_deployed": "À jour",
+	"device_status_failed": "Échec de mise à jour",
+	"device_status_unreachable": "Injoignable",
+	"device_pending_waiting_for_tags": "attend ses étiquettes",
+	"device_pending_no_firmware": "aucun micrologiciel ne convient",
+	"device_pending_ambiguous": "plusieurs micrologiciels conviennent",
+	"coordinator_done_deployApp": "{subject} installé.",
+	"coordinator_done_setAppConfig": "Configuration de {subject} enregistrée."
 }

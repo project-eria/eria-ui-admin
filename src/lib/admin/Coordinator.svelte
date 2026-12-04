@@ -14,7 +14,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { act as coordinatorAct, follow, refresh, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
+	import { act as coordinatorAct, done, follow, refresh, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
 	import AppReleases from '#lib/admin/coordinator/AppReleases.svelte';
 	import Activation from '#lib/admin/coordinator/Activation.svelte';
 	import { dateTime } from '#lib/time.ts';
@@ -40,6 +40,9 @@
 	const unix = (iso?: string) => (iso ? Date.parse(iso) / 1000 : 0);
 	// Deployable firmwares (the base one can only be undeployed).
 	const firmwareApps = $derived(Object.entries(coordinator.firmwares).filter(([, f]) => !f.base).map(([app]) => app).sort());
+
+	// A device's state in words; an unknown one as the coordinator says it.
+	const word = (key: string, raw: string) => (m as unknown as Record<string, () => string>)[key]?.() ?? raw;
 
 	onMount(follow);
 
@@ -111,7 +114,7 @@
 				<Card.Header>
 					<Card.Title><h2 class="flex flex-wrap items-center gap-2 text-lg">
 						{id}
-						<Badge variant="outline">{d.status}{d.pending ? ` (${d.pending})` : ''}</Badge>
+						<Badge variant="outline">{word(`device_status_${d.status}`, d.status)}{d.pending ? ` · ${word(`device_pending_${d.pending.replaceAll('-', '_')}`, d.pending)}` : ''}</Badge>
 						{#each d.tags ?? [] as tag (tag)}<Badge variant="secondary">{tag}</Badge>{/each}
 					</h2></Card.Title>
 					<Card.Description class="break-all">
@@ -123,14 +126,14 @@
 						{#if d.status === 'configured'}
 							<Button busy={busyOn('acceptDevice', { id })}
 								onclick={() => {
-									ask(m.coordinator_accept(), m.coordinator_confirm_accept_device({ id }), () => act('acceptDevice', { id }, m.coordinator_done({ action: 'acceptDevice', subject: id })));
+									ask(m.coordinator_accept(), m.coordinator_confirm_accept_device({ id }), () => act('acceptDevice', { id }, done('acceptDevice', id)));
 									asking!.key = d.key ?? '';
 								}}
 								>{m.coordinator_accept()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
 						{#if d.status === 'failed'}
-							<Button busy={busyOn('acknowledgeFailure', { id })} variant="outline" onclick={() => ask(m.coordinator_ack(), m.coordinator_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, m.coordinator_done({ action: 'acknowledgeFailure', subject: id })))}
+							<Button busy={busyOn('acknowledgeFailure', { id })} variant="outline" onclick={() => ask(m.coordinator_ack(), m.coordinator_confirm_ack({ id }), () => act('acknowledgeFailure', { id }, done('acknowledgeFailure', id)))}
 								>{m.coordinator_ack()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
@@ -138,7 +141,7 @@
 							<Button busy={busyOn('undeployDevice', { id })}
 								variant="outline"
 								class="border-destructive text-destructive"
-								onclick={() => ask(m.coordinator_undeploy(), m.coordinator_confirm_undeploy({ id }), () => act('undeployDevice', { id }, m.coordinator_done({ action: 'undeployDevice', subject: id })), true)}
+								onclick={() => ask(m.coordinator_undeploy(), m.coordinator_confirm_undeploy({ id }), () => act('undeployDevice', { id }, done('undeployDevice', id)), true)}
 								>{m.coordinator_undeploy()}<span class="sr-only"> {id}</span></Button
 							>
 						{/if}
@@ -158,7 +161,7 @@
 								busy={busyOn('deployDevice', { id, app: firmware[id] })}
 								onclick={() => {
 									const app = firmware[id];
-									ask(m.coordinator_deploy_firmware(), m.coordinator_confirm_deploy_device({ id, app }), () => act('deployDevice', { id, app }, m.coordinator_done({ action: 'deployDevice', subject: id })));
+									ask(m.coordinator_deploy_firmware(), m.coordinator_confirm_deploy_device({ id, app }), () => act('deployDevice', { id, app }, done('deployDevice', id)));
 								}}>{m.coordinator_deploy_firmware()}<span class="sr-only"> {id}</span></Button
 							>
 						</div>

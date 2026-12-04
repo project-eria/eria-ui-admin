@@ -26,6 +26,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import { clock } from '#lib/time.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
 	import LoadError from '#lib/LoadError.svelte';
 
@@ -47,6 +48,7 @@
 	let error = $state('');
 	let status = $state('');
 	let reads = $state(0); // bumped to read the day again
+	let loaded = $state(false);
 	let readFailed = $state(false); // the error is a read: trying again makes sense
 
 	const today = $derived(dayValue === iso(new Date()));
@@ -106,9 +108,12 @@
 		if (isNaN(from.getTime())) return;
 		const to = new Date(from);
 		to.setDate(to.getDate() + 1);
+		// The day before stays out of the way while this one is read.
+		loaded = false;
+		lines = [];
 		client.journal(from.getTime() / 1000, to.getTime() / 1000).then(
-			(l) => ((lines = l), (error = ''), (readFailed = false)),
-			(e) => ((error = m.load_error({ detail: detail(e) })), (readFailed = true))
+			(l) => ((lines = l), (error = ''), (readFailed = false), (loaded = true)),
+			(e) => ((error = m.load_error({ detail: detail(e) })), (readFailed = true), (loaded = true))
 		);
 	});
 
@@ -141,9 +146,7 @@
 	}
 </script>
 
-<PageHeader title={m.nav_journal()} intro={m.journal_intro()}>
-	<Button variant="outline" onclick={() => (erasing = true)}>{m.journal_erase()}</Button>
-</PageHeader>
+<PageHeader title={m.nav_journal()} intro={m.journal_intro()} />
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
@@ -174,7 +177,7 @@
 {#snippet said(r: Row)}{#if r.who}<span class="font-semibold">{r.who}</span>{/if}{r.what}{/snippet}
 
 {#if rows.length === 0}
-	<p class="rounded-xl border bg-card p-6 text-muted-foreground">{m.journal_none()}</p>
+	<p class="rounded-xl border bg-card p-6 text-muted-foreground">{#if loaded}{m.journal_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}</p>
 {:else}
 	<div class="overflow-hidden rounded-xl border bg-card">
 		<Table.Root>
@@ -214,7 +217,11 @@
 		</Table.Root>
 	</div>
 {/if}
-<p class="max-w-prose text-sm text-muted-foreground">{m.journal_footer()}</p>
+<!-- Rare and without return: beside what is kept, not at the head of the screen (critique F30). -->
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+	<p class="max-w-prose flex-1 text-sm text-muted-foreground">{m.journal_footer()}</p>
+	<Button variant="outline" size="sm" onclick={() => (erasing = true)}>{m.journal_erase()}</Button>
+</div>
 
 <Dialog.Root open={shown !== null} onOpenChange={(o) => !o && (shown = null)}>
 	<Dialog.Content class="sm:max-w-xl">

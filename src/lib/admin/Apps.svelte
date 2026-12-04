@@ -27,12 +27,13 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { client, type AppRecord, type ThingRights } from '#lib/client/eria.ts';
 	import AppGrants from './AppGrants.svelte';
-	import { act as coordinatorAct, follow, refresh, coordinator } from './coordinator/coordinator.svelte.ts';
+	import { act as coordinatorAct, done, follow, refresh, coordinator } from './coordinator/coordinator.svelte.ts';
 	import { catalogStatus, placements, validations } from './coordinator/catalog.ts';
 	import type { AppInfo, NodeInfo } from './coordinator/types.ts';
 	import { ago, clock } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
 
 	// An app renews its token every 10 minutes: a day of silence is news.
@@ -43,6 +44,7 @@
 	let servers = $state({ interieur: 0, exterieur: 0 });
 	let status = $state('');
 	let error = $state(''); // an action that failed: stays until the next action
+	let loaded = $state(false); // the first read came back: an empty list is then really empty
 	let loadError = $state(''); // the periodic read: cleared by the next one that works
 	let cutting = $state<AppRecord | null>(null);
 	let releasing = $state<AppRecord | null>(null);
@@ -114,6 +116,7 @@
 		} catch (e) {
 			loadError = m.load_error({ detail: detail(e) });
 		}
+		loaded = true;
 	}
 
 	async function retire() {
@@ -152,7 +155,7 @@
 		try {
 			await coordinatorAct(name, value);
 			error = '';
-			status = m.coordinator_done({ action: name, subject });
+			status = done(name, subject);
 		} catch (e) {
 			status = '';
 			error = m.command_failed({ label: name, detail: detail(e) });
@@ -217,7 +220,7 @@
 		<CircleAlertIcon />
 		<Alert.Title>{m.coordinator_app_failed_on({ app: r.app, node: r.node })}</Alert.Title>
 		<Alert.Description>{m.coordinator_restarts_n({ count: r.run?.restarts ?? 0 })}</Alert.Description>
-		<Alert.Action class="flex gap-2">
+		<Alert.Action class="flex flex-wrap gap-2 max-sm:static max-sm:col-start-2 max-sm:mt-2">
 			<Button size="sm" variant="outline" onclick={() => openLog(r.node, r.app)}>{m.coordinator_see_log()}<span class="sr-only"> {r.app}</span></Button>
 			<Button size="sm" onclick={() => start(r)}>{m.coordinator_start()}<span class="sr-only"> {r.app}</span></Button>
 		</Alert.Action>
@@ -377,9 +380,9 @@
 			{@render list(g.rows)}
 		{/if}
 	{:else}
-		<p class="text-muted-foreground">{m.apps_none()}</p>
+		<p class="text-muted-foreground">{#if loaded}{m.apps_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}</p>
 	{/each}
-	{#if group === 'none' && !shown.length}<p class="text-muted-foreground">{m.apps_none()}</p>{/if}
+	{#if group === 'none' && !shown.length}<p class="text-muted-foreground">{#if loaded}{m.apps_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}</p>{/if}
 	<p class="max-w-prose text-sm text-muted-foreground">{m.apps_note()} {m.apps_grants_note()}</p>
 </div>
 

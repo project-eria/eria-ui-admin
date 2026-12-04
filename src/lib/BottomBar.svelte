@@ -12,7 +12,7 @@
 
 <nav aria-label={m.nav_bottom()} class="fixed inset-x-0 bottom-0 z-10 flex justify-around border-t bg-card pb-2 md:hidden">
 	{#each pages.slice(0, 4) as link (link.href)}
-		{@const active = path === link.href}
+		{@const active = path === link.href || path.startsWith(`${link.href}/`)}
 		<a
 			href={link.href}
 			aria-current={active ? 'page' : undefined}

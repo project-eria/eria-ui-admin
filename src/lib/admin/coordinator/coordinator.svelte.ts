@@ -5,6 +5,7 @@
 // (deploy, accept, write a config) waits in `coordinator.order` until the admin
 // validates it in OrderDialog, on their phone or with the YubiKey
 // (AUTH-DESIGN §3.5).
+import { m } from '#lib/paraglide/messages.js';
 import { client } from '../../client/eria';
 import type { AppCatalog, CatalogInfo, DeploymentInfo, DeviceInfo, JournalEvent, NodeInfo } from './types';
 import { detail } from '../../errors';
@@ -62,6 +63,10 @@ async function locate() {
 
 // ponytail: polled like ui-admin; observe the properties once the coordinator
 // makes them observable.
+/** What an order did, in a sentence (critique F12); an unknown one by its subject. */
+export const done = (action: string, subject: string): string =>
+	(m as unknown as Record<string, (p: { subject: string }) => string>)[`coordinator_done_${action}`]?.({ subject }) ?? m.coordinator_done({ subject });
+
 export async function refresh() {
 	if (!coordinator.found) return;
 	// Each property is independent: one failing read must not blank the rest.

@@ -98,7 +98,7 @@
 	"coordinator_revoke": "Revoke",
 	"coordinator_confirm_accept": "Accept the node “{node}”?",
 	"coordinator_confirm_revoke": "Revoke the node “{node}”? Its modules will stop.",
-	"coordinator_done": "{action}: {subject}",
+	"coordinator_done": "{subject}: done.",
 	"coordinator_validation": "{app} runs the validation build {version}",
 	"coordinator_validation_back": "Previous official version: {official}.",
 	"coordinator_validation_new": "No official version: going back means removing the module.",
@@ -225,7 +225,7 @@
 			}
 		}
 	],
-	"coordinator_see_log": "See the log",
+	"coordinator_see_log": "Module log",
 	"journal_empty": "Nothing since the page was opened.",
 	"more": "More",
 	"wizard_back": "Back",
@@ -450,7 +450,6 @@
 	"terminal_reset_counter": "Reset the PIN attempts",
 	"terminal_delete": "Delete",
 	"terminal_confirm_delete": "Delete the terminal “{name}”? It will have to be registered again.",
-	"terminal_done": "Terminal “{name}”: done.",
 	"profile_secret": "PIN (4 digits)",
 	"profile_passphrase": "Passphrase (at least 12 characters)",
 	"profile_secret_keep": "Leave empty to keep the current one.",
@@ -799,9 +798,9 @@
 	"grant_room": "Room {room}",
 	"grants_count": "Extra rights: {count}",
 	"grants_give_short": "Give an extra right…",
-	"grants_soon": "Expires {when}",
+	"grants_soon": "A right expires on {when}",
 	"grants_menu": "Extra rights…",
-	"grants_of": "Extra rights of {name}",
+	"grants_of": "{name}: extra rights",
 	"grants_of_text": "Level {level}. On what a right covers, the person passes as a parent: confirmation included, never where everyone is blocked.",
 	"grants_none": "No extra right.",
 	"grant_covers": [
@@ -1314,21 +1313,6 @@
 		}
 	],
 	"nav_todo": "To do",
-	"todo_summary": [
-		{
-			"declarations": [
-				"input count",
-				"local countPlural = count: plural"
-			],
-			"selectors": [
-				"countPlural"
-			],
-			"match": {
-				"countPlural=one": "1 thing waits for a decision.",
-				"countPlural=other": "{count} things wait for a decision."
-			}
-		}
-	],
 	"todo_none": "Nothing waits for your approval.",
 	"todo_blocks": "Blocks the house",
 	"todo_blocks_help": "Part of the house no longer answers.",
@@ -1681,5 +1665,34 @@
 	"rights_zones_too_many": "Eight rooms at most.",
 	"rights_zones_known": "Already used: {zones}.",
 	"todo_go_devices": "See the devices",
-	"nav_group_settings": "Configuration"
+	"nav_group_settings": "Configuration",
+	"coordinator_done_startApp": "{subject} is starting.",
+	"coordinator_done_stopApp": "{subject} is stopped.",
+	"coordinator_done_setNodeTags": "Tags of {subject} saved.",
+	"coordinator_done_setTags": "Tags of {subject} saved.",
+	"coordinator_done_acceptNode": "Node {subject} accepted.",
+	"coordinator_done_revokeNode": "Node {subject} revoked.",
+	"coordinator_done_setAppVersion": "{subject} is changing version.",
+	"coordinator_done_removeApp": "{subject} removed.",
+	"coordinator_done_acceptDevice": "Device {subject} accepted.",
+	"coordinator_done_acknowledgeFailure": "Failure of {subject} acknowledged.",
+	"coordinator_done_undeployDevice": "Firmware removed from {subject}.",
+	"coordinator_done_deployDevice": "Firmware sent to {subject}.",
+	"terminal_blocked": "{name} is blocked.",
+	"terminal_unblocked": "{name} is unblocked.",
+	"terminal_counter_reset": "Code tries of {name} reset.",
+	"terminal_validator_removed": "{name} no longer validates the admin.",
+	"terminal_deleted": "{name} deleted.",
+	"terminals_add_how": "To add a terminal: open the ERIA app on the device. It shows a code, and its request appears here, where you type that code.",
+	"device_status_ready": "Ready",
+	"device_status_configured": "To accept",
+	"device_status_deploying": "Updating",
+	"device_status_deployed": "Up to date",
+	"device_status_failed": "Update failed",
+	"device_status_unreachable": "Unreachable",
+	"device_pending_waiting_for_tags": "waiting for its tags",
+	"device_pending_no_firmware": "no firmware fits",
+	"device_pending_ambiguous": "several firmwares fit",
+	"coordinator_done_deployApp": "{subject} installed.",
+	"coordinator_done_setAppConfig": "Configuration of {subject} saved."
 }

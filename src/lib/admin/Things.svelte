@@ -25,6 +25,7 @@
 	import { app } from '#lib/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
+	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
 	import AcceptModels from './AcceptModels.svelte';
 
@@ -49,6 +50,7 @@
 	let error = $state('');
 	let addError = $state('');
 	let status = $state('');
+	let loaded = $state(false); // the first read came back: an empty list is then really empty
 	let busy = $state(false);
 	let adding = $state(false);
 	let refreshing = $state(false);
@@ -121,6 +123,7 @@
 		} catch (e) {
 			error = m.load_error({ detail: detail(e) });
 		}
+		loaded = true;
 	}
 
 	async function reload() {
@@ -257,7 +260,7 @@
 						<Table.Cell class="hidden whitespace-normal md:table-cell">{@render rightsCell(t)}</Table.Cell>
 					</Table.Row>
 				{:else}
-					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{m.thing_none()}</Table.Cell></Table.Row>
+					<Table.Row><Table.Cell colspan={4} class="text-muted-foreground">{#if loaded}{m.thing_none()}{:else}<span class="flex items-center gap-2"><Spinner aria-hidden="true" />{m.loading()}</span>{/if}</Table.Cell></Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
