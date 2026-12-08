@@ -15,6 +15,7 @@
 	import { functionLabel } from '#lib/grants.ts';
 	import { levelLabel } from '#lib/time.ts';
 	import { setLevelNames } from '#lib/levels.svelte.ts';
+	import LoadError from '#lib/LoadError.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
@@ -23,6 +24,7 @@
 	let things = $state<ThingRights[]>([]);
 	let status = $state('');
 	let error = $state('');
+	let loadError = $state(''); // the read that failed: it can be tried again
 	let openId = $state<string | null>(null);
 	// The changes of the open model, saved at once after one confirmation:
 	// by function key, the new rule (null: unset).
@@ -92,9 +94,9 @@
 	async function load() {
 		try {
 			[models, things] = await Promise.all([client.models(), client.thingRights()]);
-			error = '';
+			loadError = '';
 		} catch (e) {
-			error = m.load_error({ detail: detail(e) });
+			loadError = m.load_error({ detail: detail(e) });
 		}
 	}
 	onMount(() => {
@@ -178,6 +180,7 @@
 <PageHeader title={m.models_heading()} intro={m.models_intro()} />
 <p role="status" class={status && !open ? 'rounded-lg bg-success/10 px-4 py-3 font-semibold text-success' : 'sr-only'}>{status}</p>
 <div role="alert">{#if error && !open}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<LoadError error={loadError} retry={load} />
 
 <div class="overflow-x-auto rounded-lg border bg-card">
 	<Table.Root>
@@ -193,8 +196,9 @@
 			{#each used as x (x.id)}
 				<Table.Row>
 					<Table.Head scope="row">
-						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => openModel(x.id)}>{x.id}</Button>
-						{#if titleOf(x.id)}<span class="block text-sm font-normal text-muted-foreground">{titleOf(x.id)}</span>{/if}
+						<!-- Its name in words first, its identifier second (critique F16). -->
+						<Button variant="link" class="h-auto min-h-(--control-h) p-0 text-base font-semibold underline" onclick={() => openModel(x.id)}>{titleOf(x.id) || x.id}</Button>
+						{#if titleOf(x.id)}<span class="block font-mono text-xs font-normal text-muted-foreground">{x.id}</span>{/if}
 					</Table.Head>
 					<Table.Cell>{x.things.length}</Table.Cell>
 					<Table.Cell>{x.functions.length}</Table.Cell>

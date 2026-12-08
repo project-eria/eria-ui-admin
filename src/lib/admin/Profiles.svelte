@@ -25,12 +25,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import LoadError from '#lib/LoadError.svelte';
 
 	const levels = Array.from({ length: 9 }, (_, i) => i);
 
 	let profiles = $state<Profile[]>([]);
 	let status = $state('');
 	let error = $state('');
+	let loadError = $state(''); // the read that failed: it can be tried again
 	// Dialog: the profile edited (id 0 = a new one) and its draft.
 	let editing = $state<Profile | null>(null);
 	let name = $state('');
@@ -83,8 +85,9 @@
 		try {
 			setLevelNames(await client.levels());
 			[profiles, grants, things] = await Promise.all([client.profiles(), client.grants(), client.thingRights().catch(() => [])]);
+			loadError = '';
 		} catch (e) {
-			error = m.load_error({ detail: detail(e) });
+			loadError = m.load_error({ detail: detail(e) });
 		}
 	}
 	onMount(reload);
@@ -136,6 +139,7 @@
 </PageHeader>
 <p class="sr-only" role="status">{status}</p>
 <div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<LoadError error={loadError} retry={reload} />
 
 <div class="grid gap-6">
 	{#each shown as l (l)}

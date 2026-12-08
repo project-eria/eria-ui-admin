@@ -187,6 +187,15 @@
 	--control-h-lg: 3rem;
 	--control-h-xs: 2.75rem;
 }
+/* The same for a finger without the attribute (ERIA Admin never sets it; critique F35). */
+@media (pointer: coarse) {
+	:root {
+		--control-h: 2.75rem;
+		--control-h-sm: 2.75rem;
+		--control-h-lg: 3rem;
+		--control-h-xs: 2.75rem;
+	}
+}
 
 /* Aliases read by the Lit widgets (and by themes through the SDK). */
 :root {

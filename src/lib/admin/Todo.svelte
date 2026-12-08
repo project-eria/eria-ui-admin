@@ -60,30 +60,35 @@
 
 	type Line = { icon: Component; fact: string; why: string; go: string; href: string };
 	const list = (names: string[]) => names.join(', ');
+	// The same tests as todo.ts, to name the one object a line is about.
+	const newcomers = $derived((rights ?? []).filter((t) => !t.adopted));
+	const silent = $derived((things ?? []).filter((t) => !t.online && !t.hidden));
+	const only = (l: unknown[]) => l.length === 1;
 	function line(i: TodoItem): Line {
 		switch (i.kind) {
 			case 'coordinator':
 				return { icon: NetworkIcon, fact: m.todo_coordinator(), why: m.todo_coordinator_why(), go: m.todo_go_coordinator(), href: '/apps' };
+			// The lines below land on what they name: the one object, else the list filtered (critique F20).
 			case 'node':
-				return { icon: ServerOffIcon, fact: m.todo_node({ node: i.node }), why: m.todo_node_why(), go: m.todo_go_coordinator(), href: '/apps' };
+				return { icon: ServerOffIcon, fact: m.todo_node({ node: i.node }), why: m.todo_node_why(), go: m.todo_go_coordinator(), href: '/apps?filter=todo' };
 			case 'app':
-				return { icon: BoxesIcon, fact: m.todo_app({ app: i.app, node: i.node }), why: m.todo_app_why(), go: m.todo_go_coordinator(), href: '/apps' };
+				return { icon: BoxesIcon, fact: m.todo_app({ app: i.app, node: i.node }), why: m.todo_app_why(), go: m.todo_go_coordinator(), href: '/apps?filter=todo' };
 			case 'bio':
-				return { icon: ScanFaceIcon, fact: m.todo_bio({ terminal: i.terminal }), why: m.todo_bio_why(), go: m.todo_go_terminals(), href: '/terminals' };
+				return { icon: ScanFaceIcon, fact: m.todo_bio({ terminal: i.terminal }), why: m.todo_bio_why(), go: m.todo_go_terminals(), href: '/terminals#bio' };
 			case 'enroll':
-				return { icon: MonitorSmartphoneIcon, fact: m.todo_enroll({ count: i.count }), why: m.todo_enroll_why(), go: m.todo_go_terminals(), href: '/terminals' };
+				return { icon: MonitorSmartphoneIcon, fact: m.todo_enroll({ count: i.count }), why: m.todo_enroll_why(), go: m.todo_go_terminals(), href: '/terminals#requests' };
 			case 'unclassified':
-				return { icon: CpuIcon, fact: m.todo_unclassified({ count: i.names.length, names: list(i.names) }), why: m.todo_unclassified_why({ count: i.names.length }), go: m.todo_go_rights(), href: '/things?filter=todo' };
+				return { icon: CpuIcon, fact: m.todo_unclassified({ count: i.names.length, names: list(i.names) }), why: m.todo_unclassified_why({ count: i.names.length }), go: m.todo_go_rights(), href: only(newcomers) ? `/things/${encodeURIComponent(newcomers[0].id)}?tab=rights` : '/things?filter=todo' };
 			case 'models':
 				return { icon: LayersIcon, fact: m.todo_models({ count: i.count }), why: m.todo_models_why({ count: i.count }), go: m.todo_go_rights(), href: '/things?filter=todo' };
 			case 'devices':
 				return { icon: HardDriveIcon, fact: m.todo_devices({ count: i.count }), why: m.todo_devices_why({ count: i.count }), go: m.todo_go_devices(), href: '/settings/coordinator?tab=devices' };
 			case 'updates':
-				return { icon: PackageIcon, fact: m.todo_updates({ count: i.names.length }), why: list(i.names), go: m.todo_go_catalog(), href: '/apps/catalog' };
+				return { icon: PackageIcon, fact: m.todo_updates({ count: i.names.length }), why: list(i.names), go: m.todo_go_catalog(), href: '/apps/catalog?filter=updates' };
 			case 'unsigned':
 				return { icon: ShieldAlertIcon, fact: m.todo_unsigned({ count: i.count }), why: m.todo_unsigned_why({ count: i.count }), go: m.todo_go_rights(), href: '/things?filter=todo' };
 			case 'offline':
-				return { icon: WifiOffIcon, fact: m.todo_offline({ count: i.names.length, names: list(i.names) }), why: m.todo_offline_why({ count: i.names.length }), go: m.todo_go_things(), href: '/things' };
+				return { icon: WifiOffIcon, fact: m.todo_offline({ count: i.names.length, names: list(i.names) }), why: m.todo_offline_why({ count: i.names.length }), go: m.todo_go_things(), href: only(silent) ? `/things/${encodeURIComponent(silent[0].id)}` : '/things?filter=offline' };
 		}
 	}
 

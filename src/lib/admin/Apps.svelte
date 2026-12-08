@@ -35,6 +35,7 @@
 	import { detail } from '#lib/errors.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import { page } from '$app/state';
 
 	// An app renews its token every 10 minutes: a day of silence is news.
 	const STALE = 86400;
@@ -100,6 +101,9 @@
 	const isAuto = (tag: string) => tag.startsWith('os:') || tag.startsWith('arch:');
 
 	onMount(() => {
+		// « À traiter » lands on what is left to settle.
+		const asked = page.url.searchParams.get('filter');
+		if (asked === 'todo' || asked === 'update') filter = asked;
 		load();
 		const timer = setInterval(load, 10000);
 		const stop = follow(); // nodes, catalog and deployments
@@ -202,7 +206,7 @@
 </script>
 
 <PageHeader title={m.nav_apps()} intro={m.apps_intro()}>
-	{#if updates}<Button variant="outline" href="/apps/catalog">{m.modules_updates({ count: updates })}</Button>{/if}
+	{#if updates}<Button variant="outline" href="/apps/catalog?filter=updates">{m.modules_updates({ count: updates })}</Button>{/if}
 	<Button href="/apps/catalog"><PlusIcon />{m.modules_install()}</Button>
 </PageHeader>
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
@@ -285,7 +289,7 @@
 						<Table.Head scope="row" class="whitespace-normal">
 							<span class="font-bold">{r.app}</span>
 							<span class="block text-sm font-normal text-muted-foreground">
-								{r.run?.version ?? (a && isDevice(a) ? m.app_device() : '—')}{#if r.latest}{' · '}<a href="/apps/catalog" class="font-semibold text-foreground underline underline-offset-4">{m.modules_latest({ version: r.latest })}</a>{/if}
+								{r.run?.version ?? (a && isDevice(a) ? m.app_device() : '—')}{#if r.latest}{' · '}<a href="/apps/catalog?filter=updates" class="font-semibold text-foreground underline underline-offset-4">{m.modules_latest({ version: r.latest })}</a>{/if}
 							</span>
 						</Table.Head>
 						{#if group === 'none'}<Table.Cell class="hidden md:table-cell">{r.node === DEVICES ? '—' : r.node}</Table.Cell>{/if}

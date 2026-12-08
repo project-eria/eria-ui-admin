@@ -8,7 +8,8 @@
 	// not announced (A11Y-DECISIONS: no live updates); command results are.
 	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
+	import CheckIcon from '@lucide/svelte/icons/check';
 	import CopyIcon from '@lucide/svelte/icons/copy';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -39,7 +40,14 @@
 	let held = $state<ThingRights>();
 	let apps = $state<AppRecord[]>([]);
 	let listedNode = $state('');
-	let tab = $state(page.url.searchParams.get('tab') === 'rights' ? 'rights' : 'state');
+	// The tab is in the address: a reload keeps it, and it can be linked (critique F42).
+	let tab = $state(['rights', 'tech'].find((t) => t === page.url.searchParams.get('tab')) ?? 'state');
+	function keepTab(value: string) {
+		const url = new URL(page.url.href);
+		if (value === 'state') url.searchParams.delete('tab');
+		else url.searchParams.set('tab', value);
+		replaceState(url, {});
+	}
 	let error = $state('');
 	let status = $state('');
 	let forgetting = $state(false);
@@ -61,7 +69,9 @@
 	const actions = $derived(Object.entries((td?.actions ?? {}) as Record<string, Affordance>));
 	const eventList = $derived(Object.entries((td?.events ?? {}) as Record<string, Affordance>));
 	const actionTitle = (name: string) => (name ? (((td?.actions ?? {}) as Record<string, Affordance>)[name]?.title ?? name) : '');
-	const show = (v: unknown) => (v === undefined ? '—' : typeof v === 'string' ? v : JSON.stringify(v));
+	// A value as a person reads it: yes or no for a boolean, its unit after a number (critique F15).
+	const show = (v: unknown, unit = '') =>
+		v === undefined ? '—' : typeof v === 'boolean' ? (v ? m.value_yes() : m.value_no()) : typeof v === 'string' ? v : typeof v === 'number' ? `${v}${unit && ` ${unit}`}` : JSON.stringify(v);
 
 	onMount(async () => {
 		try {
@@ -152,9 +162,13 @@
 		}
 	}
 
-	async function copy(text: string) {
+	// What was just copied: its button shows a tick for two seconds (critique F41).
+	let copied = $state('');
+	async function copy(text: string, what: string) {
 		await navigator.clipboard.writeText(text);
 		status = m.copied();
+		copied = what;
+		setTimeout(() => copied === what && (copied = ''), 2000);
 	}
 
 	async function forget() {
@@ -172,7 +186,7 @@
 		{info?.title ?? id}
 		{#if info}
 			<Badge variant="outline" class="gap-1.5 text-sm font-normal"
-				><span class={['size-2 rounded-full', info.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{info.online ? m.thing_online() : info.url ? m.thing_offline() : m.things_not_announced()}</Badge
+				><span class={['size-2 rounded-full', info.online ? 'bg-success' : info.url ? 'bg-destructive' : 'bg-muted-foreground']} aria-hidden="true"></span>{info.online ? m.thing_online() : info.url ? m.thing_offline() : m.things_not_announced()}</Badge
 			>
 			{#if info.hidden}<Badge variant="secondary" class="text-sm font-normal">{m.thing_hidden()}</Badge>{/if}
 		{/if}
@@ -183,7 +197,7 @@
 <div role="alert" class="empty:hidden">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
 
 {#if info}
-	<Tabs.Root bind:value={tab} class="gap-4">
+	<Tabs.Root bind:value={tab} onValueChange={keepTab} class="gap-4">
 		<Tabs.List class="h-auto flex-wrap">
 			<Tabs.Trigger value="state">{m.thing_tab_state()}</Tabs.Trigger>
 			<Tabs.Trigger value="rights">{m.thing_tab_rights()}{#if needsRights(rightsTodo(held, apps))}<TriangleAlertIcon class="text-warning" aria-label={m.thing_tab_todo()} />{/if}</Tabs.Trigger>
@@ -211,9 +225,10 @@
 							<Table.Row>
 								<Table.Head scope="row" class="whitespace-normal">
 									<span class="font-semibold">{p.title ?? name}</span>
-									<span class="block font-mono text-xs font-normal text-muted-foreground">{name}{p.type ? ` · ${p.type}` : ''}{p.unit ? ` · ${p.unit}` : ''}</span>
+									<!-- Its raw name only when it has a title to tell it from. -->
+									{#if p.title && p.title !== name}<span class="block font-mono text-xs font-normal text-muted-foreground">{name}</span>{/if}
 								</Table.Head>
-								<Table.Cell class="font-semibold break-all whitespace-normal tabular-nums">{show(values[name])}</Table.Cell>
+								<Table.Cell class="font-semibold break-all whitespace-normal tabular-nums">{show(values[name], p.unit)}</Table.Cell>
 								<Table.Cell>
 									<span class="flex flex-wrap justify-end gap-1">
 										<Button size="sm" variant="outline" onclick={() => read(name)}>{m.thing_read()}<span class="sr-only"> {name}</span></Button>
@@ -255,7 +270,7 @@
 			{#each actions as [name, a] (name)}
 				<Card.Root class="gap-3 py-4">
 					<Card.Header class="px-4">
-						<Card.Title><h3 class="text-base">{a.title ?? name} <span class="font-mono text-xs font-normal text-muted-foreground">{name}</span></h3></Card.Title>
+						<Card.Title><h3 class="text-base">{a.title ?? name}{#if a.title && a.title !== name}{' '}<span class="font-mono text-xs font-normal text-muted-foreground">{name}</span>{/if}</h3></Card.Title>
 						{#if a.description}<Card.Description>{a.description}</Card.Description>{/if}
 					</Card.Header>
 					<Card.Content class="px-4">
@@ -301,7 +316,7 @@
 		<Tabs.Content value="tech" class="grid gap-4">
 			<dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2">
 				<dt class="text-muted-foreground">{m.thing_id()}</dt>
-				<dd class="flex flex-wrap items-center gap-1 font-mono break-all">{id}<Button variant="ghost" size="icon-sm" aria-label={m.copy_id()} onclick={() => copy(id)}><CopyIcon /></Button></dd>
+				<dd class="flex flex-wrap items-center gap-1 font-mono break-all">{id}<Button variant="ghost" size="icon-sm" aria-label={m.copy_id()} onclick={() => copy(id, 'id')}>{#if copied === 'id'}<CheckIcon class="text-success" />{:else}<CopyIcon />{/if}</Button></dd>
 				<dt class="text-muted-foreground">{m.thing_signed_by()}</dt>
 				<dd>{held?.app ? m.thing_signed_module({ name: apps.find((a) => a.id === held!.app)?.app ?? held.app }) : m.thing_signed_none()}</dd>
 				<dt class="text-muted-foreground">{m.thing_announced_by()}</dt>
@@ -310,7 +325,7 @@
 			{#if td}
 				<section aria-labelledby="t-td" class="grid gap-2">
 					<h2 id="t-td" class="text-lg font-bold">{m.thing_td()}</h2>
-			<Button variant="outline" class="justify-self-start" onclick={() => copy(JSON.stringify(td, null, 2))}><CopyIcon />{m.copy_td()}</Button>
+			<Button variant="outline" class="justify-self-start" onclick={() => copy(JSON.stringify(td, null, 2), 'td')}>{#if copied === 'td'}<CheckIcon class="text-success" />{m.copied()}{:else}<CopyIcon />{m.copy_td()}{/if}</Button>
 			<pre class="rounded-lg border bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap">{JSON.stringify(td, null, 2)}</pre>
 				</section>
 			{/if}

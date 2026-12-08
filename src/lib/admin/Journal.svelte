@@ -13,6 +13,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import * as InputGroup from '#lib/components/ui/input-group/index.js';
+	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -25,7 +26,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { detail } from '#lib/errors.ts';
-	import { clock } from '#lib/time.ts';
+	import { clock, day } from '#lib/time.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
 	import LoadError from '#lib/LoadError.svelte';
@@ -38,9 +39,14 @@
 		return iso(d);
 	};
 	const time = (unix: number) => clock(unix);
+	const dayOf = (unix: number) => day(unix);
 	const longDay = (value: string) => new Date(`${value}T12:00`).toLocaleDateString(getLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 	let dayValue = $state(iso(new Date()));
+	// How far back the list goes from the day shown: a question like « when
+	// did Anne last open the garage? » spans days (critique F29).
+	let span = $state('1');
+	const spanDays = $derived(Number(span) || 1);
 	let filter = $state('all');
 	let search = $state('');
 	let lines = $state<JournalLine[]>([]);
@@ -52,6 +58,12 @@
 	let readFailed = $state(false); // the error is a read: trying again makes sense
 
 	const today = $derived(dayValue === iso(new Date()));
+	// The first day read: the day shown, or as many days before as asked.
+	const firstDay = $derived.by(() => {
+		const d = new Date(`${dayValue}T12:00`);
+		d.setDate(d.getDate() - (spanDays - 1));
+		return isNaN(d.getTime()) ? dayValue : iso(d);
+	});
 	function shift(days: number) {
 		const d = new Date(`${dayValue}T12:00`);
 		d.setDate(d.getDate() + days);
@@ -70,7 +82,7 @@
 			}),
 			...coordinator.events
 				.map((ev, i) => ({ ev, i, at: Date.parse(ev.time) / 1000 }))
-				.filter(({ at }) => iso(new Date(at * 1000)) === dayValue)
+				.filter(({ at }) => iso(new Date(at * 1000)) <= dayValue && iso(new Date(at * 1000)) >= firstDay)
 				.map(({ ev, i, at }): Row => {
 					const d = describeEvent(ev.event, ev.subject);
 					return { key: `c${i}${ev.time}`, at, who: d.who, what: ` ${d.what}`, where: '', trouble: d.failed ? 'failed' : '', why: '', kind: 'software' };
@@ -104,9 +116,9 @@
 	// The day's lines, again when the day changes: a local day spans two UTC days at most.
 	$effect(() => {
 		void reads;
-		const from = new Date(`${dayValue}T00:00`);
-		if (isNaN(from.getTime())) return;
-		const to = new Date(from);
+		const from = new Date(`${firstDay}T00:00`);
+		const to = new Date(`${dayValue}T00:00`);
+		if (isNaN(from.getTime()) || isNaN(to.getTime())) return;
 		to.setDate(to.getDate() + 1);
 		// The day before stays out of the way while this one is read.
 		loaded = false;
@@ -157,7 +169,13 @@
 		<Button variant="outline" size="icon" aria-label={m.journal_prev()} onclick={() => shift(-1)}><ChevronLeftIcon /></Button>
 		<Input type="date" class="w-auto" bind:value={dayValue} max={iso(new Date())} aria-label={m.journal_caption({ day: today ? m.journal_today() : longDay(dayValue) })} />
 		<Button variant="outline" size="icon" aria-label={m.journal_next()} disabled={today} onclick={() => shift(1)}><ChevronRightIcon /></Button>
+		{#if !today}<Button variant="outline" onclick={() => (dayValue = iso(new Date()))}>{m.journal_today()}</Button>{/if}
 	</div>
+	<NativeSelect.Root bind:value={span} aria-label={m.journal_span()}>
+		<NativeSelect.Option value="1">{m.journal_span_day()}</NativeSelect.Option>
+		<NativeSelect.Option value="7">{m.journal_span_week()}</NativeSelect.Option>
+		<NativeSelect.Option value="30">{m.journal_span_month()}</NativeSelect.Option>
+	</NativeSelect.Root>
 	<InputGroup.Root class="w-72 max-w-full">
 		<InputGroup.Addon><SearchIcon aria-hidden="true" /></InputGroup.Addon>
 		<InputGroup.Input type="search" placeholder={m.journal_search_hint()} aria-label={m.journal_search_label()} bind:value={search} />
@@ -193,11 +211,13 @@
 			<Table.Body>
 				{#each rows as r (r.key)}
 					<Table.Row>
-						<Table.Cell class="align-top text-muted-foreground tabular-nums">{time(r.at)}</Table.Cell>
+						<Table.Cell class="align-top text-muted-foreground tabular-nums whitespace-normal">{#if spanDays > 1}<span class="block">{dayOf(r.at)}</span>{/if}{time(r.at)}</Table.Cell>
 						<Table.Head scope="row" class="py-2 align-top font-normal whitespace-normal">
 							{#if r.line}
 								{@const line = r.line}
-								<button type="button" class="min-h-(--control-h-sm) text-left underline-offset-4 hover:underline focus-visible:underline" onclick={() => open(line)}>{@render said(r)}</button>
+								<button type="button" class="group/line flex min-h-(--control-h-sm) w-full items-center gap-2 text-left underline-offset-4 hover:underline focus-visible:underline" onclick={() => open(line)}>
+									<span class="flex-1">{@render said(r)}</span><ChevronRightIcon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span class="sr-only">{m.journal_detail()}</span>
+								</button>
 							{:else}
 								{@render said(r)}
 							{/if}

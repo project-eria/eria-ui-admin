@@ -22,12 +22,14 @@
 	import { detail } from '#lib/errors.ts';
 	import { dateTime } from '#lib/time.ts';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import { page } from '$app/state';
 
 	let managing = $state<string | null>(null);
 	let status = $state('');
 	let error = $state('');
 	let search = $state('');
-	let filter = $state('all');
+	// « À traiter » and Modules land on the updates.
+	let filter = $state(page.url.searchParams.get('filter') === 'updates' ? 'updates' : 'all');
 	let kind = $state('');
 	let refreshing = $state(false);
 

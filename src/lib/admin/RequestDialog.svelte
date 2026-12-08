@@ -58,12 +58,23 @@
 			code = '';
 			error = '';
 			draft = { name: '', type: 'fixed', zone: '', floor: 1, roomOnly: false, owner: 0 };
+			step = 1;
 		});
 	});
 	const current = $derived(requests.find((r) => r.id === chosen));
 
+	// A new terminal in two steps (critique F38): the code first, while the
+	// request lasts; then its settings. Both go to auth at once, at the end.
+	let step = $state(1);
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		if (!existing && step === 1) {
+			if (code.length < 5 || !chosen) return;
+			step = 2;
+			await tick();
+			document.getElementById('req-name')?.focus();
+			return;
+		}
 		busy = true;
 		error = '';
 		const fixed = draft.type === 'fixed';
@@ -89,6 +100,7 @@
 			const text = err instanceof Error ? err.message : String(err);
 			error = text === 'not found' ? m.enroll_admin_gone() : text === 'wrong code' ? m.enroll_admin_wrong() : text;
 			code = '';
+			step = 1; // back to the code: it is what was refused
 		} finally {
 			busy = false;
 		}
@@ -100,16 +112,18 @@
 </script>
 
 <Dialog.Root {open} onOpenChange={(o) => !o && !busy && onclose()}>
-	<Dialog.Content class="max-h-[90svh] gap-5 overflow-y-auto sm:max-w-lg">
+	<Dialog.Content class="max-h-[90svh] gap-5 overflow-x-hidden overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="text-xl">{existing ? m.reenroll_heading({ name: existing.name }) : m.enroll_admin_heading()}</Dialog.Title>
 			{#if request && current}<Dialog.Description>{describe(current)}</Dialog.Description>{/if}
+			{#if !existing && requests.length}<p class="text-sm text-muted-foreground">{m.server_step({ step })}</p>{/if}
 		</Dialog.Header>
 		{#if requests.length === 0}
 			<p>{m.requests_none()}</p>
 			<Dialog.Footer><Button onclick={onclose}>{m.enroll_close()}</Button></Dialog.Footer>
 		{:else}
 			<form onsubmit={submit} novalidate class="grid gap-5">
+				{#if existing || step === 1}
 				{#if !request}
 					<Field.Field>
 						<Field.Label for="req-pick">{m.enroll_admin_request()}</Field.Label>
@@ -145,7 +159,8 @@
 						{#if error}<CircleAlertIcon class="mt-0.5 size-5 shrink-0" aria-hidden="true" />{error}{/if}
 					</p>
 				</Field.Field>
-				{#if !existing}
+				{/if}
+				{#if !existing && step === 2}
 					<Field.Group>
 						<Field.Field>
 							<Field.Label for="req-name">{m.terminal_name()}</Field.Label>
@@ -186,8 +201,13 @@
 					</Field.Group>
 				{/if}
 				<Dialog.Footer class="sm:justify-between">
-					<Button type="button" variant="outline" disabled={busy} onclick={onclose}>{m.edit_cancel()}</Button>
-					<Button type="submit" disabled={busy || code.length < 5 || !chosen || (!existing && draft.name.trim() === '')}>{m.enroll_admin_submit()}</Button>
+					{#if !existing && step === 2}
+						<Button type="button" variant="outline" disabled={busy} onclick={() => (step = 1)}>{m.wizard_back()}</Button>
+						<Button type="submit" disabled={busy || draft.name.trim() === ''}>{m.enroll_admin_submit()}</Button>
+					{:else}
+						<Button type="button" variant="outline" disabled={busy} onclick={onclose}>{m.edit_cancel()}</Button>
+						<Button type="submit" disabled={busy || code.length < 5 || !chosen}>{existing ? m.enroll_admin_submit() : m.wizard_next()}</Button>
+					{/if}
 				</Dialog.Footer>
 			</form>
 		{/if}

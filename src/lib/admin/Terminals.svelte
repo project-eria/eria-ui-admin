@@ -154,6 +154,8 @@
 		} catch (e) {
 			loadError = m.load_error({ detail: detail(e) });
 		}
+		// The section a link asked for (« À traiter »), once the first read drew it.
+		if (!loaded && location.hash) requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
 		loaded = true;
 	}
 

@@ -27,6 +27,7 @@
 	import { detail } from '#lib/errors.ts';
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import PageHeader from '#lib/PageHeader.svelte';
+	import LoadError from '#lib/LoadError.svelte';
 	import AcceptModels from './AcceptModels.svelte';
 
 	// A row: what the network says of the object, and what auth holds on it.
@@ -59,6 +60,8 @@
 	let group = $state('none');
 
 	const online = $derived(things.filter((t) => t.online).length);
+	// Offline: announced and silent. An object nobody announces is not a breakdown (critique F44).
+	const offline = $derived(things.filter((t) => t.announced && !t.online).length);
 	const manual = $derived(things.filter((t) => t.manual).length);
 	const todoCount = $derived(things.filter((t) => needsRights(t.todo)).length);
 	const rooms = (t: Row) => t.rights?.zones ?? [];
@@ -68,7 +71,7 @@
 	const shown = $derived(
 		things.filter(
 			(t) =>
-				(filter === 'all' || (filter === 'todo' && needsRights(t.todo)) || (filter === 'offline' && !t.online) || (filter === 'hidden' && t.hidden) || (filter === 'manual' && t.manual)) &&
+				(filter === 'all' || (filter === 'todo' && needsRights(t.todo)) || (filter === 'offline' && t.announced && !t.online) || (filter === 'hidden' && t.hidden) || (filter === 'manual' && t.manual)) &&
 				(!search || `${t.title} ${t.id} ${rooms(t).join(' ')}`.toLowerCase().includes(search.toLowerCase()))
 		)
 	);
@@ -181,7 +184,7 @@
 <p role="status" class="flex items-center gap-3 rounded-lg bg-success/15 px-4 py-3 font-semibold text-success empty:hidden">
 	{#if status}<CircleCheckIcon class="size-6 shrink-0" aria-hidden="true" />{status}{/if}
 </p>
-<div role="alert">{#if error}<p class="font-semibold text-destructive">{error}</p>{/if}</div>
+<LoadError {error} retry={error && !things.length ? reload : undefined} />
 
 {#snippet count(n: number, alarm = false)}<span class={['ml-1.5 tabular-nums', alarm && n > 0 ? 'font-bold text-destructive' : 'text-muted-foreground', 'in-data-[state=on]:text-current']}>{n}</span>{/snippet}
 
@@ -194,7 +197,7 @@
 		<!-- The counts live in the filters they open (critique F29). -->
 		<ToggleGroup.Item value="all">{m.filter_all()}{@render count(things.length)}</ToggleGroup.Item>
 		<ToggleGroup.Item value="todo">{m.things_todo()}{@render count(todoCount)}</ToggleGroup.Item>
-		<ToggleGroup.Item value="offline">{m.things_offline()}{@render count(things.length - online, true)}</ToggleGroup.Item>
+		<ToggleGroup.Item value="offline">{m.things_offline()}{@render count(offline, true)}</ToggleGroup.Item>
 		<ToggleGroup.Item value="hidden">{m.things_hidden()}{@render count(hidden)}</ToggleGroup.Item>
 		<ToggleGroup.Item value="manual">{m.things_manual_short()}{@render count(manual)}</ToggleGroup.Item>
 	</ToggleGroup.Root>
@@ -252,7 +255,7 @@
 						<Table.Cell class="hidden md:table-cell">{rooms(t).join(', ') || '—'}</Table.Cell>
 						<Table.Cell class="whitespace-normal">
 							<span class="flex flex-wrap gap-1.5">
-								<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', t.online ? 'bg-success' : 'bg-destructive']} aria-hidden="true"></span>{t.online ? m.thing_online() : t.announced ? m.thing_offline() : m.things_not_announced()}</Badge>
+								<Badge variant="outline" class="gap-1.5"><span class={['size-2 rounded-full', t.online ? 'bg-success' : t.announced ? 'bg-destructive' : 'bg-muted-foreground']} aria-hidden="true"></span>{t.online ? m.thing_online() : t.announced ? m.thing_offline() : m.things_not_announced()}</Badge>
 								{#if t.hidden}<Badge variant="secondary">{m.thing_hidden()}</Badge>{/if}
 								{#if t.manual}<Badge variant="secondary">{m.thing_manual()}</Badge>{/if}
 							</span>
