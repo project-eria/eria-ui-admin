@@ -1,6 +1,6 @@
 {
   "name": "eria-ui-admin",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "ERIA Admin: the administration of the house (terminals, profiles, rights, devices, coordinator)",
   "type": "module",

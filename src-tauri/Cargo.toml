@@ -1,6 +1,6 @@
 [package]
 name = "eria-ui-admin"
-version = "0.6.0"
+version = "0.7.0"
 description = "ERIA Admin: the administration of the house (terminals, profiles, rights, devices, coordinator)"
 authors = ["eria"]
 edition = "2024"

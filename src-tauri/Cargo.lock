@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "eria-ui-admin"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "base64 0.23.1",
  "eria-ui-core",
