@@ -59,10 +59,15 @@ jobs:
           printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH"
           trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
           pnpm tauri build --bundles app,dmg
+          # Tauri notarizes the .app only: the dmg gets its own ticket.
+          dmg=$(echo src-tauri/target/release/bundle/dmg/*.dmg)
+          xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$dmg"
       - name: Collect
         working-directory: eria-ui-admin/src-tauri/target/release/bundle
         run: |
           spctl -a -vv macos/*.app # Gatekeeper must accept it: signed and notarized
+          spctl -a -t open --context context:primary-signature -vv dmg/*.dmg
           mkdir -p "$RUNNER_TEMP/dist"
           cp dmg/*.dmg "$RUNNER_TEMP/dist/eria-ui-admin_darwin-aarch64.dmg"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
