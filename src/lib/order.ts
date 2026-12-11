@@ -12,7 +12,7 @@ export function orderSummary(verb: string, f: Record<string, unknown>): string {
 	if (verb === 'setAppVersions') return m.order_setAppVersions({ count: ((f.apps ?? []) as unknown[]).length });
 	const key = verb === 'eraseAuthJournal' && f.all === true ? 'order_eraseAuthJournalAll' : `order_${verb}`;
 	const says = (m as unknown as Record<string, (p: Record<string, string>) => string>)[key];
-	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node), until: text(f.until) }) : verb;
+	return says ? says({ app: text(f.app), version: text(f.version), device: text(f.device), node: text(f.node), until: text(f.until), theme: text(f.id) }) : verb;
 }
 
 /** An updater target in words: darwin-aarch64 → « Mac (Apple) ». */

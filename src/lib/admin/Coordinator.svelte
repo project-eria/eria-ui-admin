@@ -16,6 +16,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { act as coordinatorAct, done, follow, refresh, coordinator, saveAddress as storeAddress } from '#lib/admin/coordinator/coordinator.svelte.ts';
 	import AppReleases from '#lib/admin/coordinator/AppReleases.svelte';
+	import ThemeReleases from '#lib/admin/coordinator/ThemeReleases.svelte';
 	import Activation from '#lib/admin/coordinator/Activation.svelte';
 	import { dateTime } from '#lib/time.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -24,7 +25,7 @@
 	import { page } from '$app/state';
 
 	// The tab asked by the settings' line.
-	let tab = $state(['devices', 'access', 'app', 'activation'].find((t) => t === page.url.searchParams.get('tab')) ?? 'devices');
+	let tab = $state(['devices', 'access', 'app', 'themes', 'activation'].find((t) => t === page.url.searchParams.get('tab')) ?? 'devices');
 	let addressInput = $state('');
 	let addressError = $state('');
 	let deviceTags = $state<Record<string, string>>({});
@@ -102,10 +103,12 @@
 		<Tabs.Trigger value="devices">{m.coordinator_devices()}</Tabs.Trigger>
 		<Tabs.Trigger value="access">{m.coordinator_address()}</Tabs.Trigger>
 		<Tabs.Trigger value="app">{m.release_title()}</Tabs.Trigger>
+		<Tabs.Trigger value="themes">{m.themes_title()}</Tabs.Trigger>
 		<Tabs.Trigger value="activation">{m.activation_title()}</Tabs.Trigger>
 	</Tabs.List>
 
 	<Tabs.Content value="app"><AppReleases /></Tabs.Content>
+	<Tabs.Content value="themes"><ThemeReleases /></Tabs.Content>
 	<Tabs.Content value="activation"><Activation /></Tabs.Content>
 
 	<Tabs.Content value="devices" class="grid gap-4">

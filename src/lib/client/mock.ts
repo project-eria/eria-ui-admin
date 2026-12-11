@@ -227,6 +227,10 @@ function coordinatorAction(name: string): unknown {
 				rejected: [{ folder: '0.11.1', reason: 'windows-x86_64: no ERIA_0.11.1_x64-setup.exe.sig (minisign, update key)' }]
 			};
 		}
+		case 'readThemeReleases':
+			return {
+				themes: [{ id: 'hex', published: '0.17.0', versions: [{ version: '0.18.0', sha256: '9a3c51e0aa' }, { version: '0.17.0', sha256: '4f0b7d22bb' }] }]
+			};
 		case 'nodes':
 			if (mockAuthDown)
 				return {
@@ -605,6 +609,10 @@ export function mockRust() {
 						}));
 						lastOrder = { verb: 'setAppVersions', facts: { apps: list } };
 						return { order: { id: 'ch6', phone: 'o6', verb: a.name, facts: { apps: list } } };
+					}
+					if (a.name === 'publishTheme') {
+						const v = a.value as Record<string, unknown>;
+						return { order: { id: 'ch8', phone: 'o8', verb: a.name, facts: { id: v.id, version: v.version, sha256: '9a3c51e0aa' } } };
 					}
 					if (a.name === 'publishAppRelease')
 						return { order: { id: 'ch3', phone: 'o3', verb: a.name, facts: { version: (a.value as Record<string, unknown>).version, targets: { 'darwin-aarch64': '5e1a90c4aa', 'windows-x86_64': 'b27f3d08bb', 'linux-x86_64': '0c9ea611cc' } } } };
