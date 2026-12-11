@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "check": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --no-clean-outdir && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --no-clean-outdir && vitest run",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "prepare": "svelte-kit sync"
   },
   "license": "MIT",
   "dependencies": {
